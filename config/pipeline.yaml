@@ -1,0 +1,184 @@
+paths:
+  raw_md: "data/raw/md"
+  processed_ingested: "data/processed/ingested"
+  processed_chunks: "data/processed/chunks"
+  processed_entities: "data/processed/entities"
+  processed_normalized: "data/processed/normalized"
+  processed_summaries: "data/processed/summaries"
+  processed_annotated: "data/processed/annotated"
+  processed_binary: "data/processed/binary"
+  processed_hyper: "data/processed/hyper"
+  final: "data/final"
+  final_kg: "data/final/kg_global.json"
+  logs: "logs"
+  cache: "cache"
+
+entity_types:
+  definitions:
+    DISEASE: "Diseases, disorders, syndromes"
+    PHENOTYPE: "Phenotypes, symptoms, observable characteristics"
+    ANATOMY: "Anatomical structures, tissues, organs, bones"
+    CELL: "Cell types"
+    ORGANISM: "Organisms, species"
+    GENE: "Genes"
+    PROTEIN: "Proteins"
+    CHEMICAL_OR_DRUG: "Chemical compounds, drugs, metabolites"
+    BIOLOGICAL_PROCESS: "Biological processes, pathways"
+    METHOD: "Experimental methods, techniques"
+    ENVIRONMENTAL_FACTOR: "Environmental or space-related factors"
+    ORGANIZATION: "Institutions, organizations, universities"
+    Other: "Other entity types"
+
+chunking:
+  chunk_size: 3000
+  min_chunk_size: 200
+  batch_size: 5
+  #: 并发数与 Ollama 的 OLLAMA_NUM_PARALLEL 保持一致（2）。
+  #: 客户端并发 > 服务端槽位只会让请求排队、单次延迟翻倍，总吞吐不变。
+  max_concurrent_batches: 2
+
+ingestion:
+  # One extra LLM round-trip per document, used only for title/authors/journal/
+  # pub_date/abstract. Nothing in the pipeline consumes those fields (the PubTator
+  # lookup uses the filename-derived DOI), so batch runs can set this to false.
+  llm_metadata: true
+
+pubtator:
+  enable: true
+  proxy: null
+  cache_dir: "cache/pubtator"
+
+bioportal:
+  enable: false
+  api_key: ${BIOPORTAL_API_KEY}
+  timeout: 600.0
+  proxy: null
+
+entity_extraction:
+  temperature: 0.0
+  #: 2400s：既然不设输出上限，单次调用就可能一直生成到上下文上限
+  #: （32K 输出 @30 tok/s ≈ 18 分钟单槽、双槽共享 ≈ 36 分钟）。
+  #: 超时必须留在这之上，否则超时就成了事实上的输出上限。
+  chunk_timeout: 2400.0
+  max_retries_per_chunk: 3
+  max_chunks: 100
+  max_concurrent_chunks: 2
+
+relation_extraction:
+  temperature: 0.0
+  #: 2400s 只是兜底：流式"跑飞"守卫（见下）会在模型复读时几百毫秒内断开，
+  #: 实测一次跑飞从 ~19 分钟压到 ~24 秒。这里留大值是为了不误杀正常的长输出。
+  chunk_timeout: 2400.0
+  max_entities_in_context: 80
+  max_retries_per_chunk: 2
+  max_chunks: 80
+  max_concurrent_chunks: 2
+  # 流式"跑飞"守卫：模型复读同一条记录时立刻断开，用已生成的部分做抢救。
+  # 判的是输出退化（在重复自己），不是输出长度，正常回答不受影响。
+  # 关掉就退回"一路生成到上下文上限再截断"的老行为。
+  loop_guard: true
+  loop_guard_repeat_limit: 3
+
+normalization:
+  use_llm_verification: true
+  max_candidates: 5
+  max_concurrent: 5
+  batch_size: 5
+  batch_concurrency: 3
+
+deduplication:
+  entity_similarity_threshold: 0.9
+  binary_similarity_threshold: 0.85
+  hyperedge_similarity_threshold: 0.85
+  embedding_model: "BAAI/bge-m3"
+  use_embedding: true
+  # max_candidates bounds the O(n^2) character fallback only.
+  max_candidates: 200
+  # The embedding path uses a blocked matrix product, so it can compare the whole
+  # graph. Previously the 200 cap was applied before comparing anything, which meant
+  # "global" deduplication silently ignored every entity past position 200.
+  max_embedding_candidates: 20000
+  entity_max_group_size: 30
+  binary_max_group_size: 30
+  hyperedge_max_group_size: 30
+  use_global_conflict_resolution: true
+
+neo4j:
+  uri: ${NEO4J_URI}
+  user: ${NEO4J_USER}
+  password: ${NEO4J_PASSWORD}
+
+agent:
+  chain:
+    ingestion:
+      enabled: true
+    chunker:
+      enabled: true
+      relevance_threshold: 0.3
+    annotator:
+      enabled: true
+    summarizer:
+      enabled: true
+      batch_size: 5
+      max_segments: 100
+      temperature: 0.1
+      max_concurrent_batches: 3
+      min_process_chars: 50
+    entity_extraction:
+      enabled: true
+      max_retries_per_chunk: 3
+    normalization:
+      enabled: true
+    relation_extraction:
+      enabled: true
+      max_retries_per_chunk: 3
+    schema_alignment:
+      enabled: true
+      temperature: 0.0
+      timeout: 300.0
+      batch_size: 20
+      batch_concurrency: 2
+    evaluator:
+      enabled: true
+      high_threshold: 0.6
+      medium_threshold: 0.35
+      signal_weights:
+        llm: 0.40
+        evidence: 0.25
+        type_match: 0.20
+        relation_clarity: 0.15
+    dedup:
+      enabled: true
+    neo4j_import:
+      enabled: false
+
+  llm:
+    timeout: 1800.0
+    #: 本地模型（Ollama）的推理强度。`none` = 关掉"思考"模式。
+    #: 实测同一个块：思考开 8271 token / 270s，思考关 591 token / 20s，
+    #: 而 Ollama 的 OpenAI 接口不返回推理内容，这些 token 完全不可见，
+    #: 只表现为慢 10 倍以上并顶穿 chunk_timeout。
+    #: 改成 "default"（或留空）可以打开思考，用于质量对照实验。
+    local_reasoning_effort: "none"
+    #: 这里**故意不设输出长度上限**：关系抽取每条都要输出实体名/类型/关系/
+    #: 三个评分/证据句，且推理内容也算 token，加 max_tokens 只会把合法输出
+    #: 截断成无法解析的 JSON（langchain 直接抛 "length limit was reached"），
+    #: 结果是整块关系丢失。真正的边界是 OLLAMA_CONTEXT_LENGTH。
+
+quality_scoring:
+  max_retries: 2
+  quality_threshold: 0.6
+
+# 推理阶段的默认值。Web 表单与 CLI 显式传参时以调用方为准（传 None 才读这里），
+# 所以这里改的是"没写参数时的默认行为"，不会覆盖界面上的勾选。
+reasoning:
+  mechanism_retrieval:
+    #: 生成假说**之前**先跑一个检索智能体：它持有内部核验员 + 外部核验员的
+    #: 全部工具（我们自己图谱 7 个 + 外部库/联网 9 个），策略是"先在图谱里走、
+    #: 断掉的地方再去外面补"，检索结果注入生成提示词。
+    #: 打开后生成侧是**开卷**的，外部断言支持率不再是对生成的独立检验，
+    #: 结果里的 generation_external_access 字段会记录这一点。
+    #: 关掉：CLI 加 --no-mechanism-retrieval，或界面取消勾选。
+    enabled: true
+    tool_calls: 8
+    web_search: true

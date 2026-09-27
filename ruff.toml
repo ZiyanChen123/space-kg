@@ -1,0 +1,20 @@
+target-version = "py312"
+
+# 只检查项目源码：data/ 与 output/ 是语料与产物。
+# 必须写成 "data/**"（带斜杠才锚定项目根）；裸 "data" 会连带排除 src/data。
+extend-exclude = ["data/**", "output/**", ".ruff_cache/**"]
+
+# 显式锁定规则集：ruff 的默认 select 会随版本扩大，若不锁定，
+# 编辑器里的 Ruff 扩展会突然报出上千条纯风格提示。
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+# 入口脚本需要先把项目根加入 sys.path 再导入 agent 包，E402 属预期行为。
+[lint.per-file-ignores]
+"pipeline.py" = ["E402"]
+"scripts/*.py" = ["E402"]
+"tests/*.py" = ["E402"]
+# agent/__init__.py 的导出是惰性的：真正生效的清单是 _EXPORTS 字典，
+# TYPE_CHECKING 块里那些 import 只给类型检查器/IDE 用，运行时不执行，
+# ruff 静态看不到 _EXPORTS 所以会误报 F401。
+"agent/__init__.py" = ["F401"]

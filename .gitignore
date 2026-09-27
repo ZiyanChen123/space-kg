@@ -1,0 +1,69 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+*.whl
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+langgraph_env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Config with API keys
+config/.env
+*.env
+*.env.local
+
+# Data, cache and generated artifacts (large).
+# Anchored to the repository root on purpose: a bare `data/` also matched
+# `src/data/`, which silently excluded the annotation/download source modules.
+# Extension rules were avoided too, because `*.md` / `*.pdf` also excluded the
+# project's own documentation (流程.md, 平台指南.md).
+/data/
+/cache/
+/output/
+/logs/
+/文档/
+/tmp/
+/temp/
+*.log
+
+# Temp files
+*.tmp
+*.bak
+*.backup
+
+# Model files (large)
+*.pt
+*.pth
+*.h5
+*.hdf5
+*.onnx
+*.gguf
+
+# Vector indexes
+*.faiss
+*.index
+*.ann
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Local audit/scratch notes
+AUDIT_REPORT_*.md

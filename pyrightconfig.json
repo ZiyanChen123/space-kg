@@ -1,0 +1,31 @@
+{
+  // LangChain Runnable 与 Pydantic 结构化输出会返回 dict | BaseModel | str 的联合类型，
+  // 且 ChatOpenAI 的部分属性只在运行时确定，因此 reportAttributeAccessIssue 会产生大量
+  // 无法用类型标注消除的误报。这些误报集中在 8 个调用结构化输出的文件里，已在各文件
+  // 首行用 "# pyright: reportAttributeAccessIssue=false" 就地关闭；其余文件保持开启，
+  // 这样"调用了不存在的方法/属性"能被检查出来。reportArgumentType 仍是全局关闭。
+  "include": [
+    "agent", "web", "scripts", "src", "karma",
+    "pipeline.py", "reasoning_cli.py", "run_web.py", "karma_baseline.py"
+  ],
+  "exclude": [
+    "**/__pycache__", "**/.venv", "**/venv", "**/env",
+    "data", "output", "cache", "logs"
+  ],
+  "executionEnvironments": [
+    { "root": ".", "extraPaths": ["."] },
+    { "root": "scripts", "extraPaths": [".."] }
+  ],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic",
+  "reportMissingImports": "none",
+  "reportMissingTypeStubs": false,
+  "reportAttributeAccessIssue": "error",
+  "reportArgumentType": "none",
+  "reportOptionalMemberAccess": "none",
+  "reportOptionalOperand": "none",
+  "reportOptionalSubscript": "none",
+  "reportReturnType": "warning",
+  "reportUnusedImport": "warning",
+  "reportUnusedVariable": "warning"
+}

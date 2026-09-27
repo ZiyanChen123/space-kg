@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>空间生物学知识超图平台</title>
+<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- ============================ 侧边栏 ============================ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">SG</div>
+      <div class="brand-text">
+        <strong>空间生物学</strong>
+        <span>知识超图平台</span>
+      </div>
+    </div>
+
+    <nav id="nav">
+      <div class="nav-group">数据</div>
+      <button class="nav-item active" data-view="overview"><span class="ic">◆</span>总览</button>
+      <button class="nav-item" data-view="browse"><span class="ic">⬡</span>知识图谱</button>
+
+      <div class="nav-group">假说</div>
+      <button class="nav-item" data-view="reason"><span class="ic">✦</span>单问题推理</button>
+      <button class="nav-item" data-view="batch-reason"><span class="ic">⇉</span>批量推理</button>
+      <button class="nav-item" data-view="batch"><span class="ic">▦</span>批量假说表</button>
+
+      <div class="nav-group">验证与评测</div>
+      <button class="nav-item" data-view="validate"><span class="ic">⇄</span>外部断言核验</button>
+      <button class="nav-item" data-view="baseline"><span class="ic">⧉</span>联网检索基线</button>
+      <button class="nav-item" data-view="comparison"><span class="ic">⚖</span>四方法对比</button>
+      <button class="nav-item" data-view="baseline-compare"><span class="ic">⊞</span>基线对比</button>
+
+      <div class="nav-group">统计与质检</div>
+      <button class="nav-item" data-view="stats-quality"><span class="ic">◔</span>指标分布</button>
+      <button class="nav-item" data-view="stats-conflict"><span class="ic">⚠</span>冲突与重复</button>
+      <button class="nav-item" data-view="stats-verify"><span class="ic">✓</span>抽样验证</button>
+
+      <div class="nav-group">系统</div>
+      <button class="nav-item" data-view="jobs"><span class="ic">◷</span>任务</button>
+      <button class="nav-item" data-view="files"><span class="ic">▤</span>产物</button>
+      <button class="nav-item" data-view="config"><span class="ic">⚙</span>参数配置</button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div id="health-dot" class="dot"></div>
+      <span id="health-text">连接中…</span>
+    </div>
+  </aside>
+
+  <!-- ============================ 主区域 ============================ -->
+  <main class="main">
+    <header class="topbar">
+      <h1 id="view-title">总览</h1>
+      <div class="controls">
+        <label for="provider-select">LLM 后端</label>
+        <select id="provider-select" style="width:auto">
+          <option value="">默认（.env）</option>
+          <option value="siliconflow">siliconflow</option>
+          <option value="local">local (LM Studio)</option>
+          <option value="icompify">icompify</option>
+        </select>
+        <label for="kg-select">知识图谱</label>
+        <select id="kg-select" style="width:auto;min-width:170px"></select>
+        <button id="kg-load" class="btn btn-sm">加载</button>
+      </div>
+    </header>
+
+    <!-- ---------------------------- 总览 ---------------------------- -->
+    <section id="view-overview" class="view active">
+      <div class="cards" id="stat-cards"></div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>可用功能</h2>
+          <span class="hint">后端能做的，这里都能做</span>
+        </div>
+        <div class="capabilities" id="cap-grid"></div>
+      </div>
+
+      <div class="split-even">
+        <div class="panel">
+          <div class="panel-head"><h2>实体类型分布</h2></div>
+          <div id="type-chart" class="bars"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>质量指标</h2></div>
+          <div id="quality-block"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------------------------- 知识图谱 ---------------------------- -->
+    <section id="view-browse" class="view">
+      <div class="split">
+        <div class="panel">
+          <div class="panel-head"><h2>实体检索</h2></div>
+          <div class="form">
+            <div class="row">
+              <input id="ent-q" placeholder="按名称或描述搜索，如 bone loss" />
+              <button id="ent-search" class="btn">搜索</button>
+            </div>
+            <div class="row">
+              <select id="ent-type" style="width:auto;min-width:150px">
+                <option value="">全部类型</option>
+              </select>
+              <select id="ent-sort" style="width:auto;min-width:130px">
+                <option value="degree">按连接度排序</option>
+                <option value="relevance">按相关性排序</option>
+                <option value="confidence">按置信度排序</option>
+                <option value="name">按名称排序</option>
+              </select>
+              <select id="ent-limit" style="width:auto;min-width:110px">
+                <option value="50">50 条</option>
+                <option value="100">100 条</option>
+                <option value="200">200 条</option>
+                <option value="500">500 条</option>
+              </select>
+            </div>
+          </div>
+          <div id="ent-list" class="list scroll" style="margin-top:12px"></div>
+        </div>
+        <div class="panel panel-fill">
+          <div class="panel-head">
+            <h2>实体详情</h2><span class="hint" id="ent-detail-name"></span>
+          </div>
+          <div id="ent-detail" class="fill-scroll">
+            <p class="muted">从左侧选择一个实体</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>子图视图</h2>
+          <span class="hint">滚轮缩放 · 拖拽平移 · 按类别筛选 · 点击节点查看详情</span>
+        </div>
+
+        <div class="graph-toolbar">
+          <div class="row">
+            <input id="graph-focus" placeholder="以某实体为中心（留空则取高度数节点）"
+                   style="width:260px" />
+            <button id="graph-load" class="btn btn-sm">加载</button>
+          </div>
+          <div class="row">
+            <label for="graph-limit">节点数上限</label>
+            <select id="graph-limit" style="width:auto" class="btn-sm">
+              <option value="40">40</option>
+              <option value="80">80</option>
+              <option value="120" selected>120</option>
+              <option value="200">200</option>
+              <option value="300">300</option>
+            </select>
+            <label class="check"><input id="graph-show-labels" type="checkbox" checked /> 显示标签</label>
+            <label class="check"><input id="graph-show-edges" type="checkbox" checked /> 显示连线</label>
+            <span class="spacer"></span>
+            <button id="graph-fit" class="btn btn-sm">适应窗口</button>
+            <button id="graph-reset" class="btn btn-sm">重置缩放</button>
+          </div>
+        </div>
+
+        <div class="graph-legend" id="graph-legend"></div>
+
+        <div id="graph-box" class="graph-box">
+          <svg id="graph-svg"></svg>
+          <div class="graph-hud" id="graph-hud">—</div>
+        </div>
+        <p class="muted" style="margin-top:8px">
+          左侧图例可点击切换类别显示/隐藏；<b>双击画布空白处</b>恢复全部类别。
+        </p>
+      </div>
+    </section>
+
+    <!-- ---------------------------- 单问题推理 ---------------------------- -->
+    <section id="view-reason" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>假说生成与迭代推理</h2>
+          <span class="hint">意图识别 → 超图邻域检索 → （可选）机制证据检索 → 假说生成 → 图谱执行 → 根因分析 → 迭代</span>
+        </div>
+        <div class="form">
+          <div class="field">
+            <label>科学问题</label>
+            <textarea id="r-query" rows="3"
+              placeholder="例如：Does microgravity cause bone loss?"></textarea>
+          </div>
+          <div class="grid-3">
+            <div class="field"><label>最大迭代轮次</label>
+              <input id="r-iters" type="number" value="3" min="1" max="10" /></div>
+            <div class="field"><label>内部断言支持率阈值</label>
+              <input id="r-thresh" type="number" value="0.6" min="0" max="1" step="0.05" /></div>
+            <div class="field"><label>外部核验断言上限</label>
+              <input id="r-maxval" type="number" value="60" min="1" max="500" /></div>
+          </div>
+          <div class="checks">
+            <label class="check"><input id="r-cv" type="checkbox" /> 外部断言核验</label>
+            <label class="check"><input id="r-internal" type="checkbox" /> 内部核验智能体（KG + 原文）</label>
+            <label class="check"><input id="r-surprise" type="checkbox" /> 贝叶斯惊奇度</label>
+            <label class="check"><input id="r-mech" type="checkbox" checked /> 生成前机制证据检索</label>
+            <label class="check"><input id="r-mech-web" type="checkbox" checked /> 机制检索启用联网</label>
+          </div>
+          <div class="grid-2">
+            <div class="field"><label>惊奇度采样次数 n</label>
+              <input id="r-surprise-n" type="number" value="30" min="1" max="30" /></div>
+            <div class="field"><label>机制检索工具调用次数</label>
+              <input id="r-mech-calls" type="number" value="8" min="3" max="20" /></div>
+          </div>
+          <p class="desc">机制证据检索：写假说之前先检索一轮分子机制材料（自有图谱 / 文献 / 联网），
+            把证据注入生成提示词。贝叶斯惊奇度的证据来自核验结果，需要先勾选「内部核验智能体」
+            或「外部断言核验」，成本为每断言 2n 次采样。</p>
+          <div class="row">
+            <button id="r-run" class="btn btn-primary">开始推理</button>
+            <button id="r-example" class="btn btn-ghost btn-sm">填入示例问题</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="r-result-panel" style="display:none">
+        <div class="panel-head"><h2>推理结果</h2></div>
+        <div id="r-progress"></div>
+        <div id="r-result"></div>
+      </div>
+    </section>
+
+    <!-- ---------------------------- 批量推理 ---------------------------- -->
+    <section id="view-batch-reason" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>批量推理</h2>
+          <span class="hint">一次提交多个问题；可对每个问题同时跑「含超边 / 不含超边」两种配置</span>
+        </div>
+        <div class="form">
+          <div class="field">
+            <label>问题列表（每行一个）</label>
+            <textarea id="br-queries" rows="6" class="mono-input"
+              placeholder="Does microgravity cause bone loss?&#10;How does spaceflight affect the immune system?"></textarea>
+          </div>
+          <div class="row">
+            <button id="br-gen" class="btn btn-ghost btn-sm">从图谱自动生成问题</button>
+            <span class="muted" id="br-gen-info"></span>
+          </div>
+          <div class="grid-3">
+            <div class="field"><label>最大迭代轮次</label>
+              <input id="br-iters" type="number" value="3" min="1" max="10" /></div>
+            <div class="field"><label>内部断言支持率阈值</label>
+              <input id="br-thresh" type="number" value="0.6" min="0" max="1" step="0.05" /></div>
+            <div class="field"><label>外部核验上限</label>
+              <input id="br-maxval" type="number" value="60" min="1" max="500" /></div>
+          </div>
+          <div class="checks">
+            <label class="check"><input id="br-cv" type="checkbox" /> 外部断言核验</label>
+            <label class="check"><input id="br-compare" type="checkbox" checked /> 含超边 / 不含超边 对比</label>
+          </div>
+          <div class="row">
+            <button id="br-run" class="btn btn-primary">开始批量推理</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="br-result-panel" style="display:none">
+        <div class="panel-head"><h2>结果</h2>
+          <div class="spacer"></div>
+          <button id="br-download" class="btn btn-sm">下载 JSON</button>
+        </div>
+        <div id="br-progress"></div>
+        <div id="br-summary" class="cards cards-sm"></div>
+        <div id="br-table" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- ---------------------------- 批量假说表 ---------------------------- -->
+    <section id="view-batch" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>批量假说表生成</h2>
+          <span class="hint">划定模糊范围 → 批量产出 100~200 条 → 导出候选挑选表 / 清单（实验方案不在表里，需人工判断）</span>
+        </div>
+        <div class="form">
+          <div class="grid-3">
+            <div class="field"><label>假说条数</label>
+              <input id="b-count" type="number" value="100" min="1" max="2000" /></div>
+            <div class="field"><label>输出文件名前缀</label>
+              <input id="b-prefix" value="batch" /></div>
+            <div class="field"><label>清单标题</label>
+              <input id="b-title" value="批量假说清单" /></div>
+          </div>
+          <div class="field"><label>主题关键词（空格分隔）</label>
+            <input id="b-keywords" placeholder="microgravity bone" /></div>
+          <div class="field"><label>自由文本范围描述</label>
+            <input id="b-scope" placeholder="例如：微重力对骨代谢与免疫系统的影响" /></div>
+          <div class="grid-4">
+            <div class="field"><label>疾病 配额</label><input id="b-q-disease" type="number" value="25" min="0" /></div>
+            <div class="field"><label>表型 配额</label><input id="b-q-phenotype" type="number" value="20" min="0" /></div>
+            <div class="field"><label>药物 配额</label><input id="b-q-drug" type="number" value="15" min="0" /></div>
+            <div class="field"><label>蛋白 配额</label><input id="b-q-protein" type="number" value="15" min="0" /></div>
+          </div>
+          <div class="grid-4">
+            <div class="field"><label>生物过程 配额</label><input id="b-q-process" type="number" value="15" min="0" /></div>
+            <div class="field"><label>基因 配额</label><input id="b-q-gene" type="number" value="10" min="0" /></div>
+            <div class="field"><label>解剖 配额</label><input id="b-q-anatomy" type="number" value="10" min="0" /></div>
+            <div class="field"><label>环境因素 配额</label><input id="b-q-env" type="number" value="10" min="0" /></div>
+          </div>
+          <div class="grid-2">
+            <div class="field"><label>最多外部核验条数</label>
+              <input id="b-maxval" type="number" value="100" min="0" /></div>
+            <div class="field"><label>LLM 假说条数</label>
+              <input id="b-llmcount" type="number" value="20" min="0" max="200" /></div>
+          </div>
+          <div class="checks">
+            <label class="check"><input id="b-validate" type="checkbox" checked /> 外部断言核验</label>
+            <label class="check"><input id="b-llm" type="checkbox" /> 追加 LLM 开放式假说</label>
+          </div>
+          <div class="row">
+            <button id="b-run" class="btn btn-primary">开始生成</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="b-result-panel" style="display:none">
+        <div class="panel-head"><h2>生成结果</h2></div>
+        <div id="b-progress"></div>
+        <div id="b-summary" class="cards cards-sm"></div>
+        <div class="row" id="b-files"></div>
+        <div class="divider"></div>
+        <div id="b-table" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- ---------------------------- 外部断言核验 ---------------------------- -->
+    <section id="view-validate" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>单条断言外部核验</h2>
+          <span class="hint">ReAct 智能体调用外部知识库工具逐条判定；超边整体核验，不拆对</span>
+        </div>
+        <div class="form">
+          <div class="grid-3">
+            <div class="field"><label>头实体</label><input id="v-head" placeholder="metformin" /></div>
+            <div class="field"><label>关系</label><input id="v-rel" placeholder="inhibits" /></div>
+            <div class="field"><label>尾实体</label><input id="v-tail" placeholder="NDUFS7" /></div>
+          </div>
+          <div class="field">
+            <label>（可选）超边实体，逗号分隔 —— 填写后按超边**整体**核验</label>
+            <input id="v-ents" placeholder="metformin, osteoporosis, bone mineral density" />
+          </div>
+          <div class="field">
+            <label>（可选）超边描述</label>
+            <input id="v-desc" placeholder="药物-疾病-表型三元协同关联" />
+          </div>
+          <div class="field narrow"><label>核验 ReAct 最大轮次</label>
+            <input id="v-iters" type="number" value="20" min="1" max="40" /></div>
+          <div class="checks">
+            <label class="check"><input id="v-web" type="checkbox" checked /> 启用通用联网检索</label>
+          </div>
+          <div class="row">
+            <button id="v-run" class="btn btn-primary">开始核验</button>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div id="v-result"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>可用的外部知识源</h2></div>
+        <div id="sources-block"></div>
+      </div>
+    </section>
+
+    <!-- ---------------------------- 联网检索基线 ---------------------------- -->
+    <section id="view-baseline" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>联网检索基线（ReAct）</h2>
+          <span class="hint">通用大模型 + 联网检索（只有 web_search），作为表 6 的对比基线</span>
+        </div>
+        <div class="form">
+          <div class="field">
+            <label>问题（每行一个）</label>
+            <textarea id="w-queries" rows="5" class="mono-input"
+              placeholder="Does microgravity cause bone loss?&#10;What drugs can treat osteoporosis in space?"></textarea>
+          </div>
+          <div class="field narrow"><label>ReAct 最大迭代</label>
+            <input id="w-iters" type="number" value="8" min="1" max="20" /></div>
+          <p class="desc">该基线只调用联网搜索，不接文献库与知识图谱。</p>
+          <div class="row">
+            <button id="w-run" class="btn btn-primary">开始检索</button>
+            <button id="w-from-graph" class="btn btn-ghost btn-sm">从图谱取问题</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="w-result-panel" style="display:none">
+        <div class="panel-head"><h2>检索结果</h2></div>
+        <div id="w-progress"></div>
+        <div id="w-summary" class="cards cards-sm"></div>
+        <div id="w-results"></div>
+      </div>
+    </section>
+
+    <!-- ---------------------------- 四方法对比 ---------------------------- -->
+    <section id="view-comparison" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>四方法同尺度对比（论文表 6）</h2>
+          <span class="hint">联网检索 / 向量检索 / 纯二元关系 / 完整超图</span>
+        </div>
+        <div class="form">
+          <div class="field">
+            <label>评测问题集（每行一个）—— 问题质量直接决定对比结论，建议先人工筛选</label>
+            <textarea id="c-queries" rows="6" class="mono-input"
+              placeholder="Does microgravity cause bone loss?"></textarea>
+          </div>
+          <div class="row">
+            <button id="c-gen" class="btn btn-ghost btn-sm">从图谱生成候选问题</button>
+            <span class="muted" id="c-gen-info"></span>
+          </div>
+          <div class="grid-4">
+            <div class="field"><label>KG 迭代轮次</label>
+              <input id="c-iters" type="number" value="3" min="1" max="10" /></div>
+            <div class="field"><label>内部断言支持率阈值</label>
+              <input id="c-thresh" type="number" value="0.6" min="0" max="1" step="0.05" /></div>
+            <div class="field"><label>RAG 检索条数</label>
+              <input id="c-topk" type="number" value="5" min="1" max="50" /></div>
+            <div class="field"><label>RAG 语料来源</label>
+              <select id="c-ragsource">
+                <option value="auto">auto（摘要优先，缺失回退分块）</option>
+                <option value="summary">summary（仅摘要）</option>
+                <option value="chunk">chunk（仅原始分块）</option>
+              </select></div>
+          </div>
+          <div class="grid-3">
+            <div class="field"><label>ReAct 最大迭代</label>
+              <input id="c-webiters" type="number" value="8" min="1" max="20" /></div>
+            <div class="field"><label>外部核验 ReAct 轮次</label>
+              <input id="c-verifyiters" type="number" value="20" min="1" max="40" /></div>
+            <div class="field"><label>外部核验并发</label>
+              <input id="c-conc" type="number" value="3" min="1" max="10" /></div>
+          </div>
+          <div class="field"><label>评测方法</label>
+            <div class="checks">
+              <label class="check"><input id="c-web" type="checkbox" checked /> 联网</label>
+              <label class="check"><input id="c-rag" type="checkbox" checked /> 向量</label>
+              <label class="check"><input id="c-binary" type="checkbox" checked /> 二元</label>
+              <label class="check"><input id="c-hyper" type="checkbox" checked /> 超图</label>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field"><label>惊奇度采样次数 n</label>
+              <input id="c-surprise-n" type="number" value="30" min="1" max="30" /></div>
+            <div class="field"><label>Bootstrap 重采样次数</label>
+              <input id="c-bootstrap" type="number" value="2000" min="100" max="20000" step="100" /></div>
+          </div>
+          <div class="checks">
+            <label class="check"><input id="c-verifyweb" type="checkbox" checked /> 核验时启用通用联网检索</label>
+            <label class="check"><input id="c-internal" type="checkbox" checked /> 内部核验智能体（知识超图 + 原文分块）</label>
+            <label class="check"><input id="c-mech" type="checkbox" checked /> 生成前机制证据检索</label>
+            <label class="check"><input id="c-surprise" type="checkbox" /> 贝叶斯惊奇度（内部/外部各一个）</label>
+            <label class="check"><input id="c-figures" type="checkbox" checked /> 生成论文级图（SVG/PDF/PNG）</label>
+          </div>
+          <p class="desc">四种方法均输出结构化断言。外部断言支持率由 ReAct 智能体调用外部知识库工具逐条核验；
+            内部断言支持率由内部核验智能体在知识超图与原文分块上逐条判定。表 6 同时给出均值 ± 标准差、
+            95% 置信区间与配对检验结果。机制证据检索打开时 KG 方法（二元/超图）像联网基线一样先查资料再写假说，
+            两者开卷程度一致；该状态记在结果的 <code>generation_external_access</code> 里。</p>
+          <div class="row">
+            <button id="c-run" class="btn btn-primary">开始对比评测</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="c-result-panel" style="display:none">
+        <div class="panel-head"><h2>评测结果</h2>
+          <div class="spacer"></div>
+          <button id="c-copy" class="btn btn-sm">复制 Markdown 表格</button>
+        </div>
+        <div id="c-progress"></div>
+        <div id="c-table"></div>
+      </div>
+    </section>
+
+    <!-- ------------------------ 基线对比 ------------------------ -->
+    <section id="view-baseline-compare" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>与基线方法的抽取质量对比（论文 Table 7）</h2>
+          <span class="hint">单智能体基线 / KARMA / 本系统，同一文献子集、同一骨干模型</span>
+        </div>
+        <div class="form">
+          <div class="grid-3">
+            <div class="field"><label>本系统的全局 KG</label>
+              <select id="bc-ours"></select></div>
+            <div class="field"><label>单智能体基线产物（可留空）</label>
+              <input id="bc-single" class="mono-input"
+                placeholder="output/baseline_single_agent/kg_global.json" /></div>
+            <div class="field"><label>KARMA 产物（可留空）</label>
+              <input id="bc-karma" class="mono-input"
+                placeholder="data/final/kg_global_KARMA.json" /></div>
+          </div>
+          <div class="field narrow"><label>每类抽样条数</label>
+            <input id="bc-sample" type="number" value="100" min="1" max="2000" /></div>
+          <div class="checks">
+            <label class="check"><input id="bc-verify" type="checkbox" /> 跑 LLM 抽样验证来填「加权准确率」（慢）</label>
+          </div>
+          <p class="desc">数量与三维质量秒出；只有勾了抽样验证才会调 LLM。</p>
+          <div class="row">
+            <button id="bc-run" class="btn btn-primary">生成对比表</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="bc-result-panel" style="display:none">
+        <div class="panel-head"><h2>结果</h2>
+          <div class="spacer"></div>
+          <button id="bc-copy" class="btn btn-sm">复制 Markdown</button>
+        </div>
+        <div id="bc-progress"></div>
+        <div id="bc-body"></div>
+      </div>
+    </section>
+
+    <!-- ------------------------ 指标分布 ------------------------ -->
+    <section id="view-stats-quality" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>置信度 / 清晰度 / 相关性 分布</h2>
+          <span class="hint">小提琴图 + 内嵌箱线 + 观测散点，按条目类型分组</span>
+        </div>
+        <div class="form">
+          <div class="field narrow"><label>直方图分箱数</label>
+            <input id="sq-bins" type="number" value="10" min="5" max="20" /></div>
+          <div class="checks">
+            <label class="check"><input id="sq-figures-on" type="checkbox" checked /> 生成小提琴图（SVG/PDF/PNG）</label>
+          </div>
+          <p class="desc">统计口径来自 <code>agent.analysis.kg_stats</code>，与总览页、脚本层完全一致。</p>
+          <div class="row">
+            <button id="sq-run" class="btn btn-primary">统计并出图</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="sq-result-panel" style="display:none">
+        <div class="panel-head"><h2>结果</h2>
+          <div class="spacer"></div>
+          <button id="sq-csv" class="btn btn-sm">下载明细 CSV</button>
+          <button id="sq-json" class="btn btn-sm">下载 JSON</button>
+        </div>
+        <div id="sq-progress"></div>
+        <div id="sq-figures"></div>
+        <div id="sq-table"></div>
+      </div>
+    </section>
+
+    <!-- ---------------------- 冲突与重复 ---------------------- -->
+    <section id="view-stats-conflict" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>事后冲突检测 + 重复性检测</h2>
+          <span class="hint">运行期拦截率 · 去重合并 · 残留冲突率 / 残留重复率</span>
+        </div>
+        <div class="form">
+          <div class="field narrow"><label>超边候选实体重合度阈值</label>
+            <input id="sc-thresh" type="number" value="0.5" min="0" max="1" step="0.05" /></div>
+          <div class="checks">
+            <label class="check"><input id="sc-llm" type="checkbox" checked /> 用 LLM 判定候选组</label>
+          </div>
+          <p class="desc">关掉 LLM 只做规则扫描会快很多，但拿不到残留冲突率。</p>
+          <div class="row">
+            <button id="sc-run" class="btn btn-primary">开始检测</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="sc-result-panel" style="display:none">
+        <div class="panel-head"><h2>结果</h2>
+          <div class="spacer"></div>
+          <button id="sc-json" class="btn btn-sm">下载 JSON</button>
+        </div>
+        <div id="sc-progress"></div>
+        <div id="sc-body"></div>
+      </div>
+    </section>
+
+    <!-- ----------------------- 抽样验证 ----------------------- -->
+    <section id="view-stats-verify" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>LLM 抽样验证抽取准确性（论文表 5）</h2>
+          <span class="hint">与内部/外部断言支持率共用同一套核验器与工具层</span>
+        </div>
+        <div class="form">
+          <div class="grid-4">
+            <div class="field"><label>每类抽样条数</label>
+              <input id="sv-sample" type="number" value="10" min="1" max="200" /></div>
+            <div class="field"><label>随机种子</label>
+              <input id="sv-seed" type="number" value="42" min="0" /></div>
+            <div class="field"><label>核验并发</label>
+              <input id="sv-conc" type="number" value="3" min="1" max="10" /></div>
+            <div class="field"><label>外部核验 ReAct 轮次</label>
+              <input id="sv-iters" type="number" value="20" min="1" max="40" /></div>
+          </div>
+          <div class="field"><label>抽验类型</label>
+            <div class="checks">
+              <label class="check"><input id="sv-entity" type="checkbox" checked /> 实体</label>
+              <label class="check"><input id="sv-binary" type="checkbox" checked /> 二元关系</label>
+              <label class="check"><input id="sv-hyper" type="checkbox" checked /> 超边</label>
+            </div>
+          </div>
+          <div class="checks">
+            <label class="check"><input id="sv-web" type="checkbox" checked /> 启用通用联网检索</label>
+          </div>
+          <p class="desc">每条一次 ReAct 核验，耗时随抽样量近似线性增长。</p>
+          <div class="row">
+            <button id="sv-run" class="btn btn-primary">开始抽样验证</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel" id="sv-result-panel" style="display:none">
+        <div class="panel-head"><h2>结果</h2>
+          <div class="spacer"></div>
+          <button id="sv-json" class="btn btn-sm">下载 JSON</button>
+        </div>
+        <div id="sv-progress"></div>
+        <div id="sv-body"></div>
+      </div>
+    </section>
+
+    <!-- ---------------------------- 任务 ---------------------------- -->
+    <section id="view-jobs" class="view">
+      <div class="panel">
+        <div class="panel-head"><h2>任务列表</h2>
+          <div class="spacer"></div>
+          <span class="muted" id="jobs-count"></span>
+          <button id="jobs-refresh" class="btn btn-sm">刷新</button>
+          <button id="jobs-clear" class="btn btn-sm">清空已结束</button></div>
+        <div id="jobs-list" class="list scroll"></div>
+      </div>
+    </section>
+
+    <!-- ---------------------------- 产物 ---------------------------- -->
+    <section id="view-files" class="view">
+      <div class="panel">
+        <div class="panel-head"><h2>输出产物</h2>
+          <span class="hint" id="files-path"></span>
+          <div class="spacer"></div>
+          <button id="files-refresh" class="btn btn-sm">刷新</button></div>
+        <div id="files-list" class="list scroll"></div>
+      </div>
+      <div class="panel" id="preview-panel" style="display:none">
+        <div class="panel-head"><h2 id="preview-title">文件预览</h2>
+          <div class="spacer"></div>
+          <button id="preview-close" class="btn btn-sm">关闭</button></div>
+        <div id="preview-body"></div>
+      </div>
+    </section>
+
+    <!-- ---------------------------- 参数配置 ---------------------------- -->
+    <section id="view-config" class="view">
+      <div class="panel">
+        <div class="panel-head"><h2>当前生效参数</h2>
+          <span class="hint">不含任何密钥；这些数值集中定义在代码中，便于论文核对与敏感性分析</span>
+          <div class="spacer"></div>
+          <button id="config-refresh" class="btn btn-sm">刷新</button></div>
+        <div id="config-body"></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div id="toast" class="toast"></div>
+<script src="/static/pretty.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
