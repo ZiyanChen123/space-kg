@@ -82,6 +82,11 @@ async def run(kg_path: Path, out_dir: Path, concurrency: int, threshold: float) 
         {"scan_stats": scan_stats, "groups": [g.to_dict() for g in groups],
          "hyperedge_threshold": threshold}, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    # 实体重复组是「同名」的结构判定，没有对应的 LLM 提示词，跳过并单独计数
+    n_ent = sum(1 for g in groups if g.group_type == "entity")
+    groups_to_judge = [g for g in groups if g.group_type in ("binary", "hyperedge")]
+    print(f"  实体重复组 {n_ent} 个（结构判定，不计入 LLM 判定）", flush=True)
+
     judge = ConflictJudge()
     sem = asyncio.Semaphore(max(1, concurrency))
     state = {"done": 0, "fail": 0, "failures": []}
@@ -101,7 +106,7 @@ async def run(kg_path: Path, out_dir: Path, concurrency: int, threshold: float) 
                 print(f"  进度 {state['done']}/{len(groups)}  失败 {state['fail']}  "
                       f"用时 {el/60:.1f} min", flush=True)
 
-    await asyncio.gather(*[one(g) for g in groups])
+    await asyncio.gather(*[one(g) for g in groups_to_judge])
     judge.save_cache(out_dir / "judgments_cache.json")
     (out_dir / "failures.json").write_text(json.dumps(state["failures"], ensure_ascii=False,
                                                       indent=2), encoding="utf-8")
@@ -111,7 +116,7 @@ async def run(kg_path: Path, out_dir: Path, concurrency: int, threshold: float) 
     judgments = [judge._cache.get(g.group_id) for g in groups]
     stats = generate_table4(groups=groups, judgments=judgments, kg_stats=kg_stats,
                             conflict_stats=conflict_stats, hyperedge_threshold=threshold)
-    stats["rejudge"] = {"n_failed": state["fail"], "n_judged": len(judge._cache)}
+    stats["rejudge"] = {"n_failed": state["fail"], "n_judged": len(judge._cache), "n_entity_groups": n_ent}
     (out_dir / "stats.json").write_text(json.dumps(stats, ensure_ascii=False, indent=2),
                                         encoding="utf-8")
     print_table4(stats, config_name)
