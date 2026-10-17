@@ -2,14 +2,15 @@
 
 起因：``/api/reason``、``/api/comparison`` 这些接口**只在内存里返回结果、不落盘**，
 服务端一重启结果就全没了 —— ``/api/jobs`` 里查不到，前端「查看结果」也点不开。
-（用户就是这么丢过一个跑了十几分钟的推理任务的。）
 
-这里锁死四件事：
+这里锁死五件事：
   1. 提交时先落一条"已提交"，任务被 kill 也看得出曾经有过；
   2. 结束时用终态覆盖它，结果为 dict 的任务能原样读回来；
   3. 重启后 ``restore()`` 把最近若干条读回内存（``/api/jobs/{id}`` 因此照常可用）；
   4. 上次进程死在半路的任务（文件里还是 running）要如实标成"服务重启，任务中断"，
-     不能永远挂在 running 装作还在跑。
+     不能永远挂在 running 装作还在跑；
+  5. 中止：跑着的任务要能停下，落盘成 cancelled（不是 failed）；对已结束或不存在的
+     任务 cancel 只返回 False，不抛异常。
 另外「清空已结束」只移走归档文件（到 ``_cleared/``），不销毁。
 """
 
@@ -121,7 +122,6 @@ def main() -> int:
     # 真实事故：reason 任务的结果里装的是 BinaryHypothesis / HyperedgeHypothesis
     # 这些 dataclass，json.dumps 直接抛 "not JSON serializable"，于是终态覆盖失败——
     # 文件停在提交时的 queued，下次重启还被 restore() 误判成"任务中断"。
-    # 一个跑了 69 分钟的任务就这么被记成了失败。
     @dataclass
     class _Hyp:
         head: str
@@ -146,6 +146,43 @@ def main() -> int:
     c.check("重新读回来也不会被误判成中断",
             mgr7.get(jid6) is not None and mgr7.get(jid6).status == JobStatus.SUCCEEDED,
             mgr7.get(jid6) and mgr7.get(jid6).status)
+
+    # ---- 中止：跑着的任务要能停下来，且落盘成 cancelled 而不是 failed ----
+    tmp3 = Path(tempfile.mkdtemp(prefix="kgjobtest3_"))
+
+    async def _cancel_case():
+        mgr8 = JobManager(persist_dir=tmp3)
+        started = asyncio.Event()
+
+        async def long_work(ctx):
+            started.set()
+            await asyncio.sleep(30)      # 模拟一条要跑十几分钟的推理
+            return {"never": True}
+
+        job = mgr8.submit("reason", long_work, params={})
+        await started.wait()
+        ok = mgr8.cancel(job.job_id)
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if job.status in (JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED):
+                break
+        # 再取消一次应当返回 False（已经结束），不能抛异常
+        again = mgr8.cancel(job.job_id)
+        return mgr8, job, ok, again
+
+    mgr8, job8, ok8, again8 = asyncio.run(_cancel_case())
+    c.check("cancel() 对运行中的任务返回 True", ok8)
+    c.check("被中止的任务状态是 cancelled（不是 failed）",
+            job8.status == JobStatus.CANCELLED, job8.status)
+    c.check("对已结束的任务再 cancel 返回 False 而不是抛异常", again8 is False)
+    c.check("cancel 一个不存在的任务返回 False", mgr8.cancel("no-such-job") is False)
+
+    f8 = list(tmp3.glob("*.json"))
+    saved8 = json.loads(f8[0].read_text(encoding="utf-8")) if f8 else {}
+    c.check("中止状态也落盘（重启后不会显示成还在跑）",
+            saved8.get("status") == "cancelled", saved8.get("status"))
+    c.check("重启后读回来仍是 cancelled，不会被标成「服务重启，任务中断」",
+            JobManager(persist_dir=tmp3).get(job8.job_id).status == JobStatus.CANCELLED)
 
     return c.report()
 

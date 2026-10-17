@@ -5,12 +5,11 @@ HYPOTHESIS_JSON_SCHEMA = """{
     "conclusion": "one sentence that answers the question itself (if it asks which stage, name the stage)",
     "binary_relations": [
         {
-            "head": "entity A (canonical name, must appear in the neighborhood information)",
-            "relation": "relation type",
-            "tail": "entity B",
+            "head": "entity A, copied verbatim from the material (graph or retrieved)",
+            "relation": "relation wording taken from the material it came from",
+            "tail": "entity B, copied verbatim from the material (graph or retrieved)",
             "confidence": 0.85,
-            "evidence": "evidence supporting this relation (from the neighborhood information)",
-            "is_observed": true
+            "evidence": "the material this comes from, quoted"
         }
     ],
     "hyperedges": [
@@ -18,22 +17,10 @@ HYPOTHESIS_JSON_SCHEMA = """{
             "entities": ["entity A", "entity B", "entity C"],
             "description": "process these entities take part in together",
             "confidence": 0.8,
-            "evidence": "evidence supporting this hyperedge",
-            "is_observed": false
+            "evidence": "the material this comes from, quoted"
         }
     ],
-    "mechanism_steps": [
-        {
-            "start": "start entity",
-            "relation": "relation type",
-            "end": "end entity",
-            "source_layer": "one of organismal / systemic / tissue / cellular / molecular",
-            "target_layer": "same vocabulary",
-            "evidence_state": "one of known / literature / inferred",
-            "evidence": "basis for this step"
-        }
-    ],
-    "evidence_gaps": ["steps that neither the graph nor the literature can support"],
+    "evidence_gaps": ["what the retrieved material does not establish"],
     "experiment_design": {
         "model_system": "model system or species",
         "intervention": "intervention",
@@ -46,92 +33,63 @@ HYPOTHESIS_JSON_SCHEMA = """{
     "reasoning": "how the conclusion was reached"
 }"""
 
-INTENT_RECOGNITION_PROMPT = """You parse a scientific question into structured query conditions for a
-biomedical knowledge graph.
 
-Question: {query}
-
-Available entities (sample):
-{entity_list}
-
-Available relation types (sample):
-{relation_list}
-
-Context:
-{context}
-
-Output JSON only, with this shape:
-{{
-    "observations": ["entity name 1", "entity name 2"],
-    "target_entity_types": ["target entity type"],
-    "relation_constraints": [
-        {{"relation": "relation type", "direction": "from"}}
-    ],
-    "entity_constraints": [
-        {{"entity": "entity name", "role": "subject"}}
-    ],
-    "max_depth": 2,
-    "prefer_hyperedges": true
-}}
-"""
-
-
-HYPOTHESIS_GENERATION_PROMPT = """You answer a scientific question by building a testable mechanism
-chain over a knowledge graph.
+HYPOTHESIS_GENERATION_PROMPT = """You answer a scientific question with a set of assertions
+that together form an evidence chain.
 
 Question: {query}
 Observed entities: {observations}
 
-Neighborhood information for those entities (entities and relations extracted from the
-literature into our knowledge graph):
+Material for those entities (entities and relations extracted from the literature into our
+knowledge graph):
 {neighborhood_info}
 
-Mechanism evidence retrieved with tools before this step (direct web retrieval, a model
-summary, and raw tool output):
+Material retrieved with tools before this step (direct web retrieval, a model summary, and
+raw tool output):
 {retrieved_evidence}
 
 Constraints:
 {constraints}
 
-A step with no retrieved evidence does not make the question unanswerable. Answer anyway,
-mark that step `inferred`, and state in `evidence_gaps` which evidence is missing. Do not
-replace the answer with "the current knowledge base is insufficient".
-
 What to produce:
-1. Do not restate relations that already exist in the graph. Existing relations are
-   anchors that tie the reasoning to real entities. The deliverable is the causal chain
-   that descends from the organism level to the molecular level.
-2. `conclusion` answers the question itself: if it asks which stage, which species or
-   which molecule, name it. Do not defer to further research.
-3. `mechanism_steps`: at least 5 steps forming a layered chain.
-   - `source_layer` / `target_layer` take organismal / systemic / tissue / cellular /
-     molecular.
-   - The chain must reach the molecular layer and name specific molecules: genes,
-     proteins, modifying enzymes, modification sites, pathways.
-   - Write full canonical names. Never invent abbreviations; the framework cannot verify
-     an abbreviation.
-   - `__molecular_pool__` lists gene and protein candidates that exist in the graph.
-     Prefer them for `start` / `end` when possible; they verify as real entities.
-   - If the molecule you need is absent from that pool, still write its full canonical
-     name, mark the step `inferred`, and list it in `evidence_gaps`. The absence itself
-     is a finding. Do not substitute an unrelated term.
-   - Layers move downward only, or stay level (organismal to systemic to tissue to
-     cellular to molecular). Do not move back up.
-   - Set `evidence_state` per step:
-     * `known` — the relation is present in the neighborhood information above. The
-       framework verifies this and downgrades it when it does not hold.
-     * `literature` — supported by the retrieved evidence. Cite the source in `evidence`
-       and write molecule names exactly as they appear in that material.
-     * `inferred` — your reasoning, with no direct evidence yet.
-4. `binary_relations` / `hyperedges` hold anchors only. `head` and `tail` must be
-   non-empty canonical names from the neighborhood information. Output empty arrays when
-   there are none.
-5. `evidence_gaps`: steps that neither the graph nor the retrieved literature supports.
-   List them as they are.
-6. `experiment_design`: fill in every field when the question asks how to test or verify
-   the claim, with concrete species, time points and readouts. Leave the fields empty
-   when the question involves no experiment.
-7. When unsure, use `inferred` instead of hedging language.
+1. `conclusion` answers the question itself: if it asks which stage, which species or
+   which molecule, name it. Do not defer to further research and do not restate the
+   question.
+2. `binary_relations` and `hyperedges` are the assertions your conclusion stands on. They are
+   **not** a list of records you happened to find in the graph.
+   - The conclusion must be reachable from these assertions alone. If it says "A rather than
+     B", the assertions must include what establishes A and what bears on B - a conclusion
+     that compares two explanations needs assertions about both.
+   - An assertion taken from the retrieved material (a study, a measurement, a reported
+     comparison) counts exactly as much as one taken from the graph. Write it with the
+     entities and the wording that material uses. The graph is where entity names come from;
+     it is not the only place a claim may come from.
+   - Do not include a graph record merely because a lookup matched it. If the conclusion does
+     not need it, leave it out. Restating graph records is not an answer.
+   - Write as many assertions as the material supports, even if that is two. Length is not
+     a target: an assertion the material does not support is a fabricated assertion, and it
+     is what makes an answer look detailed while saying nothing.
+   - `head` / `tail` / `entities` must be copied verbatim from the material above (same
+     wording, same casing). An entity that is paraphrased or re-cased no longer matches the
+     record it came from.
+   - Use the relation wording the material itself uses. If you must state a link the
+     material does not name, still write it, put it in `binary_relations`, and say in
+     `evidence_gaps` that the material does not establish it. Do not silently mix the two.
+   - Never put a measurement, sampling procedure or clinical instrument into the chain
+     (ultrasound, blood draw, sequencing, staining). Those describe how an observation was
+     made, not how the biology works; they belong in `experiment_design`.
+   - Never invent abbreviations. Write full canonical names.
+   - `evidence` says what in the material led you to this assertion: name the tool whose
+     return carries it (for example `literature_search`, `web_search`, `get_neighborhood`) and
+     quote the sentence when the wording matters. No format is required, and an assertion is
+     not disqualified for having no quote - but if the material does not state or entail it,
+     leave `evidence` empty and put the assertion in `evidence_gaps`.
+3. `evidence_gaps`: what the retrieved material does not establish, listed as it is. This
+   is a finding, not a failure.
+4. `experiment_design`: fill in every field when the question asks how to test or verify
+   the claim, with concrete species, time points and readouts. Leave the fields empty when
+   the question involves no experiment.
+5. `confidence` is your own confidence in the conclusion, between 0 and 1.
 
 Output JSON:
 {schema}
@@ -139,8 +97,7 @@ Output JSON:
 Return JSON only.
 """
 
-
-HYPOTHESIS_REFINEMENT_PROMPT = """You revise a hypothesis for a biomedical knowledge graph.
+HYPOTHESIS_REFINEMENT_PROMPT = """You revise an answer for a biomedical knowledge graph.
 
 Feedback on the previous round:
 {feedback}
@@ -156,9 +113,11 @@ Neighborhood information for those entities:
 Constraints:
 {constraints}
 
-Revise the hypothesis:
-1. Keep the high-confidence relations and hyperedges.
-2. Remove the parts that were flagged.
+Revise the answer:
+1. Keep the assertions the conclusion actually stands on, and drop the ones it does not need
+   (a graph record that merely matched a lookup is not an assertion the conclusion rests on).
+2. Remove the parts that were flagged. If the conclusion depends on something only the
+   retrieved material establishes, keep that assertion and reword it to match that material.
 3. Prefer the relations and hyperedges proposed in the RCA suggestions; adjust them when
    they conflict with the neighborhood information.
 4. Adjust the confidences.
@@ -167,15 +126,13 @@ Output JSON with exactly the same fields as the previous round, copied field by 
 {schema}
 
 Hard requirements:
-1. Do not delete an inferred step from the mechanism chain because the graph does not
-   support it. Inferred steps are the point of the reasoning. If a step cannot be
-   verified, mark its `evidence_state` as `inferred` and add it to `evidence_gaps`
-   instead of dropping it. Delete only steps that the evidence contradicts.
-2. Every binary relation needs non-empty `head`, `relation` and `tail`, using canonical
-   entity names from the neighborhood information. Empty `head` or `tail` is invalid.
+1. Do not delete an assertion just because the graph does not contain it: an assertion the
+   material does not establish is still part of the answer. List it in `evidence_gaps`
+   rather than dropping it, and delete only assertions the material contradicts.
+2. Every binary relation needs non-empty `head`, `relation` and `tail`, with entity names
+   copied verbatim from the material. Empty `head` or `tail` is invalid.
 3. A hyperedge needs at least 3 member entities and a non-empty `description`.
-4. After revision `mechanism_steps` must still have at least 5 steps and still reach the
-   molecular layer.
+4. After revision the assertion list must still reach the level the question asks about.
 5. `conclusion` still answers the question itself.
 6. If no binary relation is worth keeping, output `"binary_relations": []`.
 
@@ -192,8 +149,7 @@ Current hypothesis:
 {hypothesis_nl}
 
 Execution result:
-- internal assertion support rate: {assertion_support_rate:.2%}
-- confidence: {confidence:.2f}
+- share of assertions matched in our own knowledge graph (anchor coverage): {assertion_support_rate:.2%}
 - matched entities: {matched_entities}
 - unexplained observed entities: {unexplained_entities}
 
@@ -240,6 +196,8 @@ Return JSON only.
 """
 
 
+#: 以下是**面向用户**的自然语言产出，故意要求中文（web 界面与论文示例都读中文散文）。
+#: 除这两处外，本文件其余提示词一律英文，与 KG 内容同口径。
 HYPOTHESIS_TO_NL_PROMPT = """Describe the following hypothesis in natural language.
 
 Hypothesis:
@@ -259,9 +217,13 @@ SUMMARIZE_HYPOTHESIS_PROMPT = """Summarize the verification result of a hypothes
 
 Hypothesis: {hypothesis_nl}
 
-Execution result:
-- internal assertion support rate: {assertion_support_rate:.2%}
-- confidence: {confidence:.2f}
+Audit result (this is the assertion support rate shown to the user):
+- assertions supported by the retrieved material: {n_supported}/{n_total}
+- support rate: {assertion_support_rate}
+- where the support came from: {source_counts}
+
+Graph anchors (auxiliary: how many assertions could be matched directly in our own graph):
+- anchor coverage: {anchor_coverage:.2%}
 
 Matched evidence:
 {evidence}

@@ -7,9 +7,7 @@ Agent 模式: 提取 → 块级质量检查 → 低质量块重新提取 → 精
 
 Usage:
   python pipeline.py --direct -i paper.md -o result.json
-  python pipeline.py --iterative -i paper.md -o result.json
   python pipeline.py --batch --direct -i data/raw/md/ -o output/ --limit 10
-  python pipeline.py --batch --iterative -i data/raw/md/ -o output/ --limit 10
 """
 
 import os
@@ -30,6 +28,9 @@ sys.path.insert(0, str(_ROOT))
 from agent.config import PipelineConfig
 from agent import KGOrchestrator
 from agent.data_types import (
+    PROVENANCE_SCHEMA_VERSION,
+    PIPELINE_VERSION,
+    code_revision,
     get_source_entries,
     merge_into,
     set_source_entries,
@@ -61,14 +62,19 @@ def _hms(seconds: float) -> str:
     return f"{s}s"
 
 
+def _write_summary(path: Path, summary: Dict) -> None:
+    """写 ``batch_summary.json``。"""
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(summary, f, ensure_ascii=False, indent=2)
+
+
 def _progress_label(cache_suffix: str, mode: str, max_iterations: int,
                     no_summarizer: bool, no_annotator: bool,
                     no_conflict: bool, no_dedup: bool) -> str:
     """进度条上的**配置**标签。
 
-    原来写死 ``"Processing papers"``，12 个消融组跑起来长得一模一样 —— 换了配置
-    根本看不出来当前是哪一组。这里把组名和各开关拼出来，一眼可辨。
-    组名优先取缓存后缀（它就是这个配置的唯一标识，如 ``abl_P3_direct_nosum_...``）。
+    组名优先取缓存后缀（它就是这个配置的唯一标识，如 ``abl_P3_direct_nosum_...``）；
+    其余开关依次拼在后面，一眼可辨当前是哪一组。
     """
     group = ""
     if cache_suffix:
@@ -84,10 +90,59 @@ def _progress_label(cache_suffix: str, mode: str, max_iterations: int,
     return " ".join(bits)
 
 
+def _resolve_input_files(
+    input_dir: str, pattern: str, limit: int, file_list: str, logger
+) -> list:
+    """解析本次要处理的输入文件清单。
+
+    ``run_batch`` 与 ``run_assemble_only`` 必须解析出**同一份**清单（前者按清单抽，
+    后者按清单核缓存），所以抽成一个函数，不各写一遍。
+    """
+    in_path = Path(input_dir)
+    if not in_path.exists():
+        logger.error(f"Directory not found: {input_dir}")
+        return []
+
+    available = {p.name: p for p in in_path.glob(pattern)}
+    if file_list:
+        requested = [
+            line.strip()
+            for line in Path(file_list).read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")
+        ]
+        files = [available[name] for name in requested if name in available]
+        missing = [name for name in requested if name not in available]
+        if missing:
+            logger.warning(
+                f"{len(missing)} file(s) from {file_list} are not present in {input_dir} "
+                f"(e.g. {missing[:3]})"
+            )
+        logger.info(f"Using explicit file list {file_list}: {len(files)} files")
+    else:
+        files = sorted(available.values())
+    if limit > 0:
+        files = files[:limit]
+    return files
+
+
+def _stamp_properties(md: Dict, cache_suffix: str, rebuild_source: str = None) -> None:
+    """写 ``metadata.properties``：打开全局图即可判断它出自哪版代码、什么产出方式。
+
+    全部 setdefault —— 拼装过程中这个文件会被反复重写，"第一次写下的产出方式"才是真相。
+    """
+    properties = md.setdefault("properties", {})
+    properties.setdefault("pipeline_version", PIPELINE_VERSION)
+    properties.setdefault("code_revision", code_revision())
+    properties.setdefault("built_at", datetime.now().isoformat(timespec="seconds"))
+    properties.setdefault("rebuild_source", rebuild_source or "per_paper_extraction")
+    if cache_suffix:
+        properties.setdefault("cache_suffix", cache_suffix)
+
+
 def merge_paper_to_global(global_kg: Dict, paper_result: Dict) -> Dict:
     source_file = paper_result.get("source_file", "")
 
-    # 统一来源形态为嵌套 source_files：无论新写还是并入分支，落盘的都是同一种结构。
+    # 统一来源形态为嵌套 source_files：新写与并入分支落盘的都是同一种结构。
     for bucket in ("knowledge_nodes", "binary_relations", "hyperedges"):
         for item in paper_result.get(bucket, []) or []:
             if isinstance(item, dict):
@@ -104,8 +159,8 @@ def merge_paper_to_global(global_kg: Dict, paper_result: Dict) -> Dict:
         if eid and eid in existing_ids:
             idx = existing_ids[eid]
             existing = global_kg["knowledge_nodes"][idx]
-            # 来源必须成对合并：只并 source_files 会让 chunk 编号集合与文件集合
-            # 来自不同文档，(file, chunk_id) 配对失效，无法回溯原文。
+            # 来源必须成对合并：只并 source_files 会让 chunk 编号集合与文件集合来自
+            # 不同文档，(file, chunk_id) 配对失效，无法回溯原文。
             merge_into(existing, e)
             existing["occurrences"] = existing.get("occurrences", 1) + e.get("occurrences", 1)
         else:
@@ -232,31 +287,11 @@ class Pipeline:
         paper_timeout: int = 3600,
         cache_suffix: str = None,
         file_list: str = None,
+        write_paper_outputs: bool = True,
+        conflict_mode: str = None,
+        rebuild_source: str = None,
     ) -> Dict:
-        in_path = Path(input_dir)
-        if not in_path.exists():
-            self.logger.error(f"Directory not found: {input_dir}")
-            return {}
-
-        available = {p.name: p for p in in_path.glob(pattern)}
-        if file_list:
-            requested = [
-                line.strip()
-                for line in Path(file_list).read_text(encoding="utf-8").splitlines()
-                if line.strip() and not line.startswith("#")
-            ]
-            files = [available[name] for name in requested if name in available]
-            missing = [name for name in requested if name not in available]
-            if missing:
-                self.logger.warning(
-                    f"{len(missing)} file(s) from {file_list} are not present in {input_dir} "
-                    f"(e.g. {missing[:3]})"
-                )
-            self.logger.info(f"Using explicit file list {file_list}: {len(files)} files")
-        else:
-            files = sorted(available.values())
-        if limit > 0:
-            files = files[:limit]
+        files = _resolve_input_files(input_dir, pattern, limit, file_list, self.logger)
         if not files:
             self.logger.warning(f"No files matching {pattern} in {input_dir}")
             return {}
@@ -305,10 +340,9 @@ class Pipeline:
                                 no_summarizer, no_annotator, no_conflict, no_dedup)
 
         from tqdm import tqdm
-        # disable=None 表示"非 TTY 自动关闭"。消融是 nohup 后台跑的，stderr 指向
-        # 日志文件；tqdm 的 \r 回退在文件里不会擦除，会和紧随其后的日志行粘成一坨
-        # （实测：`…[63:21:43<35:25, 2125.62s/paper]05:42:13 INF [Pipeline] [100/100] …`），
-        # 日志直接没法读。交互式终端下仍然正常显示。
+        # disable=None 表示"非 TTY 自动关闭"：后台跑时 stderr 指向日志文件，tqdm 的 \r
+        # 回退在文件里不会擦除，会和紧随其后的日志行粘成一坨，日志没法读；
+        # 交互式终端下仍然正常显示。
         pbar = tqdm(
             total=len(files),
             desc=f"Processing papers [{label}]",
@@ -340,7 +374,8 @@ class Pipeline:
 
             try:
                 r = await self.run_paper(
-                    str(fp), str(out_file), domain, mode, max_iterations, force,
+                    str(fp), str(out_file) if write_paper_outputs else None, domain, mode,
+                    max_iterations, force,
                     no_correction=no_correction,
                     no_conflict=no_conflict,
                     no_dedup=no_dedup,
@@ -353,6 +388,13 @@ class Pipeline:
                 paper_files.append(out_file)
 
                 global_kg = merge_paper_to_global(global_kg, r)
+                # 溯源戳必须在这里补：批处理模式下这个文件由 run_batch 自己写，而
+                # KGOrchestrator._stamp_global_metadata 只在"跑全局去重"那条路径上被调用，
+                # 于是 --no-dedup 的组写出的全局 KG 里不会有 cache_suffix。
+                md = global_kg.setdefault("metadata", {})
+                md["cache_suffix"] = cache_suffix or ""
+                md["provenance_schema"] = PROVENANCE_SCHEMA_VERSION
+                _stamp_properties(md, cache_suffix, rebuild_source)
                 temp_path = kg_global_path.with_suffix(".tmp")
                 with open(temp_path, 'w', encoding='utf-8') as f:
                     json.dump(global_kg, f, ensure_ascii=False, indent=2)
@@ -411,25 +453,36 @@ class Pipeline:
             "completed": len(results),
             "skipped": skipped,
             "failed": len(failed_papers),
-            # 墙钟时间：check.sh 的耗时报表直接读它，比从 START/DONE 标记反推可靠
+            # 墙钟时间：check.sh 的耗时报表直接读它
             "elapsed_seconds": round(time.time() - batch_start, 1),
             "kg_global_path": str(kg_global_path),
             "failed_papers": failed_papers,
             "cache_suffix": cache_suffix,
         }
+        # 先落一份：万一后面的全局去重崩了，批次本身的结果也已经在盘上
         summary_path = out_path / "batch_summary.json"
-        with open(summary_path, 'w', encoding='utf-8') as f:
-            json.dump(summary, f, ensure_ascii=False, indent=2)
+        _write_summary(summary_path, summary)
         self.logger.info(f"Batch summary: {summary_path}")
 
+        effective_conflict = conflict_mode or ("skip" if no_conflict else "llm")
         if run_dedup and not no_dedup and results:
             self.logger.info("All papers processed. Running global deduplication...")
             orch = KGOrchestrator(kg_global_path=str(kg_global_path))
             orch._load_global_kg()
             try:
-                dedup_result = await orch._run_global_dedup(no_conflict=no_conflict)
+                dedup_result = await orch._run_global_dedup(conflict_mode=effective_conflict)
                 self.logger.info(f"Global dedup completed: {len(dedup_result)} merges")
                 summary["dedup_merges"] = len(dedup_result)
+                summary["conflict_mode"] = effective_conflict
+                # 判定缓存与冲突档位由 _run_global_dedup 写进全局图 metadata，这里回读
+                # 一次放进 summary，重建脚本就不必再解析整个大图。
+                try:
+                    with open(kg_global_path, "r", encoding="utf-8") as f:
+                        props = json.load(f).get("metadata", {}).get("properties", {}) or {}
+                    summary["conflict_stage"] = props.get("conflict_stage")
+                    summary["llm_verdicts"] = props.get("llm_verdicts")
+                except Exception as read_err:
+                    self.logger.warning(f"Failed to read back verdict stats: {read_err}")
             finally:
                 if hasattr(orch, 'agents') and 'normalization' in orch.agents:
                     norm_agent = orch.agents['normalization']
@@ -439,13 +492,116 @@ class Pipeline:
                         except Exception as e:
                             self.logger.warning(f"Global dedup shutdown error: {e}")
         elif not run_dedup or no_dedup:
+            summary["conflict_mode"] = "bypassed(no-dedup)"
             self.logger.info("Global deduplication skipped (disabled by flag)")
+
+        # dedup_merges 是在上面那份 summary 写完之后才算出来的，必须补写一次。
+        if "dedup_merges" in summary or "conflict_mode" in summary:
+            _write_summary(summary_path, summary)
+            self.logger.info(f"Batch summary updated: {summary_path}")
 
         if failed_papers:
             self.logger.warning(f"Failed papers ({len(failed_papers)}):")
             for p in failed_papers:
                 self.logger.warning(f"  - {p['file']}: {p['error'][:100]}...")
 
+        return summary
+
+    async def run_assemble_only(
+        self,
+        input_dir: str,
+        output_dir: str,
+        domain: str = "space_biology",
+        pattern: str = "*.md",
+        limit: int = 0,
+        file_list: str = None,
+        cache_suffix: str = None,
+        mode: str = "direct",
+        max_iterations: int = None,
+        force: bool = False,
+        conflict_mode: str = "llm",
+        rebuild_source: str = "per_paper_cache",
+        no_summarizer: bool = False,
+        no_annotator: bool = False,
+        no_correction: bool = False,
+        no_conflict: bool = False,
+        no_dedup: bool = False,
+        paper_timeout: int = 3600,
+    ) -> Dict:
+        """**只跑全局拼装阶段**：逐篇结果一律取自缓存，绝不回落去重新抽取。
+
+        这是"从逐篇缓存重建全局知识图谱"的唯一入口。它不新写合并逻辑，而是先做两道
+        硬前置检查、再走 :meth:`run_batch` 的同一条路径（``merge_paper_to_global`` 逐篇
+        并入 → ``_run_global_dedup`` 全局去重/冲突），保证重建结果与主线口径一致。
+
+        两道前置检查：
+        1. **逐篇 KG 缓存必须齐全** —— 缺任何一篇都直接报错。``run_batch`` 命中不了缓存
+            时会退回真正的抽取（要调 LLM），重建场景下那是灾难而不是降级。
+        2. **embedding 必须可用** —— 去重靠它，不可用时 ``DedupAgent`` 会静默退回字符
+            相似度，产出的图与主线不可比。
+        """
+        previous_suffix = os.environ.get("CACHE_SUFFIX")
+        if force:
+            raise RuntimeError("--assemble-only 与 --force 互斥：force 会绕过缓存重新抽取（调 LLM）")
+        if cache_suffix:
+            os.environ["CACHE_SUFFIX"] = cache_suffix
+        else:
+            os.environ.pop("CACHE_SUFFIX", None)
+
+        try:
+            files = _resolve_input_files(input_dir, pattern, limit, file_list, self.logger)
+            if not files:
+                raise RuntimeError(f"No files matching {pattern} in {input_dir}")
+
+            probe = KGOrchestrator(kg_global_path=self.kg_global_path)
+            missing = []
+            for fp in files:
+                kg_file = probe._get_stage_files(fp.stem).get("kg")
+                if not kg_file or not probe._is_cache_valid(kg_file, min_entries=1):
+                    missing.append(str(kg_file))
+            if missing:
+                preview = ", ".join(Path(m).name for m in missing[:5])
+                raise RuntimeError(
+                    f"逐篇缓存缺失 {len(missing)}/{len(files)}（例如 {preview}）。"
+                    f"cache_suffix={cache_suffix!r}；拒绝回落重新抽取（那会调用 LLM）"
+                )
+            self.logger.info(f"[assemble-only] {len(files)}/{len(files)} 篇逐篇缓存齐全（suffix={cache_suffix!r}）")
+
+            probe.assert_embeddings_ready()
+        finally:
+            if previous_suffix is None:
+                os.environ.pop("CACHE_SUFFIX", None)
+            else:
+                os.environ["CACHE_SUFFIX"] = previous_suffix
+
+        self.logger.info(f"[assemble-only] 开始拼装：conflict_mode={conflict_mode}")
+        summary = await self.run_batch(
+            input_dir=input_dir,
+            output_dir=output_dir,
+            domain=domain,
+            pattern=pattern,
+            limit=limit,
+            mode=mode,
+            max_iterations=max_iterations,
+            force=force,
+            run_dedup=not no_dedup,
+            no_correction=no_correction,
+            no_conflict=no_conflict,
+            no_dedup=no_dedup,
+            no_summarizer=no_summarizer,
+            no_annotator=no_annotator,
+            paper_timeout=paper_timeout,
+            cache_suffix=cache_suffix,
+            file_list=file_list,
+            write_paper_outputs=False,
+            conflict_mode=conflict_mode,
+            rebuild_source=rebuild_source,
+        )
+        summary["assemble_only"] = True
+        summary["rebuild_source"] = rebuild_source
+        summary_path = Path(output_dir) / "batch_summary.json"
+        if summary_path.parent.exists():
+            _write_summary(summary_path, summary)
         return summary
 
     def show_config(self):
@@ -456,9 +612,12 @@ class Pipeline:
             status = "enabled" if self.config.is_agent_enabled(agent) else "disabled"
             print_info(f"  [{status}] {agent}", self.logger)
 
-        llm_config = self.config._cfg.get("agent", {}).get("llm", {})
-        model = llm_config.get("model", "deepseek-ai/DeepSeek-V3.2")
-        print_info(f"LLM: {model}", self.logger)
+        # 模型名以 LLMFactory 的解析结果为准（显式参数 > LLM_MODEL > LOCAL_MODEL > 内置默认）。
+        # 这里曾写死回落值 "deepseek-ai/DeepSeek-V3.2"，而 pipeline.yaml 根本没有
+        # agent.llm.model 这一项，于是 --show-config 永远打印一个与真实后端无关的名字。
+        from agent.llm_factory import LLMFactory
+        effective = LLMFactory()
+        print_info(f"LLM: {effective.llm_model} @ {effective.llm_base_url}", self.logger)
         print_info(f"Global KG path: {self.kg_global_path or 'default (data/final/kg_global.json)'}", self.logger)
         print_info("Modes:", self.logger)
         print_info("  --direct     : Extract once, no correction (baseline)", self.logger)
@@ -548,6 +707,14 @@ Ablation examples:
 
     parser.add_argument("--force", action="store_true",
                        help="Force re-extract (ignore progress cache)")
+    parser.add_argument("--assemble-only", action="store_true",
+                       help="只跑全局拼装阶段：逐篇结果全部取自缓存，缺一篇即报错，"
+                            "绝不回落重新抽取（不调抽取用 LLM）")
+    parser.add_argument("--assemble-conflict", choices=["skip", "deterministic", "llm"],
+                       default=None,
+                       help="全局冲突消解档位：skip 不做 / deterministic 置信度差规则 / "
+                            "llm 问模型（判定结果按组内容落盘缓存）。默认 llm"
+                            "（--no-conflict 时默认 skip）")
     parser.add_argument("--no-dedup", action="store_true",
                        help="Disable semantic deduplication")
     parser.add_argument("--no-conflict", action="store_true",
@@ -641,6 +808,34 @@ Ablation examples:
         print_info(f"Output directory: {output_dir}", logger)
         print_info(f"Cache suffix: {cache_suffix or 'none'}", logger)
 
+        if args.assemble_only:
+            if not args.kg_global_path:
+                print_error("--assemble-only 必须显式给 --kg-global-path（避免写到默认的 "
+                            "data/final/kg_global.json 上）", logger)
+                return
+            print_info(f"Assemble-only: conflict_mode={args.assemble_conflict or 'llm'}", logger)
+            asyncio.run(pipeline.run_assemble_only(
+                input_dir=args.input,
+                output_dir=output_dir,
+                domain=args.domain,
+                pattern=args.pattern,
+                limit=args.limit,
+                file_list=args.file_list,
+                cache_suffix=cache_suffix,
+                mode=mode,
+                max_iterations=max_iter,
+                force=args.force,
+                conflict_mode=args.assemble_conflict or ("skip" if args.no_conflict else "llm"),
+                no_correction=args.no_correction,
+                no_conflict=args.no_conflict,
+                no_dedup=args.no_dedup,
+                no_summarizer=args.no_summarizer,
+                no_annotator=args.no_annotator,
+                paper_timeout=args.timeout,
+            ))
+            print_success("Assemble-only complete", logger)
+            return
+
         asyncio.run(pipeline.run_batch(
             input_dir=args.input,
             output_dir=output_dir,
@@ -659,6 +854,7 @@ Ablation examples:
             paper_timeout=args.timeout,
             cache_suffix=cache_suffix,
             file_list=args.file_list,
+            conflict_mode=args.assemble_conflict,
         ))
         print_success("Batch processing complete", logger)
     else:

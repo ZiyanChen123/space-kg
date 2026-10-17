@@ -9,7 +9,7 @@ import json
 import yaml
 import argparse
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 from dotenv import load_dotenv
 from neo4j import GraphDatabase
@@ -18,6 +18,11 @@ ROOT_DIR = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
 load_dotenv(ROOT_DIR / "config" / ".env")
+
+# 实体类型归一化**只有一份实现**（``agent/config.py``）。本模块原先自建了一份
+# ``_TYPES_BY_UPPER`` 版本，它与 config 版在兜底类别上的写法不一致（``OTHER`` vs
+# 驼峰 ``Other``），会把同一种实体判成两个类型，故改为直接复用 config 版。
+from agent.config import normalize_entity_type  # noqa: E402 - 必须等 sys.path 就绪
 
 
 def load_pipeline_config():
@@ -31,9 +36,8 @@ def load_pipeline_config():
 def flatten_sources(value, fallback_file: str = "") -> List[str]:
     """把 KG 的嵌套来源压成 Neo4j 能存的字符串列表。
 
-    KG 里的来源是 ``[{"file": ..., "chunk_ids": [...]}, ...]``（保留"哪个文档的
-    哪几块"的配对）；Neo4j 属性只支持原始类型列表，因此压成
-    ``["file#3", "file#7"]``，既保留配对又可直接在 Cypher 里做前缀匹配。
+    KG 里的来源是 ``[{"file": ..., "chunk_ids": [...]}, ...]``（保留哪个文档的哪几块）；
+    Neo4j 属性只支持原始类型列表，故压成 ``["file#3"]``，既保留配对又可做前缀匹配。
     同时兼容历史扁平形态（字符串列表 / ``source_file`` + ``source_chunk_ids``）。
     """
     if value is None:
@@ -84,13 +88,6 @@ DEFAULT_KG_PATH = ROOT_DIR / paths_config.get("final_kg_dedup", "data/final/kg_g
 if not DEFAULT_KG_PATH.exists():
     DEFAULT_KG_PATH = ROOT_DIR / paths_config.get("final_kg", "data/final/kg_global.json")
 
-_entity_types_config = pipeline_config.get("entity_types", {})
-ALLOWED_ENTITY_TYPES = set(_entity_types_config.get("definitions", {}).keys())
-# The catalogue mixes cases (`DISEASE` but `Other`), so comparing an upper-cased
-# input against the raw keys rejected the catch-all `Other` type and every such
-# entity was silently skipped during import.
-_TYPES_BY_UPPER = {key.upper(): key for key in ALLOWED_ENTITY_TYPES}
-
 TYPE_TO_LABEL = {
     "DISEASE": "DISEASE",
     "PHENOTYPE": "PHENOTYPE",
@@ -107,12 +104,6 @@ TYPE_TO_LABEL = {
     "PUBLICATION": "PUBLICATION",
     "OTHER": "OTHER",
 }
-
-
-def normalize_entity_type(etype: Optional[str]) -> Optional[str]:
-    if not etype:
-        return None
-    return _TYPES_BY_UPPER.get(str(etype).upper().strip())
 
 
 class Neo4jImporter:
@@ -140,10 +131,10 @@ class Neo4jImporter:
         print("  [OK] Constraints and indexes created")
 
     def _sanitize_label(self, type_str: str) -> str:
-        return TYPE_TO_LABEL.get(type_str, "CONCEPT")
+        # 大小写不敏感：归一化后兜底类别是驼峰 ``Other``，而 TYPE_TO_LABEL 的键是大写。
+        return TYPE_TO_LABEL.get(str(type_str).upper(), "CONCEPT")
 
     def import_entity_nodes_batch(self, entities: List[Dict]):
-        """导入实体节点"""
         entities_to_import = []
         for e in entities:
             etype = e.get("type")
@@ -190,7 +181,6 @@ class Neo4jImporter:
                     if not source_files and entity.get("source_file"):
                         source_files = [entity.get("source_file")]
 
-                    # 🔧 读取证据句子
                     evidence_sentence = entity.get("evidence_sentence", "")
 
                     session.run(f"""
@@ -261,7 +251,6 @@ class Neo4jImporter:
         print(f"  [DONE] Hyperedges: {len(hyperedges)}")
 
     def create_edges_batch(self, entities: List[Dict], hyperedges: List[Dict], binary_relations: List[Dict]):
-        """创建关系：BELONGS_TO + RELATED_TO"""
         entity_name_to_id = {}
         for e in entities:
             name = e.get("name", "").strip()
@@ -270,7 +259,6 @@ class Neo4jImporter:
                 entity_name_to_id[name] = eid
 
         with self.driver.session() as session:
-            # 1. BELONGS_TO
             print("  [CREATE] Entity-Hyperedge relationships (BELONGS_TO)...")
             belongs_to_data = []
             for h in hyperedges:
@@ -300,7 +288,6 @@ class Neo4jImporter:
                     print(f"    Created {min(i+BATCH_SIZE, len(belongs_to_data))}/{len(belongs_to_data)} BELONGS_TO links")
             print(f"  [DONE] BELONGS_TO: {len(belongs_to_data)}")
 
-            # 2. 二元关系
             print("  [CREATE] Binary relationships...")
             binary_data = []
             for rel in binary_relations:
@@ -316,7 +303,6 @@ class Neo4jImporter:
                 if head_id == tail_id:
                     continue
 
-                # 读取 source_files（嵌套 {file, chunk_ids} → "file#chunk"）
                 source_files = flatten_sources(rel.get("source_files"), rel.get("source_file") or "")
                 if not source_files and rel.get("source_file"):
                     source_files = [rel.get("source_file")]

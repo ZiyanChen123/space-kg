@@ -1,19 +1,11 @@
 """
 figures.py — 论文级图表生成（matplotlib）
 
-设计目标
---------
-- **可直接进论文**：同时输出 **SVG**（矢量，Word/LaTeX 首选）、**PDF**（矢量）与
-  **PNG**（300 dpi 位图，便于预览与投稿系统）。
-- **能看方差与分布**：默认画**小提琴图 + 内嵌箱线 + 每个观测的散点**，
-  而不是只画一根柱子 —— 平均值相同时分布可能完全不同。
-- 无新依赖：只用 matplotlib（已验证 3.10.9 可用）。
+每张图同时导出 SVG / PDF（矢量，Word/LaTeX 首选）与 PNG（位图，便于预览与投稿），
+默认画小提琴 + 内嵌箱线 + 逐观测散点，避免均值相同但分布不同时误读。
 
-字体说明
---------
-图内文字默认用**英文**（论文正文为英文），以免中文字体缺失导致豆腐块。
-如需中文标签，把 ``FONT_FAMILY`` 设为系统里可用的中文字体（如
-``Microsoft YaHei`` / ``SimHei`` / ``Noto Sans CJK SC``）。
+图内文字默认用英文（论文正文为英文），以免中文字体缺失渲染成豆腐块；
+需要中文标签时把 ``FONT_FAMILY`` 设为系统里可用的中文字体。
 """
 
 from __future__ import annotations
@@ -44,18 +36,16 @@ METHOD_COLORS = {
     "hyper": "#4a8f6d",
 }
 
-QUADRANT_COLORS = {
-    "potential_novel": "#4a8f6d",
-    "known": "#5b8db8",
-    "externally_only": "#c98b3a",
-    "unsupported": "#b5b5b5",
+SOURCE_COLORS = {
+    "internal": "#4a8f6d",
+    "external": "#c98b3a",
+    "none": "#b5b5b5",
 }
 
-QUADRANT_LABELS = {
-    "potential_novel": "Internally supported,\nexternally unknown",
-    "known": "Supported both sides",
-    "externally_only": "External only\n(KG missed)",
-    "unsupported": "Unsupported",
+SOURCE_LABELS = {
+    "internal": "Internal (KG + source text)",
+    "external": "External (literature / web / DB)",
+    "none": "Unsupported",
 }
 
 
@@ -119,10 +109,6 @@ def _clean(values: Sequence[Any]) -> List[float]:
     return out
 
 
-# ----------------------------------------------------------------------
-# 图 1：各方法指标分布（小提琴 + 箱线 + 散点）
-# ----------------------------------------------------------------------
-
 def violin_by_method(
     per_method_values: Dict[str, Sequence[float]],
     ylabel: str,
@@ -137,11 +123,9 @@ def violin_by_method(
 ) -> Dict[str, str]:
     """分组对比的分布图：小提琴 + 内嵌箱线。
 
-    默认**不画**逐观测散点 —— 观测一多就糊成一片，反而看不出分布形态。
-    ``show_points=True`` 可以要回散点（少数观测时才有意义）。
-
-    默认按"方法"分组（web/rag/binary/hyper）。``label_map`` / ``color_map`` 允许换成
-    别的分组维度（例如按条目类型 entity/binary/hyperedge 展示质量指标分布）。
+    默认不画逐观测散点（观测一多就糊成一片，反而看不出分布形态），``show_points=True``
+    可以要回。默认按方法分组，``label_map`` / ``color_map`` 可换成别的分组维度
+    （例如按条目类型 entity/binary/hyperedge 展示质量指标分布）。
     """
     labels = METHOD_LABELS_EN if label_map is None else label_map
     colors = METHOD_COLORS if color_map is None else color_map
@@ -207,10 +191,6 @@ def violin_by_method(
     return paths
 
 
-# ----------------------------------------------------------------------
-# 图 2：比例指标 + 置信区间
-# ----------------------------------------------------------------------
-
 def bar_with_ci(
     per_method_stats: Dict[str, Dict[str, Any]],
     ylabel: str,
@@ -261,24 +241,20 @@ def bar_with_ci(
     return paths
 
 
-# ----------------------------------------------------------------------
-# 图 3：新颖性象限（堆叠柱）
-# ----------------------------------------------------------------------
-
-def quadrant_stacked_bar(
+def source_stacked_bar(
     per_method_counts: Dict[str, Dict[str, int]],
     title: str,
     out_dir: Path,
     name: str,
 ) -> Dict[str, str]:
-    """各方法断言的「新颖性象限」构成（堆叠百分比柱状图）。"""
+    """各方法断言的依据来源构成（内部 / 外部 / 无依据，堆叠百分比柱状图）。"""
     plt = _mpl()
     methods = [m for m, c in per_method_counts.items() if sum(c.values()) > 0]
     if not methods:
         logger.info("[Figures] %s: 无数据，跳过", name)
         return {}
 
-    order = ["potential_novel", "known", "externally_only", "unsupported"]
+    order = ["internal", "external", "none"]
     fig, ax = plt.subplots(figsize=(max(3.4, 1.15 * len(methods) + 1.4), 3.4))
     positions = np.arange(len(methods))
     bottoms = np.zeros(len(methods))
@@ -289,8 +265,8 @@ def quadrant_stacked_bar(
             for m in methods
         ])
         ax.bar(positions, vals, bottom=bottoms, width=0.6,
-               color=QUADRANT_COLORS[q], edgecolor="white", linewidth=0.6,
-               label=QUADRANT_LABELS[q].replace("\n", " "))
+               color=SOURCE_COLORS[q], edgecolor="white", linewidth=0.6,
+               label=SOURCE_LABELS[q])
         bottoms += vals
 
     for i, m in enumerate(methods):
@@ -310,19 +286,15 @@ def quadrant_stacked_bar(
     return paths
 
 
-# ----------------------------------------------------------------------
-# 图 4：惊奇度分布（按证据来源分组）
-# ----------------------------------------------------------------------
-
-def surprise_by_source(
-    per_group_values: Dict[str, Sequence[float]],
+def surprise_distribution(
+    per_method_values: Dict[str, Sequence[float]],
     title: str,
     out_dir: Path,
     name: str,
 ) -> Dict[str, str]:
-    """惊奇度分布（内部证据 vs 外部证据）。"""
+    """各方法的惊奇度分布（小提琴图）。"""
     return violin_by_method(
-        per_group_values,
+        per_method_values,
         ylabel="Normalised Bayesian surprise",
         title=title,
         out_dir=out_dir,
@@ -330,10 +302,6 @@ def surprise_by_source(
         ylim=(0.0, 1.05),
     )
 
-
-# ----------------------------------------------------------------------
-# 图 5：多指标网格
-# ----------------------------------------------------------------------
 
 def metrics_grid(
     panels: Sequence[Dict[str, Any]],
@@ -380,8 +348,7 @@ def metrics_grid(
             box.set_alpha(0.85)
             box.set_edgecolor("#333")
             box.set_linewidth(0.7)
-        # 不画逐观测散点：观测数一多就糊成一片黑，反而看不清分布本身。
-        # 小提琴轮廓 + 内嵌箱线已经表达了分布形态。
+        # 不画逐观测散点：观测数一多就糊成一片，小提琴轮廓 + 内嵌箱线已表达分布形态。
 
         ax.set_xticks(positions)
         ax.set_xticklabels([METHOD_LABELS_EN.get(m, m) for m in methods],
@@ -400,14 +367,79 @@ def metrics_grid(
     return paths
 
 
+def metrics_overview(
+    groups: Sequence[str],
+    metrics_by_group: Dict[str, Dict[str, Dict[str, float]]],
+    item_labels: Dict[str, str],
+    metric_labels: Dict[str, str],
+    out_dir: Path,
+    name: str,
+    item_colors: Optional[Dict[str, str]] = None,
+    title: str = "",
+) -> Dict[str, str]:
+    """把各配置 × 三维指标 × 三种条目压到一张图里：三张折线 + 一张数量。
+
+    ``metrics_by_group``: ``{指标: {组: {条目类型: {"mean": float, "std": float}}}}``；
+    数量通过同一个字典的 ``"count"`` 伪指标传入。同一面板里三条线分别是实体 / 二元
+    关系 / 超边，误差棒为标准差；数量也进图，避免把质量高误读成条目少。
+    """
+    plt = _mpl()
+    colors = item_colors or {"entity": "#4c72b0", "binary": "#dd8452",
+                             "hyperedge": "#55a868"}
+    panels = list(metrics_by_group.keys())
+    if not panels:
+        logger.info("[Figures] %s: 无数据，跳过", name)
+        return {}
+
+    ncols = 2
+    nrows = (len(panels) + ncols - 1) // ncols
+    fig, axes = plt.subplots(nrows, ncols, figsize=(6.2 * ncols, 3.4 * nrows),
+                             squeeze=False)
+
+    xs = np.arange(len(groups))
+    for idx, key in enumerate(panels):
+        ax = axes[idx // ncols][idx % ncols]
+        per_group = metrics_by_group[key]
+        for item_type, color in colors.items():
+            means, stds = [], []
+            for g in groups:
+                cell = (per_group.get(g) or {}).get(item_type) or {}
+                means.append(cell.get("mean"))
+                stds.append(cell.get("std") or 0.0)
+            if all(m is None for m in means):
+                continue
+            ax.errorbar(xs, means, yerr=stds, marker="o", markersize=4,
+                        linewidth=1.4, capsize=2.5, color=color,
+                        label=item_labels.get(item_type, item_type))
+        ax.set_xticks(xs)
+        ax.set_xticklabels(list(groups), rotation=30, ha="right", fontsize=8)
+        ax.set_title(metric_labels.get(key, key), fontsize=10)
+        ax.grid(alpha=0.25, linewidth=0.6)
+        ax.tick_params(labelsize=8)
+
+    for extra in range(len(panels), nrows * ncols):
+        axes[extra // ncols][extra % ncols].axis("off")
+
+    axes[0][0].legend(fontsize=8, frameon=False)
+    if title:
+        fig.suptitle(title, fontsize=11)
+    fig.tight_layout()
+    paths = save_figure(fig, out_dir, name)
+    plt.close(fig)
+    return paths
+
+
 __all__ = [
     "save_figure",
     "violin_by_method",
     "bar_with_ci",
-    "quadrant_stacked_bar",
-    "surprise_by_source",
+    "source_stacked_bar",
+    "surprise_distribution",
     "metrics_grid",
+    "metrics_overview",
     "METHOD_LABELS_EN",
     "METHOD_COLORS",
+    "SOURCE_COLORS",
+    "SOURCE_LABELS",
     "FONT_FAMILY",
 ]

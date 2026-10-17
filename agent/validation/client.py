@@ -28,25 +28,17 @@ HOST_MIN_INTERVAL: Dict[str, float] = {
     "string-db.org": 0.4,
     "api.openalex.org": 0.3,
     "api.tavily.com": 0.5,
-    "spoke.rbvi.ucsf.edu": 1.0,
     "api-v3.monarchinitiative.org": 0.5,
 }
 
 DEFAULT_TIMEOUT = 20.0
 
-#: 瞬时故障重试：外部库（Europe PMC 尤其明显）偶发超时/5xx/429，
-#: 过去 get_json 只发一次请求，失败就直接返回 None，于是工具层报
-#: "文献检索失败（无返回）"，ReAct 智能体就此放弃 —— 机制检索拿不到任何分子材料。
-#: 实测同一条检索式 `TET2 5-methylcytosine spaceflight` 会间歇性失败。
-#:
-#: 500 特意**不**重试：SPOKE 对不存在的路径
-#: （如 ``/search/CellularComponent/DNA methylation``）稳定返回 500，
-#: 重试 3 次只是把 3 倍无用请求打到对方，并让整条检索慢好几倍（实测一次推理
-#: 因为这类重试多花了好几分钟）。连接异常仍然重试。
+#: 瞬时故障重试（Europe PMC 等偶发超时/5xx/429）。
+#: 500 特意**不**重试：SPOKE 对不存在的路径稳定返回 500，重试只是把无用请求打到
+#: 对方并拖慢整条检索。连接异常仍然重试。
 RETRY_ATTEMPTS = 3
 RETRY_BACKOFF = 0.8
 RETRY_STATUS = frozenset({429, 502, 503, 504})
-
 
 @dataclass
 class ApiCallStats:
@@ -171,8 +163,7 @@ class ExternalKGClient:
                 last_err = f"{type(exc).__name__}: {exc}"
             if attempt + 1 < RETRY_ATTEMPTS:
                 time.sleep(RETRY_BACKOFF * (2 ** attempt))
-        # 重试耗尽：抬到 warning 级别 —— 静默的 None 会一路变成"查不到证据"，
-        # 让整条检索看起来像是"文献里确实没有"，这个假象此前只留在 debug 里。
+        # 重试耗尽后抬到 warning：静默返回 None 会被上层当成"文献里确实没有"。
         logger.warning("[%s] 请求失败（已重试 %d 次）：%s（%s）",
                        source, RETRY_ATTEMPTS, last_err, url)
         return None

@@ -2,7 +2,7 @@
 """
 stats_conflict.py — 事后冲突与重复检测（LLM 辅助分组）
 
-新逻辑：
+统计逻辑：
 - 对每个候选组（共享相同头尾或高度重叠实体集合的成员），
   LLM 将其成员分为两组：
   1. same_fact_groups: 描述同一事实的成员（语义等价）
@@ -36,8 +36,8 @@ from tqdm import tqdm
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
-# scripts/ 内部是平级 import：直接执行时脚本目录已在 sys.path[0]，
-# 被 `import scripts.xxx` 引入时这里补上，两种入口都能解析。
+# scripts/ 内部是平级 import：直接执行时脚本目录已在 sys.path[0]，这里补上，
+# 使 `import scripts.xxx` 这种入口也能解析。
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 ENV_PATH = ROOT_DIR / "config" / ".env"
@@ -57,9 +57,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# ============================================================
-# Pydantic 模型：LLM 输出结构
-# ============================================================
 
 class FactRecluster(BaseModel):
     """对候选组内事实的重分组结果"""
@@ -75,10 +72,6 @@ class FactRecluster(BaseModel):
     )
     reasoning: str = Field(default="", description="Short justification for the grouping")
 
-
-# ============================================================
-# 数据结构
-# ============================================================
 
 @dataclass
 class CandidateGroup:
@@ -105,10 +98,6 @@ class CandidateGroup:
             context=data.get("context", {}),
         )
 
-
-# ============================================================
-# LLM 提示词（英文）
-# ============================================================
 
 SYSTEM_PROMPT = """You are a knowledge graph fact grouping expert.
 Your task is to group facts that share the same participants (head/tail entities or entity set).
@@ -154,10 +143,6 @@ def build_hyperedge_group_prompt(group: CandidateGroup) -> str:
     text += "Output only 1-based indices, each group size >= 2."
     return text
 
-
-# ============================================================
-# 扫描器
-# ============================================================
 
 class ConflictScanner:
     def __init__(self, kg_data: Dict, hyperedge_threshold: float = 0.5):
@@ -422,10 +407,6 @@ class ConflictScanner:
         return result
 
 
-# ============================================================
-# LLM 判定器
-# ============================================================
-
 class ConflictJudge:
     def __init__(self, llm_factory: Optional[LLMFactory] = None):
         # 延迟 import：轻量入口 stats_conflict(kg) 不经过这里，也就不需要 langchain。
@@ -496,10 +477,6 @@ class ConflictJudge:
             self._cache[group_id] = FactRecluster(**data)
 
 
-# ============================================================
-# Table 4 报告生成器（核心统计逻辑 — 统一分母）
-# ============================================================
-
 def generate_table4(
     groups: List[CandidateGroup],
     judgments: List[FactRecluster],
@@ -509,9 +486,9 @@ def generate_table4(
 ) -> Dict:
     """
     统计残留重复率和冲突率。
-    【关键修复】分母统一为：该类型知识单元总数（total_binary 和 total_hyperedges）
-    重复：每个 same_fact_group 中去掉第一个后的成员数。
-    冲突：所有 conflict_group 中的成员数。
+
+    分母统一为：该类型知识单元总数（total_binary / total_hyperedges）。
+    重复：每个 same_fact_group 中去掉第一个后的成员数；冲突：所有 conflict_group 中的成员数。
     """
     total_binary = kg_stats.get("total_binary", 0)
     total_hyper = kg_stats.get("total_hyperedges", 0)
@@ -521,19 +498,15 @@ def generate_table4(
     duplicate_hyper_ids = set()
     conflict_hyper_ids = set()
 
-    # 遍历每个候选组及其判定结果
     for group, judgment in zip(groups, judgments):
         if not isinstance(judgment, FactRecluster):
             continue
         if group.group_type == "binary":
-            # 统计重复
             for same_group in judgment.same_fact_groups:
                 if len(same_group) >= 2:
-                    # 保留第一个，其余加入重复集
                     for idx in same_group[1:]:
                         fact_id = group.members[idx - 1].get("id", f"bin_fact_{idx}")
                         duplicate_binary_ids.add(fact_id)
-            # 统计冲突
             for conf_group in judgment.conflict_groups:
                 for idx in conf_group:
                     fact_id = group.members[idx - 1].get("id", f"bin_fact_{idx}")
@@ -622,10 +595,6 @@ def print_table4(stats: Dict, config_name: str):
     print("=" * 70)
 
 
-# ============================================================
-# 辅助函数
-# ============================================================
-
 def extract_config_name(kg_path: Path) -> str:
     stem = kg_path.stem
     for prefix in ["kg_global_", "kg_", "_result"]:
@@ -636,14 +605,11 @@ def extract_config_name(kg_path: Path) -> str:
     return stem or "KG"
 
 
-# ============================================================
-# ★★★ 供 generate_report.py 调用的轻量版 ★★★
-# ============================================================
+# 供 generate_report.py 调用的轻量版
 
 def stats_conflict(kg_data: Dict, hyperedge_threshold: float = 0.5) -> Dict:
     """
     轻量级冲突扫描：不调用 LLM，不写文件，直接返回统计结果。
-    供 generate_report.py 调用。
     """
     scanner = ConflictScanner(kg_data, hyperedge_threshold=hyperedge_threshold)
     groups, scan_stats = scanner.scan_all()
@@ -667,6 +633,10 @@ def load_llm_conflict_stats(kg_path: Path) -> Optional[Dict]:
     """
     尝试加载之前运行 stats_conflict.py --llm 时生成的 LLM 验证结果。
     generate_report.py 会调用此函数。
+
+    读取路径约定为 ``data/reports/conflict/<kg 文件名>/stats.json``，因此写入端必须用
+    ``--output data/reports/conflict``，否则这里静默返回 None（generate_report 的 LLM
+    段会整段消失而不报错）。
     """
     if isinstance(kg_path, Path):
         stem = kg_path.stem
@@ -680,10 +650,6 @@ def load_llm_conflict_stats(kg_path: Path) -> Optional[Dict]:
                 pass
     return None
 
-
-# ============================================================
-# 主入口：run_analysis（支持 --llm）
-# ============================================================
 
 async def run_analysis(
     kg_data: Dict,
@@ -710,7 +676,7 @@ async def run_analysis(
     groups, scan_stats = scanner.scan_all()
     logger.info(f"Found {len(groups)} candidate groups")
 
-    # 保存候选组（供调试）
+    # 候选组存档（供调试）
     candidates_path = output_dir / "candidates.json"
     with open(candidates_path, 'w', encoding='utf-8') as f:
         json.dump({
@@ -730,20 +696,14 @@ async def run_analysis(
         groups_to_judge = [g for g in groups if g.group_id not in judge._cache]
         if groups_to_judge:
             logger.info(f"Judging {len(groups_to_judge)} groups with LLM...")
-            new_judgments = await judge.judge_batch(groups_to_judge)
-            judgments.extend(new_judgments)
+            await judge.judge_batch(groups_to_judge)
             cache_path = output_dir / "judgments_cache.json"
             judge.save_cache(cache_path)
             logger.info(f"Cache saved to {cache_path}")
 
-        # 收集所有判定结果（包括从缓存加载的）
-        for group in groups:
-            if group.group_id in judge._cache:
-                judgments.append(judge._cache[group.group_id])
-    elif load_cache:
-        for group in groups:
-            if group.group_id in judge._cache:
-                judgments.append(judge._cache[group.group_id])
+    # 判定结果必须**严格按 groups 的顺序、每组占一位**：generate_table4 与
+    # human_review.jsonl 都按下标配对；缺判定的组留 None，由 isinstance 检查跳过。
+    judgments = [judge._cache.get(g.group_id) for g in groups]
 
     logger.info("Generating Table 4 statistics...")
     table4_stats = generate_table4(
@@ -761,7 +721,6 @@ async def run_analysis(
 
     print_table4(table4_stats, config_name)
 
-    # 保存人类可读的审查文件
     if judgments:
         review_path = output_dir / "human_review.jsonl"
         with open(review_path, 'w', encoding='utf-8') as f:

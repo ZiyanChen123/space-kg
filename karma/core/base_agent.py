@@ -72,11 +72,8 @@ class BaseAgent(ABC):
     def _map_concurrent(self, func, items: List[Any]) -> List[Any]:
         """Apply ``func`` to every item, preserving order.
 
-        The extraction agents previously processed one segment per LLM call, in a
-        plain ``for`` loop. With working segmentation that is 50-150 sequential
-        round-trips per paper per agent. Work is fanned out over a bounded thread
-        pool instead; ``KARMA_MAX_WORKERS`` (default 4) should match the concurrency
-        the LLM server can actually serve.
+        ``KARMA_MAX_WORKERS`` (default 4) should match the concurrency the LLM
+        server can actually serve.
         """
         items = list(items)
         if len(items) < 2 or self.max_workers <= 1:
@@ -120,8 +117,11 @@ class BaseAgent(ABC):
                 "temperature": temperature
             }
 
-            if max_tokens:
-                call_kwargs["max_tokens"] = max_tokens
+            # 各 agent 的 MAX_OUTPUT_TOKENS 仍保留，只在下发时忽略。
+            _ = max_tokens
+
+            # 本地模型关掉思考，否则 token 预算会被思考吃光、正文为空（实体抽取会整体产出 0）。
+            call_kwargs["extra_body"] = {"reasoning_effort": "none"}
 
             response = self.client.chat.completions.create(**call_kwargs)
 
@@ -132,6 +132,16 @@ class BaseAgent(ABC):
             prompt_tokens = getattr(usage, "prompt_tokens", 0) or 0
             completion_tokens = getattr(usage, "completion_tokens", 0) or 0
             processing_time = time.time() - start_time
+
+            if not content:
+                # 成功响应但正文为空：最典型是思考型模型把 token 预算耗尽在思考上
+                # （finish_reason=length），此时上层会看到"解析不出条目"却查不到原因。
+                finish = getattr(response.choices[0], "finish_reason", None) if response.choices else None
+                logger.warning(
+                    f"{self.__class__.__name__} 响应正文为空: finish_reason={finish}, "
+                    f"completion_tokens={completion_tokens}, max_tokens="
+                    f"{call_kwargs.get('max_tokens')}"
+                )
 
             # Update metrics
             with self._metrics_lock:
@@ -154,9 +164,6 @@ class BaseAgent(ABC):
     def _extract_float_from_text(self, text: str, default: float = 0.5) -> float:
         """
         Extract a float value from a model response.
-
-        Decimal numbers win over integers: a reply such as ``"Segment 1: 0.8"`` used
-        to yield 1.0, because the first number found was the segment index.
 
         Args:
             text: Text containing the score
@@ -216,14 +223,7 @@ class BaseAgent(ABC):
         return None
 
     def _parse_json_response(self, response: str) -> Any:
-        """Extract the first balanced JSON object *or* array from a model response.
-
-        The previous version always sliced from the first ``[`` to the last ``]``.
-        For the ingestion prompt, which asks for a JSON *object* containing an
-        ``authors`` array, that returned the bare author list — so the metadata was
-        discarded and the regex fallback used instead. Objects and arrays are now
-        both supported, and a malformed leading value no longer aborts the search.
-        """
+        """Extract the first balanced JSON object *or* array from a model response."""
         if not response:
             return None
 
@@ -236,6 +236,17 @@ class BaseAgent(ABC):
             parsed = self._scan_balanced(text, match.start())
             if parsed is not None:
                 return parsed
+
+        # 截断输出（生成触顶）会让整个数组没有闭合括号，上面一个都取不到。
+        # 这里退一步：把能配平的**单个对象**收集起来，至少保住已生成的部分。
+        salvaged = []
+        for match in re.finditer(r'\{', text):
+            parsed = self._scan_balanced(text, match.start())
+            if isinstance(parsed, dict):
+                salvaged.append(parsed)
+        if salvaged:
+            logger.warning(f"JSON 数组未闭合（疑似输出被截断），已按单对象抢救出 {len(salvaged)} 条")
+            return salvaged
         return None
 
     @staticmethod

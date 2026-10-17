@@ -135,6 +135,24 @@ html, body {
 .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .controls label { font-size: 11.5px; color: var(--text-mute); }
 
+/* LLM 接入点设置（Base URL / API Key / Model） */
+.llm-panel {
+  padding: 12px 26px 14px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.llm-panel[hidden] { display: none; }
+.llm-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.llm-row label { font-size: 11.5px; color: var(--text-mute); min-width: 58px; }
+.llm-row input {
+  flex: 1 1 220px; min-width: 180px;
+  padding: 5px 8px; font-size: 12.5px;
+  background: var(--bg); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.llm-panel .hint { font-size: 11.5px; color: var(--text-mute); }
+
 .view { display: none; padding: 20px 26px 60px; overflow-y: auto; flex: 1; }
 .view.active { display: block; }
 
@@ -205,9 +223,7 @@ html, body {
 @media (max-width: 900px) { .grid-3, .grid-4 { grid-template-columns: 1fr 1fr; } }
 
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.col { display: flex; flex-direction: column; gap: 8px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.field.grow { flex: 1 1 220px; }
 .field.narrow { max-width: 280px; }
 .field label { font-size: 11.5px; color: var(--text-soft); font-weight: 500; }
 .field .desc, .form > .desc { font-size: 11.5px; color: var(--text-mute); }
@@ -218,7 +234,6 @@ html, body {
   display: flex; flex-wrap: wrap; align-items: center;
   gap: 8px 24px; padding: 2px 0;
 }
-.checks.scroll-x { max-height: 84px; overflow-y: auto; padding-right: 4px; }
 
 input, select, textarea {
   background: var(--bg-elevated);
@@ -359,7 +374,6 @@ th.num { text-align: right; font-variant-numeric: tabular-nums; }
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   padding: 8px 12px; margin: 6px 0; font-size: 12.5px;
 }
-.evidence.conflict { border-left-color: var(--danger); background: var(--danger-bg); }
 .evidence .src { font-size: 11px; color: var(--text-mute); margin-top: 2px; }
 .quote {
   display: block; padding-left: 8px;
@@ -368,10 +382,6 @@ th.num { text-align: right; font-variant-numeric: tabular-nums; }
   word-break: break-word;
 }
 .evidence .quote { margin-top: 5px; }
-.evidence .src-file {
-  margin-top: 3px; font-family: var(--mono); font-size: 10.5px;
-  color: var(--text-mute); word-break: break-all;
-}
 
 /* 来源 = (文档, 分块) 配对；用 chip 展示以保持配对关系可见 */
 .src-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
@@ -385,6 +395,10 @@ th.num { text-align: right; font-variant-numeric: tabular-nums; }
   overflow: hidden; text-overflow: ellipsis;
 }
 .src-chip.muted { color: var(--text-mute); }
+/* 「查看原始分块」展开后列出的文档：完整文章标题 + 文件名 */
+.src-docs { font-size: 12px; color: var(--text-soft); margin: 5px 0 2px; }
+.src-doc { margin: 2px 0; word-break: break-word; }
+.chunk-title { color: var(--text-soft); }
 
 /* 原始分块回溯 */
 .btn-mini {
@@ -571,11 +585,16 @@ pre.json {
 
 /* 机制链条：层 → 层 的徽标、步骤正文、证据状态徽标一行排开 */
 .mech-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+/* 索引：单数字时是个小圆，写成"超边 2"时自动变宽成药丸，不再逐字折行 */
 .mech-index {
-  flex: 0 0 auto; width: 18px; height: 18px; line-height: 18px; text-align: center;
-  border-radius: 50%; background: var(--green-100); color: var(--green-700);
+  flex: 0 0 auto; min-width: 18px; height: 18px; line-height: 18px; padding: 0 7px;
+  text-align: center; white-space: nowrap; border-radius: 9px;
+  background: var(--green-100); color: var(--green-700);
   font-size: 10.5px; font-variant-numeric: tabular-nums;
 }
+/* 超边的描述是整句：索引与徽标占一行，正文另起一行，避免整块挤成一片 */
+.mech-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.mech-body-block { display: block; line-height: 1.65; }
 .mech-body { flex: 1 1 auto; min-width: 0; word-break: break-word; }
 .tag-layer {
   flex: 0 0 auto; background: var(--bg-sunken); color: var(--text-soft);
@@ -589,6 +608,9 @@ pre.json {
 }
 /* 证据缺口：这不是"错"，是结论的边界，用中性偏警示的样式而不是红色错误色 */
 .evidence.gap { border-left: 2px solid var(--warn); }
+/* 断言列表：红框 = 计入断言支持率的那几条；灰框 = 审计判为"与问题无关"、未计入 */
+.evidence.ev-counted { border-left: 3px solid #B4433A; }
+.evidence.ev-excluded { border-left: 2px solid var(--line); opacity: .72; }
 .graph-empty {
   position: absolute; inset: 0;
   display: grid; place-items: center;

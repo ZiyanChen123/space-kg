@@ -19,10 +19,8 @@ class AnnotatorMode(Enum):
 
 
 # Canonical marker format. The API annotators (PubTator / BioPortal) emit
-# ``@[TYPE]$term$`` and every consumer — the extraction prompts, the summarizer
-# system prompt, the reference tables in the docs — documents that form. The
-# bracket-less ``@TYPE$term$`` written by an earlier revision is also recognised
-# so that already-cached annotated files are repaired on the next pass.
+# ``@[TYPE]$term$`` and every consumer documents that form. The bracket-less
+# ``@TYPE$term$`` is also recognised so already-cached annotated files are repaired.
 _ANNOTATION_RE = re.compile(r'@\[([^\]]+)\]\$([^$]+)\$')
 _LEGACY_ANNOTATION_RE = re.compile(r'@([A-Z][A-Z_]{2,})\$([^$]+)\$')
 
@@ -32,9 +30,8 @@ _MARKER_STRIP_RES = (_ANNOTATION_RE, _LEGACY_ANNOTATION_RE)
 def strip_annotations(text: str) -> str:
     """Reduce any annotation marker back to its bare term.
 
-    Peeling is repeated because historically a nested marker such as
-    ``@[GENE]$@[GENE]$TP53$$`` could be written; one pass only unwraps the outer
-    layer. Brackets left over from a malformed marker are then dropped.
+    Peeling is repeated because markers can nest, and one pass only unwraps the
+    outer layer. Brackets left over from a malformed marker are then dropped.
     """
     if not text or '$' not in text:
         return text
@@ -74,8 +71,8 @@ def _collect_tagged_entities(entities: List[Any], max_entities: int,
 def _name_pattern(name: str) -> str:
     """`re.escape`d name, anchored at word boundaries where they apply.
 
-    Without the boundaries an entity called "flight" would also match inside the
-    word "spaceflight", producing markers in the middle of unrelated tokens.
+    Without the boundaries an entity called "flight" would also match inside
+    "spaceflight".
     """
     prefix = r'(?<!\w)' if name[:1].isalnum() or name[:1] == '_' else ''
     suffix = r'(?!\w)' if name[-1:].isalnum() or name[-1:] == '_' else ''
@@ -85,12 +82,9 @@ def _name_pattern(name: str) -> str:
 def reannotate_with_entities(text: str, entities: List[Any], max_entities: int = 100) -> str:
     """Re-tag ``text`` with the canonical ``@[TYPE]$name$`` markers.
 
-    Entities are matched in a single left-to-right pass, longest name first. Because
-    ``re.sub`` never rescans the text it has already produced, a marker can never be
-    written inside another marker. The previous implementation looped per entity and
-    re-scanned the accumulating string, which corrupted overlapping names::
-
-        "Spaceflight induces ..." -> "@ENVIRONMENTAL_FACTOR$Space@BIOLOGICAL_PROCESS$flight$$"
+    Entities are matched in a single left-to-right pass, longest name first.
+    Because ``re.sub`` never rescans the text it has already produced, a marker
+    can never be written inside another marker.
     """
     clean_text = strip_annotations(text)
 

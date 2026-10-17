@@ -1,7 +1,6 @@
 """kg_schemas.py — 外部图谱的 schema：节点类型、边类型、方向语义、来源。
 
-适配器必须按图谱自己的 schema 查询：此前 Hetionet 用无向匹配、SPOKE 只判尾实体是两端之一，
-方向被丢掉，边类型也不校验。每个图谱都记了来源与"怎么枚举出来的"，可照着重跑核对。
+适配器必须按图谱自己的 schema 查询：方向与边类型都要校验，不能无向匹配。
 """
 
 from __future__ import annotations
@@ -29,9 +28,8 @@ class GraphSchema:
     node_types: Tuple[str, ...]
     edge_types: Tuple[str, ...]
     directed: bool
-    #: ``edge_types`` 是否**穷尽**全部类型。
-    #: 穷尽（来自图谱自身的类型清单）→ 不在清单里的边类型视为异常，丢弃并记日志；
-    #: 非穷尽（靠采样枚举）→ 不在清单里的只标注"未在已枚举清单"，不丢（免得丢真证据）。
+    #: ``edge_types`` 是否**穷尽**。穷尽时不在清单内的边类型丢弃并记日志；
+    #: 非穷尽（采样枚举）只标注"未在已枚举清单"，不丢（免得丢真证据）。
     exhaustive: bool
     source: str
     enumerated_by: str
@@ -52,17 +50,13 @@ class GraphSchema:
 
 
 # ======================================================================
-# 一、metaedge 命名里的方向语义（实测推导，不是猜缩写）
+# 一、metaedge 命名里的方向语义
 # ======================================================================
-# Hetionet / SPOKE 的边类型命名形如 ``UPREGULATES_CuG`` = 动词 + 源类型码 + 目标类型码。
-# 下面这张表是**实测**出来的：对每一种边类型各取多条真实边，读出两端的节点类型，
-# 保留"所有样本的 (源类型, 目标类型) 完全一致"的条目（Hetionet 与 SPOKE 均无冲突）。
-# 复跑方式见 HETIONET.enumerated_by / SPOKE.enumerated_by。
-#
-# 注意：**动词里也可能带下划线**（SPOKE 的 ``RESISTANT_TO_mGrC``、``MARKER_POS_GmpD``、
-# ``IN_CLINICAL_TRIALS_FOR_CictD``），所以编码取**最后一段**，不是第一段。
+# 边类型形如 ``UPREGULATES_CuG`` = 动词 + 源类型码 + 目标类型码。
+# **动词里也可能带下划线**（SPOKE 的 ``RESISTANT_TO_mGrC``、``IN_CLINICAL_TRIALS_FOR_CictD``），
+# 所以编码取**最后一段**，不是第一段。枚举/复跑方式见各 schema 的 enumerated_by。
 METAEDGE_ENDPOINTS: Dict[str, Tuple[str, str]] = {
-    # —— Hetionet（Cypher 实测 24 种）——
+    # -- Hetionet --
     "AdG": ("Anatomy", "Gene"),
     "AeG": ("Anatomy", "Gene"),
     "AuG": ("Anatomy", "Gene"),
@@ -87,7 +81,7 @@ METAEDGE_ENDPOINTS: Dict[str, Tuple[str, str]] = {
     "GpPW": ("Gene", "Pathway"),
     "GrG": ("Gene", "Gene"),
     "PCiC": ("PharmacologicClass", "Compound"),
-    # —— SPOKE 独有（/types 清单 + 多节点采样实测，无冲突）——
+    # -- SPOKE 独有 --
     "CTpA": ("CellType", "Anatomy"),
     "CictD": ("Compound", "Disease"),
     "CmctD": ("Compound", "Disease"),
@@ -109,17 +103,14 @@ METAEDGE_ENDPOINTS: Dict[str, Tuple[str, str]] = {
     "PrG": ("Protein", "Gene"),
     "mGrC": ("Gene", "Compound"),
 }
-#: 尚未实测到端点语义的编码（SPOKE 还有若干 ProteinDomain / PwGroup 类边类型）。
-#: 它们**不在此表里**，``parse_metaedge`` 会返回 None —— 宁可承认"不知道"，
-#: 也不要按字母猜一个含义出来。方向本身仍由查询结果（source/target）确定，
-#: 不依赖这张表；这张表只用于额外的端点一致性核对。
+#: 未实测到端点语义的编码：不在此表里，``parse_metaedge`` 返回 None（宁可承认"不知道"，
+#: 也不按字母猜）。方向本身由查询结果的 source/target 确定，此表只做端点一致性核对。
 
 
 def parse_metaedge(edge_type: str) -> Optional[Tuple[str, str, Tuple[str, str]]]:
     """把 ``UPREGULATES_CuG`` 拆成 ``("UPREGULATES", "CuG", ("Compound", "Gene"))``。
 
-    编码取**最后一段**：SPOKE 的动词本身可能含下划线
-    （``RESISTANT_TO_mGrC`` → 动词 ``RESISTANT_TO``、编码 ``mGrC``）。
+    编码取**最后一段**（SPOKE 动词本身可能含下划线，如 ``RESISTANT_TO_mGrC``）；
     名字里没有下划线、或编码不在实测表里时返回 ``None``（**不猜**）。
     """
     text = str(edge_type or "")
@@ -144,7 +135,7 @@ def endpoints_of(edge_type: str) -> Optional[Tuple[str, str]]:
 
 HETIONET = GraphSchema(
     name="hetionet",
-    # 实测枚举的结果（手抄容易出错：早前多写了一个并不存在的 Protein 标签）。
+    # 实例实测枚举结果，勿手改。
     node_types=("Anatomy", "BiologicalProcess", "CellularComponent", "Compound",
                 "Disease", "Gene", "MolecularFunction", "Pathway",
                 "PharmacologicClass", "SideEffect", "Symptom"),
@@ -180,8 +171,7 @@ SPOKE = GraphSchema(
                 "Reaction", "SARSCov2", "SDoH", "SideEffect",
                 "Symptom", "Version"),
     edge_types=(
-        # 与 GET /types 的 edges 键逐字一致（88 种）。
-        # 早期快照只抄了常用的 37 种 —— 同样被审计脚本抓出来了。
+        # 与 GET /types 的 edges 键逐字一致（88 种），勿手改。
         "ADVRESPONSE_TO_mGarC", "AFFECTS_CamG", "ASSOCIATES_DaG", "ASSOCIATES_GaS",
         "BINDS_CbP", "BINDS_CbPD", "CATALYZES_ECcR", "CAUSES_CcSE",
         "CAUSES_OcD", "CLEAVESTO_PctP", "CONSUMES_RcC", "CONTAINS_BcC",
@@ -208,11 +198,11 @@ SPOKE = GraphSchema(
         "UPREGULATES_OGuG",
     ),
     directed=True,
-    exhaustive=True,   # 与 SPOKE 自己的 /types 清单一致时才算穷尽；审计脚本会复核
+    exhaustive=True,   # 与 SPOKE 自己的 /types 清单一致时才算穷尽
     source="https://spoke.rbvi.ucsf.edu/api/v1/types（官方 /types 端点）",
     enumerated_by=(
         "GET /types → edges 键列全部边类型（实测 88 种）、nodes 键列全部节点类型（34 种）；"
-        "运行时由 load_spoke_schema() 实时获取并落盘缓存，本快照只是取不到时的回落"
+        "本快照是取不到端点时的回落值（只有 Hetionet 走运行时实时枚举，见 load_hetionet_schema）"
     ),
     notes="SPOKE 数据集由 /types 的 edge_cutoffs 控制（如疾病-基因关联可只取 knowledge+experiments）；"
           "边类型名沿用 Hetionet 的 metaedge 命名，方向语义同样可用 parse_metaedge 解析。",
@@ -331,37 +321,8 @@ def _write_cache(name: str, payload: Dict[str, Any]) -> None:
         payload = dict(payload, _saved_at=time.time())
         _cache_path(name).write_text(
             json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    except Exception as exc:  # noqa: BLE001 - 缓存失败不影响查询
+    except Exception as exc:  # noqa: BLE001
         logger.debug("[KGSchema] 写缓存失败 %s: %s", name, exc)
-
-
-def load_spoke_schema(client: Any) -> GraphSchema:
-    """从 SPOKE ``/types`` 实时取 schema（失败则回落到快照）。"""
-    cached = _read_cache("spoke")
-    if not cached:
-        data = None
-        try:
-            data = client.get_json("spoke", "https://spoke.rbvi.ucsf.edu/api/v1/types")
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("[KGSchema] SPOKE /types 取用失败: %s", exc)
-        if isinstance(data, dict):
-            nodes = tuple(sorted((data.get("nodes") or {}).keys()))
-            edges = tuple(sorted((data.get("edges") or {}).keys()))
-            if nodes and edges:
-                cached = {"nodes": list(nodes), "edges": list(edges)}
-                _write_cache("spoke", cached)
-    if cached and cached.get("nodes") and cached.get("edges"):
-        return GraphSchema(
-            name="spoke",
-            node_types=tuple(cached["nodes"]),
-            edge_types=tuple(cached["edges"]),
-            directed=True,
-            exhaustive=True,     # 这是图谱自己给的清单，视为穷尽
-            source=SPOKE.source,
-            enumerated_by="GET /types 实时枚举（结果落盘 cache/external_schema/spoke.json）",
-            notes=SPOKE.notes,
-        )
-    return SPOKE
 
 
 def load_hetionet_schema(client: Any, cypher: Any) -> GraphSchema:
@@ -410,5 +371,5 @@ def schema_hint(name: str, max_edges: int = 10, max_nodes: int = 8) -> str:
 __all__ = [
     "GraphSchema", "SCHEMAS", "METAEDGE_ENDPOINTS",
     "parse_metaedge", "endpoints_of",
-    "load_spoke_schema", "load_hetionet_schema", "get_schema", "schema_hint",
+    "load_hetionet_schema", "get_schema", "schema_hint",
 ]

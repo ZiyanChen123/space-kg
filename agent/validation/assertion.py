@@ -5,7 +5,7 @@ assertion.py — 断言（assertion）的统一表示
 
 1. 假说推理：知识超图执行条数统计（内部断言）与外部核验（外部断言）；
 2. 基线方法：联网检索与向量检索按要求输出**结构化断言**，与图谱方法对齐输出格式；
-3. 事后验证脚本：``scripts/stats_llm_verify.py`` 对外部核验智能体的复用。
+3. 事后验证脚本：``scripts/verify_grounding.py`` 对外部核验智能体的复用。
 
 断言只有两类：
 
@@ -22,6 +22,8 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence
+
+from .protocol import MIN_HYPEREDGE_MEMBERS
 
 KIND_BINARY = "binary"
 KIND_HYPEREDGE = "hyperedge"
@@ -61,7 +63,7 @@ class Assertion:
     def is_valid(self) -> bool:
         if self.kind == KIND_BINARY:
             return bool(self.head and self.tail)
-        return len(self.entities) >= 3
+        return len(self.entities) >= MIN_HYPEREDGE_MEMBERS
 
     @property
     def signature(self) -> str:

@@ -18,16 +18,14 @@
 
     # ReAct 联网检索基线（表 6「联网检索」列）
     python reasoning_cli.py --web --query "Does microgravity cause bone loss?" --output output/web_react.json
-    python reasoning_cli.py --web --batch --queries queries.txt --provider siliconflow --output output/web_react.json
-
-    # 假说生成 + 外部知识库断言核验
-    python reasoning_cli.py --query "Does microgravity cause bone loss?" --kg data/final/kg_global_Q8.json --cross-validate
+    python reasoning_cli.py --web --batch --queries queries.txt \
+        --base-url https://api.siliconflow.cn/v1 --model deepseek-ai/DeepSeek-V4-Flash \
+        --output output/web_react.json
 
     # 详细模式
     python reasoning_cli.py --query "What drugs can treat osteoporosis?" --kg data/final/kg_global_Q8.json --verbose --output result.json
 """
 
-import os
 import sys
 import json
 import asyncio
@@ -42,11 +40,9 @@ import numpy as np
 ROOT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT_DIR))
 
-os.environ.setdefault("LLM_PROVIDER", "local")
-
 try:
     from agent.reasoning import ReasoningOrchestrator
-    from agent.llm_factory import LLMFactory
+    from agent.llm_factory import LLMFactory, add_llm_cli_args, endpoint_from_args
     from agent.core.dedup import EmbeddingCache
 except ImportError as e:
     print(f"Failed to import reasoning modules: {e}")
@@ -376,28 +372,24 @@ class ReasoningExperiment:
         max_iterations: int = 3,
         assertion_threshold: float = 0.6,
         verbose: bool = False,
-        cross_validate: bool = False,
-        provider: Optional[str] = None,
+        endpoint: Optional[Any] = None,
         rag_source: str = "auto",
-        internal_verify: bool = False,
-        internal_concurrency: int = 3,
         mechanism_retrieval: Optional[bool] = None,
         mechanism_retrieval_tool_calls: Optional[int] = None,
         mechanism_retrieval_web_search: Optional[bool] = None,
+        mechanism_retrieval_external: Optional[bool] = None,
     ):
         self.kg_path = kg_path
         self.max_iterations = max_iterations
         self.assertion_threshold = assertion_threshold
         self.verbose = verbose
-        self.cross_validate = cross_validate
         self.rag_source = rag_source
-        self.internal_verify = internal_verify
-        self.internal_concurrency = internal_concurrency
-        # 生成前机制证据检索：图谱分子层靠它补，生成器与核验者共用一套工具。
+        # 作答前机制证据检索：图谱分子层靠它补，同时留下可审计的工具轨迹。
         self.mechanism_retrieval = mechanism_retrieval
         self.mechanism_retrieval_tool_calls = mechanism_retrieval_tool_calls
         self.mechanism_retrieval_web_search = mechanism_retrieval_web_search
-        self.llm_factory = LLMFactory(provider=provider) if provider else LLMFactory()
+        self.mechanism_retrieval_external = mechanism_retrieval_external
+        self.llm_factory = LLMFactory(endpoint=endpoint)
         self.kg_data = load_kg(kg_path)
         self.kg_hyper = self.kg_data
         self.kg_no_hyper = strip_hyperedges(self.kg_data)
@@ -424,21 +416,15 @@ class ReasoningExperiment:
             kg_data=kg_data,
             max_iterations=self.max_iterations,
             assertion_threshold=self.assertion_threshold,
-            external_validation=self.cross_validate,
-            internal_verification=self.internal_verify,
-            internal_concurrency=self.internal_concurrency,
             mechanism_retrieval=self.mechanism_retrieval,
             mechanism_retrieval_tool_calls=self.mechanism_retrieval_tool_calls,
             mechanism_retrieval_web_search=self.mechanism_retrieval_web_search,
+            mechanism_retrieval_external=self.mechanism_retrieval_external,
         )
         result = await orchestrator.reason(query)
         exec_result = result.get("execution_result", {})
         matched_entities = exec_result.get("matched_entities", [])
-        assertion_support_rate = exec_result.get("assertion_support_rate", 0.0)
-        confidence = exec_result.get("confidence", 0.0)
-        internal = exec_result.get("internal_verification") or {}
-
-        cv = result.get("external_validation") or {}
+        audit = result.get("audit") or {}
 
         # 收口成纯 dict/标量：supported_assertions 里是断言 dataclass，
         # 直接交给 json.dump 会 TypeError（命令行没有 FastAPI 的 jsonable_encoder）。
@@ -446,27 +432,25 @@ class ReasoningExperiment:
             "query": query,
             "use_hyperedge": use_hyperedge,
             "matched_entities": matched_entities,
-            "assertion_support_rate": assertion_support_rate,
-            "n_assertions": exec_result.get("n_assertions", 0),
-            "n_supported": exec_result.get("n_supported", 0),
-            "internal_verification": internal,
-            "diagnoses": exec_result.get("diagnoses", []),
-            "agent_checked": internal.get("n_checked_by_agent"),
-            "agent_auto_exact": internal.get("n_auto_exact"),
-            "confidence": confidence,
+            "assertion_support_rate": audit.get("support_rate"),
+            # 严格口径（不剔除"与问题无关"的断言）：出表 6 时与条件口径并列报告
+            "assertion_support_rate_all": audit.get("support_rate_all"),
+            "n_assertions": audit.get("n_total", 0),
+            "n_assertions_all": audit.get("n_total_all", 0),
+            "n_supported": audit.get("n_supported", 0),
+            "n_supported_all": audit.get("n_supported_all", 0),
+            # 「结论能否由这些断言推出」：与支持率是两个量，达标率要同时看两者
+            "argument_established": result.get("argument_established"),
+            "source_counts": audit.get("source_counts"),
+            "audit_items": audit.get("items", []),
+            "anchor_coverage_rate": exec_result.get("anchor_coverage_rate", 0.0),
             "iterations": result.get("stats", {}).get("iterations", 0),
             "elapsed_seconds": result.get("stats", {}).get("elapsed_seconds", 0.0),
-            "is_observed_match": bool(exec_result.get("matched_binary")) or bool(exec_result.get("matched_hyperedges")),
             "matched_binary_count": len(exec_result.get("matched_binary", [])),
             "matched_hyperedge_count": len(exec_result.get("matched_hyperedges", [])),
             "nl_summary": result.get("nl", ""),
             "hypothesis": result.get("hypothesis", {}),
-            "external_validation": cv,
-            "external_assertion_support_rate": cv.get("external_assertion_support_rate"),
-            "external_n_supported": cv.get("n_supported"),
-            "external_n_assertions": cv.get("n_assertions"),
             "mechanism_retrieval": result.get("mechanism_retrieval") or {"enabled": False},
-            # 生成侧开卷度：决定"外部断言支持率"能否被当作对生成的独立检验
             "generation_external_access": bool(result.get("generation_external_access")),
             "intent": result.get("intent") or {},
             "raw_result": result,
@@ -503,7 +487,7 @@ class ReasoningExperiment:
                 if rag_mode:
                     print(f"  RAG 回答: {result.get('rag_result', {}).get('answer', '')[:100]}...")
                 else:
-                    print(f"  内部断言支持率: {result['assertion_support_rate']:.2%}"
+                    print(f"  断言支持率: {result['assertion_support_rate']:.2%}"
                           f" ({result['n_supported']}/{result['n_assertions']})")
             pbar.update(1)
 
@@ -535,12 +519,10 @@ def export_results_csv(results: List[Dict], output_path: Path, experiment_name: 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fieldnames = [
         "query_index", "query", "use_hyperedge", "is_rag",
-        "assertion_support_rate", "n_assertions", "n_supported", "confidence",
+        "assertion_support_rate", "n_assertions", "n_supported",
         "iterations", "elapsed_seconds",
         "matched_binary_count", "matched_hyperedge_count",
-        "is_observed_match",
-        "agent_checked", "agent_auto_exact",
-        "external_assertion_support_rate", "external_n_supported", "external_n_assertions",
+        "anchor_coverage_rate",
     ]
     with open(output_path, 'w', newline='', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction='ignore')
@@ -550,7 +532,7 @@ def export_results_csv(results: List[Dict], output_path: Path, experiment_name: 
 
 
 def export_comparison_report(with_hyper: List[Dict], no_hyper: List[Dict], output_path: Path,
-                             assertion_threshold: float = 0.6):
+                             assertion_threshold: float = 0.6, max_iterations: int = 3):
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     def compute_stats(results: List[Dict]) -> Dict:
@@ -558,23 +540,16 @@ def export_comparison_report(with_hyper: List[Dict], no_hyper: List[Dict], outpu
         if n == 0:
             return {}
         rates = [r["assertion_support_rate"] for r in results]
-        ext_rates = [r["external_assertion_support_rate"] for r in results
-                     if r.get("external_assertion_support_rate") is not None]
         return {
             "count": n,
             "assertion_support_rate_mean": sum(rates) / n,
-            "confidence_mean": sum(r["confidence"] for r in results) / n,
-            "iterations_mean": sum(r["iterations"] for r in results) / n,
+                "iterations_mean": sum(r["iterations"] for r in results) / n,
             "assertion_support_rate_min": min(rates),
             "assertion_support_rate_max": max(rates),
             "num_achieved_threshold": sum(
                 1 for r in results if r["assertion_support_rate"] >= assertion_threshold
             ),
             "num_complete_match": sum(1 for r in results if r["assertion_support_rate"] >= 0.99),
-            # 外部断言支持率（仅在启用 --cross-validate 时有值）
-            "external_assertion_support_rate": (
-                sum(ext_rates) / len(ext_rates) if ext_rates else None
-            ),
         }
 
     stats_with = compute_stats(with_hyper)
@@ -597,7 +572,9 @@ def export_comparison_report(with_hyper: List[Dict], no_hyper: List[Dict], outpu
     report = {
         "timestamp": datetime.now().isoformat(),
         "config": {
-            "max_iterations": 3,
+            # 不能写死 3：--iterations 才是这次实验真正用的值，
+            # 写死会让报告自述的配置与实跑不一致。
+            "max_iterations": max_iterations,
             "assertion_threshold": assertion_threshold,
             "num_queries": len(with_hyper),
         },
@@ -624,10 +601,6 @@ def export_comparison_report(with_hyper: List[Dict], no_hyper: List[Dict], outpu
         print(f"{'Achieved threshold':<28} {stats_with['num_achieved_threshold']:>2}/{len(with_hyper)}"
               f"{' '*12} {stats_no['num_achieved_threshold']:>2}/{len(no_hyper)}"
               f"{' '*12} +{gain['threshold_improvement']}")
-        cw, cn = (stats_with.get("external_assertion_support_rate"),
-                  stats_no.get("external_assertion_support_rate"))
-        if cw is not None and cn is not None:
-            print(f"{'External assertion support':<28} {cw:<18.3f} {cn:<18.3f} {cw - cn:+.3f}")
         print("=" * 60)
 
 
@@ -659,7 +632,7 @@ Examples:
     parser.add_argument("--kg", "-k", type=str, default="data/final/kg_global_agent.json", help="Path to KG JSON file")
     parser.add_argument("--compare-hyperedge", action="store_true", help="Run comparison with and without hyperedges")
     parser.add_argument("--iterations", "-i", type=int, default=3, help="Maximum reasoning iterations (default: 3)")
-    parser.add_argument("--threshold", "-t", type=float, default=0.6, help="内部断言支持率达标阈值，达到即终止迭代（默认: 0.6）")
+    parser.add_argument("--threshold", "-t", type=float, default=0.6, help="断言支持率达标阈值，达到即终止迭代（默认: 0.6）")
     parser.add_argument("--output", "-o", type=str, default="output/reasoning_result.json", help="Output path for results (JSON or CSV)")
     parser.add_argument("--verbose", "-v", action="store_true", help="Print detailed output")
 
@@ -668,16 +641,6 @@ Examples:
     parser.add_argument("--top-k", type=int, default=5, help="Number of top chunks to retrieve for RAG (default: 5)")
     parser.add_argument("--rag-source", choices=["auto", "summary", "chunk"], default="auto",
                         help="RAG 检索语料来源：auto（摘要优先，缺失回退分块）/ summary / chunk")
-
-    # ====== 新增：外部断言核验（ReAct 智能体 + 外部知识库） ======
-    parser.add_argument("--cross-validate", action="store_true",
-                        help="对生成的假说做外部断言核验（ReAct 智能体调用 BioPortal / Open Targets / "
-                             "DGIdb / STRING / Europe PMC / 外部超图）")
-    parser.add_argument("--internal-verify", action="store_true",
-                        help="用内部核验智能体复核断言（知识超图 + 原文分块）：精确命中的二元关系直接算支持，"
-                             "其余二元关系与全部超边逐条由智能体判定并给出诊断意见")
-    parser.add_argument("--internal-concurrency", type=int, default=3,
-                        help="内部核验并发（默认 3）")
 
     # ====== 生成前机制证据检索（把核验者的工具公开给生成器） ======
     parser.add_argument("--mechanism-retrieval", dest="mechanism_retrieval",
@@ -692,16 +655,19 @@ Examples:
                         help="机制检索的工具调用次数上限（默认取配置，8；提示词要求至少 3 次）")
     parser.add_argument("--no-mechanism-web", action="store_true", default=None,
                         help="机制检索禁用通用联网检索（只用图谱与文献）")
+    parser.add_argument("--no-mechanism-external", action="store_true", default=None,
+                        help="机制检索不用任何外部工具（只用本研究图谱），"
+                             "用于对照外部知识对推理的影响")
 
     # ====== 新增：ReAct 联网检索基线 ======
     parser.add_argument("--web", action="store_true",
                         help="使用 ReAct 联网检索基线（Tavily + PubMed + 外部知识图谱）而非知识图谱推理")
     parser.add_argument("--web-iterations", type=int, default=8,
                         help="ReAct 基线的最大迭代轮次（默认 8）")
-    parser.add_argument("--provider", type=str, default=None,
-                        help="LLM 提供商覆盖: local / icompify / siliconflow")
+    add_llm_cli_args(parser)
 
     args = parser.parse_args()
+    args.endpoint = endpoint_from_args(args)
 
     # -------------------- ReAct 联网检索基线 --------------------
     if args.web:
@@ -718,7 +684,7 @@ Examples:
                    else load_queries(Path(args.queries)))
         print(f"[联网检索基线] {len(queries)} 个问题，ReAct 最大轮次 {args.web_iterations}")
 
-        factory = LLMFactory(provider=args.provider) if args.provider else LLMFactory()
+        factory = LLMFactory(endpoint=getattr(args, "endpoint", None))
         web_agent = WebSearchAgent(
             llm_factory=factory, max_iterations=args.web_iterations
         )
@@ -820,14 +786,15 @@ Examples:
             max_iterations=args.iterations,
             assertion_threshold=args.threshold,
             verbose=args.verbose,
-            cross_validate=args.cross_validate,
-            provider=args.provider,
-            internal_verify=args.internal_verify,
-            internal_concurrency=args.internal_concurrency,
+            endpoint=args.endpoint,
             mechanism_retrieval=args.mechanism_retrieval,
             mechanism_retrieval_tool_calls=args.mechanism_retrieval_tool_calls,
             mechanism_retrieval_web_search=(
                 None if args.no_mechanism_web is None else not args.no_mechanism_web
+            ),
+            mechanism_retrieval_external=(
+                None if args.no_mechanism_external is None
+                else not args.no_mechanism_external
             ),
         )
 
@@ -854,7 +821,8 @@ Examples:
                     print(f"  Without hyperedges: {no_hyper_csv.name}")
                     json_path = csv_path.parent / f"{csv_path.stem}_report.json"
                     export_comparison_report(with_hyper, no_hyper, json_path,
-                                             assertion_threshold=args.threshold)
+                                             assertion_threshold=args.threshold,
+                                             max_iterations=args.iterations)
             else:
                 results = await experiment.run_batch(queries, use_hyperedge=True)
                 output_path = Path(args.output)
@@ -893,9 +861,13 @@ Examples:
         print("\n[Query]")
         print(f"  {result['query']}")
         print("\n[Execution Result]")
-        print(f"  Internal assertion support rate: {result['assertion_support_rate']:.2%}"
-              f" ({result['n_supported']}/{result['n_assertions']})")
-        print(f"  Confidence:{result['confidence']:.3f}")
+        rate = result.get("assertion_support_rate")
+        print(f"  Assertion support rate (trajectory audit): "
+              f"{rate:.2%} ({result['n_supported']}/{result['n_assertions']})"
+              if rate is not None else "  Assertion support rate: no auditable assertion")
+        src = result.get("source_counts") or {}
+        print(f"  Evidence source: internal {src.get('internal', 0)} · "
+              f"external {src.get('external', 0)} · none {src.get('none', 0)}")
         print(f"  Iterations:{result['iterations']}")
         print(f"  Matched entities: {len(result['matched_entities'])}")
         if result['matched_entities']:

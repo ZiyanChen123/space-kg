@@ -25,6 +25,7 @@ run_web.py — 平台 Web 服务启动入口
 from __future__ import annotations
 
 import argparse
+import os
 import socket
 import sys
 from pathlib import Path
@@ -43,7 +44,6 @@ def local_ips() -> List[str]:
         # 只取 IPv4，返回的 addr 一定是 str（AF_INET 的第一个字段是地址）
         for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
             addr = info[4][0]
-            # 类型收窄：非 str（如某些平台返回的 VSOCK 形式）跳过
             if not isinstance(addr, str):
                 continue
             if not addr.startswith("127.") and addr not in ips:
@@ -67,9 +67,8 @@ def local_ips() -> List[str]:
 
 
 def main() -> int:
-    # 必须放在**第一句 print 之前**。后台启动时 stdout 被重定向到 ~/web.log，
-    # 而 Python 对重定向的 stdout 默认用块缓冲（攒够 8KB 才落盘）—— 结果就是
-    # web.log 长时间是 0 字节，服务出问题时日志里什么都没有。
+    # 必须放在**第一句 print 之前**。后台启动时 stdout 被重定向到 ~/web.log，Python 对
+    # 重定向的 stdout 默认用块缓冲（攒够 8KB 才落盘），日志会长时间是 0 字节。
     # enable_utf8_console() 会把它改成"每行立即刷新"（顺带解决 Windows GBK 编码）。
     try:
         from agent.logging_utils import enable_utf8_console
@@ -143,9 +142,18 @@ def main() -> int:
 
     from web.server import app
 
+    # --reload 必须传"导入字符串"而不是 app 对象：uvicorn 的 run() 在 reload=True
+    # （或 workers>1）却拿到非字符串时只 warning 一句就 sys.exit(1)。改成字符串后
+    # 子进程要能重新 import，因此把工程根补进 PYTHONPATH。
+    target: object = app
+    if args.reload:
+        existing = [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p]
+        os.environ["PYTHONPATH"] = os.pathsep.join([str(ROOT_DIR), *existing])
+        target = "web.server:app"
+
     try:
         uvicorn.run(
-            app,
+            target,
             host=args.host,
             port=args.port,
             log_level=args.log_level,

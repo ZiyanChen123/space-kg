@@ -1,42 +1,28 @@
-"""
-internal_tools.py — 内部核验智能体的工具集（本研究知识超图 + 原文分块）
+"""internal_tools.py — 内部核验智能体的工具集（本研究知识超图 + 原文分块）
 
-与 ``agent/validation/external_tools.py`` 一一对应：外部的工具查的是外部知识库，
-这里的工具查的是**本研究构建的知识超图与它背后的原始文献分块**。两侧工具命名
-刻意保持相似（``find_relation`` ↔ ``check_relation``、``find_hyperedge`` ↔
-``check_hyperedge``），使内部核验智能体可以复用外部核验智能体的判定口径。
+与 ``agent/validation/external_tools.py`` 一一对应：外部查外部知识库，这里查**本研究构建
+的知识超图与它背后的原始文献分块**。两侧命名刻意相似（``find_relation`` ↔
+``check_relation``、``find_hyperedge`` ↔ ``check_hyperedge``），故内部核验可复用外部的判定口径。
 
-为什么需要它
-------------
-旧的内部支持率只看「能不能匹配上」：``_find_relation`` 返回非空就算支持；
-超边更模糊 —— ``search_hyperedges`` 以 Jaccard ≥ 0.2 **或** 向量相似度 ≥ 0.3
-召回 top-3，只要召回非空就整条算支持。于是一条只共享 1/4 个实体的 KG 超边
-也能让断言"获得支持"。本工具把**相似度明细**（实体交集、Jaccard、向量分）
-如实交给智能体，由它判断这是真支持、部分支持还是只沾了边。
-
-工具本身**不做判定**，只返回证据。
+工具本身**不做判定**，只返回证据（实体交集、Jaccard、向量分），由智能体判断支持程度。
 """
 
 from __future__ import annotations
 
 import logging
-from functools import partial
 from typing import Any, Dict, List, Optional, Sequence
 
 from langchain_core.tools import StructuredTool
 
-from ..validation.tool_protocol import clip_text, jaccard, never_raises
+from ..validation.tool_protocol import jaccard, never_raises
 from .chunk_store import ChunkStore, item_source_pairs
 from .kg_interface import KGInterface
 
 logger = logging.getLogger(__name__)
 
-MAX_TEXT = 1800
 
 
-#: 证据文本截断与实体集合重合度都只有一份实现（见 tool_protocol），
-#: 这里只绑定内部侧的默认长度，并保留 ``_jaccard`` 旧名以免打断既有导入。
-_clip = partial(clip_text, limit=MAX_TEXT)
+#: 实体集合重合度只有一份实现（见 tool_protocol），保留 ``_jaccard`` 旧名以免打断既有导入。
 _jaccard = jaccard
 
 
@@ -55,11 +41,10 @@ def _source_note(item: Dict[str, Any]) -> str:
 class InternalEvidenceTools:
     """Wrap the knowledge hypergraph and source chunks as ReAct tools.
 
-    Like the external tool set it follows the "never raises" contract: any tool
+    Follows the same "never raises" contract as the external tool set: any tool
     failure returns a readable error string so the ReAct loop can continue.
-    Every tool is wrapped by ``tool_protocol.never_raises``.
-    Tool names and hyperedge member counts differ deliberately on the two sides,
-    see ``agent/validation/tool_protocol.py``.
+    Tool names and hyperedge member counts deliberately differ from the external
+    side, see ``agent/validation/tool_protocol.py``.
     """
 
     def __init__(
@@ -88,13 +73,13 @@ class InternalEvidenceTools:
     # 工具 1：二元关系（对应外部 check_relation）
     # ------------------------------------------------------------------
     @never_raises
-    def find_relation(self, head: str, relation: str, tail: str) -> str:
-        """Find a binary relation and its source evidence in the knowledge hypergraph.
+    def find_relation(self, head: str, tail: str, relation: str = "") -> str:
+        """Find every binary relation between two entities and its source evidence.
 
-        Args:
-            head: head entity name
-            relation: relation description
-            tail: tail entity name
+        The relation type is **not** required: the knowledge graph has no enforced
+        relation schema, so the lookup is by entity pair and returns whatever relations
+        were extracted between them. Pass `relation` only when you already have a
+        candidate wording and want the output to say whether it matches.
         """
         head = (head or "").strip()
         tail = (tail or "").strip()
@@ -127,7 +112,7 @@ class InternalEvidenceTools:
             "and that the evidence sentence really states this relation; "
             "identical head and tail entities with unrelated relation semantics count as not supported."
         )
-        return _clip("\n".join(lines))
+        return "\n".join(lines)
 
     def _format_binary(self, r: Dict[str, Any], exact_relation: str = "",
                        reversed_dir: bool = False) -> str:
@@ -148,7 +133,7 @@ class InternalEvidenceTools:
         ev = (r.get("evidence_sentence") or "").strip()
         out = [f"  - {r.get('head')} --[{rel}]--> {r.get('tail')}{conf_s} {match}"]
         if ev:
-            out.append(f"    evidence: {ev[:300]}")
+            out.append(f"    evidence: {ev}")
         note = _source_note(r)
         if note:
             out.append(f"    {note}")
@@ -159,12 +144,7 @@ class InternalEvidenceTools:
     # ------------------------------------------------------------------
     @never_raises
     def find_hyperedge(self, entities: str, description: str = "") -> str:
-        """Find the hyperedges closest to a claim in the knowledge hypergraph with similarity details.
-
-        Args:
-            entities: member entities of the claim, comma separated
-            description: high-order relation description of the claim
-        """
+        """Find the hyperedges closest to a claim in the knowledge hypergraph with similarity details."""
         names = [
             p.strip() for p in
             (entities or "").replace("；", ",").replace(";", ",").replace("、", ",").split(",")
@@ -189,7 +169,6 @@ class InternalEvidenceTools:
             except Exception as exc:
                 logger.debug("[InternalTools] 超边模糊检索失败: %s", exc)
 
-        # 去重合并
         pool: List[Dict[str, Any]] = []
         seen = set()
         for h in list(exact) + list(fuzzy):
@@ -219,7 +198,7 @@ class InternalEvidenceTools:
         scored.sort(key=lambda x: x[0], reverse=True)
 
         for jac, inter, missing, extra, h in scored[:5]:
-            desc = (h.get("description") or "")[:200]
+            desc = h.get("description") or ""
             conf = h.get("confidence")
             lines.append(
                 f"  - entity set Jaccard={jac:.2f}"
@@ -235,7 +214,7 @@ class InternalEvidenceTools:
                 lines.append(f"    in the candidate but not in the claim: {extra}")
             ev = (h.get("evidence_sentence") or "").strip()
             if ev:
-                lines.append(f"    evidence: {ev[:300]}")
+                lines.append(f"    evidence: {ev}")
             note = _source_note(h)
             if note:
                 lines.append(f"    {note}")
@@ -246,7 +225,7 @@ class InternalEvidenceTools:
             "  - only part of the member entities matched, or clearly different description semantics → a different process, not supported;\n"
             "  - call get_source_chunk / search_corpus to re-read the source text and confirm whether the descriptions are equivalent."
         )
-        return _clip("\n".join(lines))
+        return "\n".join(lines)
 
     # ------------------------------------------------------------------
     # 工具 3：实体
@@ -271,7 +250,7 @@ class InternalEvidenceTools:
         lines = [
             f"Entity \"{ent.get('name')}\"",
             f"  type: {ent.get('type')}",
-            f"  description: {(ent.get('description') or '')[:300]}",
+            f"  description: {ent.get('description') or ''}",
             f"  quality: confidence={q.get('confidence')} clarity={q.get('clarity')} relevance={q.get('relevance')}",
             f"  normalized id: {ent.get('normalized_id') or 'N/A'}",
         ]
@@ -318,21 +297,105 @@ class InternalEvidenceTools:
             lines.append("  related hyperedges:")
             for h in hypers:
                 lines.append(f"    ({', '.join(h.get('entities') or [])}) → "
-                             f"{(h.get('description') or '')[:120]}")
+                             f"{h.get('description') or ''}")
         if not (outs or ins or hypers):
             lines.append("  (this entity has no edges in the graph)")
-        return _clip("\n".join(lines))
+        return "\n".join(lines)
 
     # ------------------------------------------------------------------
-    # 工具 5：原文分块回溯
+    # 工具 5：两个实体之间的联通路径（BFS）
+    # ------------------------------------------------------------------
+    @never_raises
+    def find_path(self, head: str, tail: str, max_depth: int = 3) -> str:
+        """Find how two entities are connected through the graph, link by link.
+
+        Use it when find_relation returns nothing: the chains that answer a mechanism
+        question are usually two or three hops long, and a direct-edge lookup cannot see
+        them. Traversal ignores edge direction and reports the direction of every hop,
+        with the relation name, confidence and evidence sentence of each hop.
+        Nothing is inferred: hops that do not exist are not printed.
+        """
+        a = (head or "").strip()
+        b = (tail or "").strip()
+        if not a or not b:
+            return "Error: both entity names are required."
+        a = self.kg.resolve_name(a) if hasattr(self.kg, "resolve_name") else a
+        b = self.kg.resolve_name(b) if hasattr(self.kg, "resolve_name") else b
+        try:
+            depth = max(1, min(int(max_depth or 3), 4))
+        except (TypeError, ValueError):
+            depth = 3
+
+        def hops_of(name: str) -> List[Dict[str, Any]]:
+            out = []
+            for r in self.kg.get_relations_from(name):
+                out.append((r.get("tail"), r, False))
+            for r in self.kg.get_relations_to(name):
+                out.append((r.get("head"), r, True))
+            return out
+
+        key_a, key_b = a.lower().strip(), b.lower().strip()
+        frontier = [(a, [])]
+        seen = {key_a}
+        paths: List[List[tuple]] = []
+        for _ in range(depth):
+            nxt = []
+            for name, trail in frontier:
+                for nbr, rel, reversed_dir in hops_of(name):
+                    if not nbr:
+                        continue
+                    k = str(nbr).lower().strip()
+                    if k in seen:
+                        continue
+                    step = (rel, reversed_dir)
+                    if k == key_b:
+                        paths.append(trail + [step])
+                        continue
+                    seen.add(k)
+                    nxt.append((nbr, trail + [step]))
+            if paths:
+                break
+            frontier = nxt
+            if not frontier:
+                break
+
+        if not paths:
+            return (f'No path between "{a}" and "{b}" within {depth} hops in the knowledge '
+                    f"hypergraph. (A failed name resolution gives the same result, so confirm "
+                    f"both entities with get_entity first.)")
+
+        lines = [f"{len(paths)} path(s) from \"{a}\" to \"{b}\" within {depth} hops:"]
+        for pi, path in enumerate(paths[:3], 1):
+            lines.append(f"path {pi}: {len(path)} hop(s)")
+            path_reversed = False
+            for i, (rel, reversed_dir) in enumerate(path, 1):
+                src = rel.get("tail") if reversed_dir else rel.get("head")
+                dst = rel.get("head") if reversed_dir else rel.get("tail")
+                arrow = "<--" if reversed_dir else "-->"
+                conf = rel.get("confidence")
+                conf_s = f" confidence={float(conf):.2f}" if isinstance(conf, (int, float)) else ""
+                lines.append(f"  {i}. {src} {arrow}[{rel.get('relation', '')}]{conf_s} {dst}")
+                ev = (rel.get("evidence_sentence") or "").strip()
+                if ev:
+                    lines.append(f"     evidence: {ev[:300]}")
+                note = _source_note(rel)
+                if note:
+                    lines.append(f"     {note}")
+                if reversed_dir:
+                    path_reversed = True
+            if path_reversed:
+                lines.append("  (hops marked <-- run against the stored direction)")
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------------
+    # 工具 6：原文分块回溯
     # ------------------------------------------------------------------
     @never_raises
     def get_source_chunk(self, source_file: str, chunk_index: int) -> str:
         """Retrieve the original text chunk a knowledge unit came from.
 
-        Args:
-            source_file: source file (from the source note of find_relation / find_hyperedge / get_entity)
-            chunk_index: chunk index (integer)
+        ``source_file`` comes from the source note of find_relation / find_hyperedge /
+        get_entity.
         """
         try:
             idx = int(chunk_index)
@@ -348,18 +411,13 @@ class InternalEvidenceTools:
         for c in res.found:
             out.append(f"[{c.source_file} #{c.chunk_index} / {c.origin}]")
             out.append(c.text)
-        return _clip("\n".join(out))
+        return "\n".join(out)
 
     @never_raises
     def search_corpus(self, query: str, top_k: int = 4) -> str:
         """Search the source text of the documents involved in this hypothesis to recover the full context of a claim.
 
-        Use it to check what the source text actually says when the single chunk
-        linked during extraction is not enough to judge.
-
-        Args:
-            query: query terms (natural language or entity name)
-            top_k: number of results
+        Use it when the single chunk linked during extraction is not enough to judge.
         """
         query = (query or "").strip()
         if not query:
@@ -379,8 +437,8 @@ class InternalEvidenceTools:
         lines = [f"Found {len(hits)} relevant items in the source text:"]
         for i, c in enumerate(hits, 1):
             lines.append(f"[{i}] {c.source_file} #{c.chunk_index}")
-            lines.append(c.text[:700])
-        return _clip("\n".join(lines))
+            lines.append(c.text)
+        return "\n".join(lines)
 
     @never_raises
     def context_window(self, source_file: str, chunk_index: int, window: int = 1) -> str:
@@ -398,19 +456,83 @@ class InternalEvidenceTools:
         for c in ctx:
             mark = " <- current" if c.chunk_index == idx else ""
             lines.append(f"--- #{c.chunk_index}{mark} ---")
-            lines.append(c.text[:600])
-        return _clip("\n".join(lines))
+            lines.append(c.text)
+        return "\n".join(lines)
 
     # ------------------------------------------------------------------
+    # 工具：语义检索（本图谱没有统一关系 schema，字面找不到时靠它）
+    # ------------------------------------------------------------------
+    @never_raises
+    def semantic_search(self, query: str, top_k: int = 8) -> str:
+        """Rank entities and hyperedges of the knowledge hypergraph by meaning.
+
+        Use this when the wording of the question does not match entity names: the graph
+        has no fixed relation vocabulary, so exact-name tools (find_relation /
+        get_neighborhood) miss paraphrases and synonyms. It returns the closest entity
+        names (with type and similarity) plus the closest hyperedges, which can then be
+        followed up with get_neighborhood.
+        """
+        query = (query or "").strip()
+        if not query:
+            return "Error: query is required."
+        k = max(1, min(int(top_k or 8), 25))
+
+        blocks: List[str] = []
+        entities = self.kg.search_entity(query, top_k=k) or []
+        if entities:
+            lines = []
+            for e in entities:
+                if isinstance(e, dict):
+                    name = e.get("name") or e.get("entity") or ""
+                    sim = e.get("score", e.get("similarity"))
+                    etype = e.get("type") or ""
+                    sim_s = f" sim={float(sim):.3f}" if isinstance(sim, (int, float)) else ""
+                    lines.append(f"- {name} [{etype}]{sim_s}")
+                else:
+                    lines.append(f"- {e}")
+            blocks.append("Closest entities by meaning:\n" + "\n".join(lines))
+
+        hyper = self.kg.search_hyperedges(
+            query_entities=[query], query_description=query, top_k=k
+        ) or []
+        if hyper:
+            lines = []
+            for h in hyper[:k]:
+                members = ", ".join(h.get("entities") or [])
+                desc = str(h.get("description") or "")
+                vec = h.get("vector_score", h.get("score"))
+                vec_s = f" sim={float(vec):.3f}" if isinstance(vec, (int, float)) else ""
+                lines.append(f"- ({members}){vec_s} {desc}")
+            blocks.append("Closest hyperedges by meaning:\n" + "\n".join(lines))
+
+        if not blocks:
+            return ("No semantic match in our hypergraph. The embedding index may be "
+                    "unavailable; fall back to get_neighborhood with the exact names above.")
+        return "\n\n".join(blocks)
+
     def build(self) -> List[Any]:
         """Build the internal tool table (satisfies ``tool_protocol.ToolProvider``'s ``build(**kwargs)``)."""
         return [
             StructuredTool.from_function(
                 func=self.find_relation, name="find_relation",
                 description=(
-                    "Find a binary relation in the knowledge hypergraph built by this study and return the matched KG relations, "
-                    "whether the relation terms match, how the direction is interpreted, the evidence sentence and the source chunks. "
-                    "Input: head entity, relation, tail entity."
+                    "Find every binary relation between two entities in the knowledge hypergraph built by this "
+                    "study and return the matched KG relations, whether the relation terms match, how the direction "
+                    "is interpreted, the evidence sentence and the source chunks. "
+                    "The relation type is NOT required: the graph has no enforced relation schema, so the lookup is "
+                    "by entity pair and returns whatever relations exist between them. Pass `relation` only if you "
+                    "already have a candidate wording and want a match hint. Input: head entity, tail entity, "
+                    "optional candidate relation wording."
+                ),
+            ),
+            StructuredTool.from_function(
+                func=self.find_path, name="find_path",
+                description=(
+                    "Find how two entities are connected link by link (breadth-first, up to 4 hops), ignoring edge "
+                    "direction and reporting the direction of every hop with relation name, confidence and evidence "
+                    "sentence. Use it when find_relation returns nothing: mechanism chains are usually two or three "
+                    "hops long and a direct-edge lookup cannot see them. It prints only hops that exist in the "
+                    "graph; nothing is inferred. Input: start entity, end entity, optional max hops (default 3)."
                 ),
             ),
             StructuredTool.from_function(
@@ -455,6 +577,17 @@ class InternalEvidenceTools:
                 description=(
                     "Show the neighbouring chunks before and after a chunk to complete the context. "
                     "Input: source file, chunk index and optional window size."
+                ),
+            ),
+            StructuredTool.from_function(
+                func=self.semantic_search, name="semantic_search",
+                description=(
+                    "Rank entities and hyperedges of our knowledge hypergraph by meaning (embedding similarity). "
+                    "Use it FIRST when the words in the question do not literally match entity names, or when "
+                    "find_relation returns nothing: this graph has no fixed relation vocabulary, so paraphrases "
+                    "and synonyms are only reachable semantically. Returns closest entity names (with type and "
+                    "similarity) and closest hyperedges (members, description, similarity). "
+                    "Input: free-text query and how many results."
                 ),
             ),
         ]

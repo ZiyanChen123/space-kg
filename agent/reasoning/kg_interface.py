@@ -100,7 +100,7 @@ class KGInterface:
         if self._embedding_initialized:
             return
         if not self.llm_factory:
-            print("[KGInterface] 警告: 未提供 LLMFactory，无法使用向量检索，回退至关键词匹配")
+            logger.warning("未提供 LLMFactory，无法使用向量检索，回退至关键词匹配")
             self._embedding_initialized = True
             return
 
@@ -140,10 +140,10 @@ class KGInterface:
                 norms[norms == 0] = 1e-8
                 self._entity_embeddings = self._entity_embeddings / norms
                 self._entity_names_list = names
-                print(f"[KGInterface] 向量索引构建完成，共 {len(names)} 个实体")
+                logger.info(f"向量索引构建完成，共 {len(names)} 个实体")
 
         except Exception as e:
-            print(f"[KGInterface] 向量索引构建失败: {e}，回退至关键词匹配")
+            logger.warning(f"向量索引构建失败: {e}，回退至关键词匹配")
         finally:
             self._embedding_initialized = True
 
@@ -152,7 +152,7 @@ class KGInterface:
         if self._hyperedge_embedding_initialized:
             return
         if not self.llm_factory:
-            print("[KGInterface] 警告: 未提供 LLMFactory，无法使用超边向量检索")
+            logger.warning("未提供 LLMFactory，无法使用超边向量检索")
             self._hyperedge_embedding_initialized = True
             return
 
@@ -180,10 +180,10 @@ class KGInterface:
                 norms[norms == 0] = 1e-8
                 self._hyperedge_embeddings = self._hyperedge_embeddings / norms
                 self._hyperedge_list = hyperedges
-                print(f"[KGInterface] 超边向量索引构建完成，共 {len(hyperedges)} 条")
+                logger.info(f"超边向量索引构建完成，共 {len(hyperedges)} 条")
 
         except Exception as e:
-            print(f"[KGInterface] 超边向量索引构建失败: {e}")
+            logger.warning(f"超边向量索引构建失败: {e}")
         finally:
             self._hyperedge_embedding_initialized = True
 
@@ -198,7 +198,7 @@ class KGInterface:
             norm = np.linalg.norm(vec)
             return vec / norm if norm > 0 else None
         except Exception as e:
-            print(f"[KGInterface] 查询向量化失败: {e}")
+            logger.warning(f"查询向量化失败: {e}")
             return None
 
     # ============================================================

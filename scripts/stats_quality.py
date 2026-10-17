@@ -25,13 +25,10 @@ from agent.analysis.kg_stats import (  # noqa: E402
 def stats_quality(kg: Dict) -> Dict:
     """三类条目 × 三指标的质量分布。
 
-    返回形状与重构前完全一致：
-    ``{"entity_count", "binary_count", "hyperedge_count",
-       "<prefix>_<metric>_dist": {"bin_width": float, "counts": {标签: 计数}}}``
-    其中 ``counts`` 只保留非空箱（与旧实现一致），无数据时为 ``{}``。
+    返回形状与重构前一致：``{"entity_count", ..., "<prefix>_<metric>_dist":
+    {"bin_width": float, "counts": {标签: 计数}}}``，``counts`` 只保留非空箱。
 
-    数值来源换成 ``kg_stats``：质量分优先取嵌套 ``quality``、回落平铺字段，
-    且**缺失/非法值不计入**（旧实现把缺失值当 0 计入，这是有意的口径修正）。
+    质量分优先取嵌套 ``quality``、回落平铺字段，缺失/非法值不计入（口径修正）。
     """
     counts = structural_counts(kg)
     dists = quality_distributions(kg, bins=10)

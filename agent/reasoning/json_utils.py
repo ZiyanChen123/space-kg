@@ -8,6 +8,6 @@ in ``agent/json_utils.py`` only; this shim keeps the existing import paths worki
 
 from __future__ import annotations
 
-from ..json_utils import extract_json_object, strip_code_fence
+from ..json_utils import extract_json_object, repair_json_text, strip_code_fence, strip_reasoning_blocks
 
-__all__ = ["extract_json_object", "strip_code_fence"]
+__all__ = ["extract_json_object", "repair_json_text", "strip_code_fence", "strip_reasoning_blocks"]

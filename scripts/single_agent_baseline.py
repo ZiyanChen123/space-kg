@@ -8,7 +8,6 @@ summarization, annotation, or caching.
 Usage:
     python scripts/single_agent_baseline.py -i paper.md -o result.json
     python scripts/single_agent_baseline.py --batch -i data/raw/md/ -o output/ --limit 10
-    python scripts/single_agent_baseline.py --batch -i data/raw/md/ -o output/ --pattern "*.txt"
 """
 
 import sys
@@ -284,11 +283,16 @@ class SingleAgentExtractor:
         chunk_timeout: float = 300.0,
         max_retries_per_chunk: int = 3,
         min_chunk_size: int = 200,
+        chunk_dump_dir: Optional[str] = None,
+        chunk_dump_suffix: str = "baseline_single_agent",
     ):
         self.llm_factory = llm_factory
         self.config = config
         self.chunk_size = chunk_size
         self.min_chunk_size = min_chunk_size
+        # 分块原文落盘目录/后缀：不传则不落盘（离线可用 dump_single_agent_chunks.py 补）
+        self.chunk_dump_dir = chunk_dump_dir
+        self.chunk_dump_suffix = chunk_dump_suffix
         self.max_concurrent_chunks = max_concurrent_chunks
         self.chunk_timeout = chunk_timeout
         self.max_retries_per_chunk = max_retries_per_chunk
@@ -372,11 +376,9 @@ class SingleAgentExtractor:
         chunk_id: int,
         source_file: str = "",
     ) -> Dict[str, Any]:
-        """归一化 LLM 输出。
+        """归一化 LLM 输出，与多智能体流程对齐。
 
-        与多智能体流程对齐：不再自动补实体。
-        头/尾不在 knowledge_nodes 里的关系被丢弃；
-        不足 3 个实体命中列表的超边被丢弃。
+        头/尾不在 knowledge_nodes 里的关系被丢弃；不足 3 个实体命中列表的超边被丢弃。
         """
         knowledge_nodes = data.get("knowledge_nodes", [])
         if not isinstance(knowledge_nodes, list):
@@ -539,6 +541,33 @@ class SingleAgentExtractor:
             logger.warning(f"PDF extraction failed for {path}: {e}, falling back to raw read")
             return self._read_file(path)
 
+    def _dump_chunks(self, input_path: str, chunks: List[Dict[str, Any]]) -> None:
+        """把分块原文落盘，供 ``ChunkStore`` 按 chunk_id 回溯（忠实度核验要用）。
+
+        之前只写了 ``source_files[].chunk_ids`` 却没存原文，核验时解析不到分块。
+        切块本身是确定性的（不调 LLM），所以已经跑过的篇可以用
+        ``scripts/dump_single_agent_chunks.py`` 离线补写，不必重跑。
+        """
+        if not self.chunk_dump_dir or not chunks:
+            return
+        stem = Path(input_path).stem
+        out = Path(self.chunk_dump_dir) / f"{stem}_{self.chunk_dump_suffix}_chunks.json"
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps({
+                "source_file": Path(input_path).name,
+                "cache_suffix": self.chunk_dump_suffix,
+                "chunk_count": len(chunks),
+                "chunks": [
+                    {"chunk_index": c["chunk_index"], "text": c["text"],
+                     "char_count": c.get("char_count", len(c.get("text", ""))),
+                     "origin": "single_agent_chunk"}
+                    for c in chunks
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+        except Exception as e:  # 落盘失败不阻断抽取，但必须喊出来
+            logger.warning(f"  分块缓存写入失败（该篇无法做忠实度核验）: {e}")
+
     def _read_input(self, input_path: str) -> str:
         file_path = Path(input_path)
         if not file_path.exists():
@@ -556,6 +585,12 @@ class SingleAgentExtractor:
         if not Path(input_path).exists():
             raise FileNotFoundError(f"Input file not found: {input_path}")
 
+        # 计数必须在每篇开头清零：extractor 在批处理里是复用的一个实例，不清零的话
+        # 每篇结果里的 chunks_processed / tokens 都是**累计值**（第 2 篇报的是前两篇之和）。
+        self._token_usage = {"prompt": 0, "completion": 0, "total": 0}
+        self._processed_chunks = 0
+        self._failed_chunks = 0
+
         start_time = datetime.now()
 
         logger.info(f"Reading: {input_path}")
@@ -565,6 +600,7 @@ class SingleAgentExtractor:
             return self._empty_result(input_path, f"Insufficient content: {len(raw_text)} chars")
 
         chunks = self._chunker.chunk_text(raw_text)
+        self._dump_chunks(input_path, chunks)
         logger.info(f"Chunked into {len(chunks)} chunks, starting extraction...")
 
         if not chunks:
@@ -769,8 +805,8 @@ async def run_batch(
     if not in_path.exists():
         raise FileNotFoundError(f"Directory not found: {input_dir}")
 
-    # 显式清单优先：消融实验必须让基线跑在同一个 100 篇子集上，
-    # 否则"同子集对比"这个前提不成立（--limit 只按文件名前缀截前 N 个）。
+    # 显式清单优先：消融实验必须让基线跑在同一个子集上，否则"同子集对比"不成立
+    # （--limit 只按文件名前缀截前 N 个）。
     available = {p.name: p for p in in_path.glob(pattern)}
     if file_list:
         requested = [
@@ -786,10 +822,12 @@ async def run_batch(
                 f"(e.g. {missing[:3]})"
             )
         logger.info(f"Using explicit file list {file_list}: {len(files)} files")
+        # 清单已经是最终名单，--limit 不再叠加：两者同时给时截断会静默砍掉清单里的文件，
+        # "同子集对比"的前提就没了。
     else:
         files = sorted(available.values())
-    if limit > 0:
-        files = files[:limit]
+        if limit > 0:
+            files = files[:limit]
 
     if not files:
         logger.warning(f"No files matching {pattern} in {input_dir}")
@@ -797,6 +835,9 @@ async def run_batch(
 
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
+
+    # 分块缓存与逐篇缓存都用输出目录名做后缀（与 _merge_and_save 里的约定一致）
+    chunk_suffix = out_path.name or "baseline_single_agent"
 
     global_kg = {"knowledge_nodes": [], "binary_relations": [], "hyperedges": []}
 
@@ -806,14 +847,34 @@ async def run_batch(
             with open(global_kg_path, "r") as f:
                 global_kg = json.load(f)
             logger.info(f"Loaded existing global KG: {len(global_kg.get('knowledge_nodes', []))} entities")
-        except Exception:
-            pass
+        except Exception as e:
+            # 绝不能静默 pass：第一篇成功后就会用这份空 dict 覆盖 kg_global.json，
+            # 把已积累的知识删掉。把坏文件改名留档。
+            broke = global_kg_path.with_name(
+                f"{global_kg_path.stem}.corrupt-{int(datetime.now().timestamp())}.json"
+            )
+            try:
+                global_kg_path.replace(broke)
+                logger.error(
+                    f"Existing global KG is unreadable ({type(e).__name__}: {e})；"
+                    f"已改名保留为 {broke.name}，本次将从一个空 KG 重新累积"
+                )
+            except OSError as move_err:
+                logger.error(
+                    f"Existing global KG is unreadable ({type(e).__name__}: {e})，"
+                    f"且改名失败（{move_err}）；为避免覆盖，本次拒绝写入 kg_global.json"
+                )
+                raise
 
     processed_names = set()
     for node in global_kg.get("knowledge_nodes", []):
         for sf in source_file_names(node):
             if sf:
                 processed_names.add(sf)
+
+    # 溯源戳：下游的忠实度核验要按这个后缀去找 data/processed/chunks/<stem>_<后缀>_chunks.json。
+    # 不写的话 ChunkStore 只能按 stem 猜候选，条目可能对到别的配置的块上。
+    global_kg.setdefault("metadata", {})["cache_suffix"] = chunk_suffix
 
     config = get_config()
     llm_factory = LLMFactory()
@@ -825,6 +886,8 @@ async def run_batch(
         max_concurrent_chunks=max_concurrent,
         chunk_timeout=timeout,
         max_retries_per_chunk=max_retries,
+        chunk_dump_dir=str(ROOT_DIR / "data" / "processed" / "chunks"),
+        chunk_dump_suffix=chunk_suffix,
     )
 
     results = []
@@ -913,6 +976,8 @@ async def run_single(
         max_concurrent_chunks=max_concurrent,
         chunk_timeout=timeout,
         max_retries_per_chunk=max_retries,
+        chunk_dump_dir=str(ROOT_DIR / "data" / "processed" / "chunks"),
+        chunk_dump_suffix=Path(output_path).name or "baseline_single_agent",
     )
     return await extractor.extract_single(input_path, output_path)
 

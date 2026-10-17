@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 DEFAULT_VERIFY_ITERATIONS = 20
 DEFAULT_ENABLE_WEB_SEARCH = True
@@ -23,19 +23,6 @@ NO_TOOL_CALL_RETRY_PROMPT = (
     "literature_search / web_search), read what it returns, and only then produce the "
     "judgment JSON.\n"
     "Do not answer from memory without tool output."
-)
-
-#: 预取证据块的抬头（仅对照实验用）。写明"原始记录、不是结论"，避免替核验者下结论。
-PREFETCH_HEADER = (
-    "[Raw external records retrieved in advance by the framework]\n"
-    "These are raw records collected by fixed rules. They are not conclusions and are not "
-    "exhaustive.\n"
-    "- Decide for yourself whether they support the assertion, and check in particular "
-    "whether the relation type and direction match.\n"
-    "- Actively look for counter-evidence (opposite direction, unsuitable species or "
-    "system, co-occurrence rather than causation).\n"
-    "- When a record conflicts with your prior knowledge, the record wins. Absence of a "
-    "record does not mean the assertion is false."
 )
 
 MODE_SUPPORT = "support"          # 表 6：断言是否被证据支持（二元）
@@ -70,6 +57,71 @@ EVIDENCE_DISCIPLINE = """Evidence discipline (applies to both verification modes
 - Absence from an external database is not an error: specialised concepts are widely
   missing from general ontologies.
 """
+
+
+#: 从一页正文里按相关性选进材料的字符预算（≈2–3k token）。
+#: 对应 Qwen-Agent 的 ``max_ref_token``：参考资料有预算，但不是砍头砍尾，
+#: 而是切块打分、按分数填到预算为止。
+REF_BUDGET_CHARS = 8000
+#: 打分时的切块大小（字符）。
+REF_CHUNK_CHARS = 800
+
+
+def select_relevant(text: str, query: str, budget: int = REF_BUDGET_CHARS) -> str:
+    """把一页正文按与问题的相关性选进预算，返回选中的片段（保持原文顺序）。
+
+    做法对应 Qwen-Agent ``BaseSearch``：切块 → 按相关性打分 → 填到预算为止。
+    打分是词面重合（问题里的词在该块出现几次 + 该块长度归一），不调模型、不抓外部服务。
+    选不中的块直接不留 —— 这与"按位置砍掉尾部"不同：留下的每一块都和问题有关，
+    而且块与块之间用 `[...]` 标出缺口，读者知道中间有内容没选。
+    """
+    text = (text or "").strip()
+    if not text:
+        return ""
+    if len(text) <= budget:
+        return text
+
+    chunks = [text[i:i + REF_CHUNK_CHARS] for i in range(0, len(text), REF_CHUNK_CHARS)]
+    terms = [t for t in _query_terms(query) if len(t) > 1]
+    if not terms:
+        return text[:budget]
+
+    scored = []
+    for i, ch in enumerate(chunks):
+        low = ch.lower()
+        hits = sum(low.count(t) for t in terms)
+        scored.append((hits, i))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+
+    picked, used = set(), 0
+    for hits, i in scored:
+        if used >= budget:
+            break
+        picked.add(i)
+        used += len(chunks[i])
+
+    out, prev = [], None
+    for i in sorted(picked):
+        if prev is not None and i != prev + 1:
+            out.append("[...]")
+        out.append(chunks[i])
+        prev = i
+    return "\n".join(out)
+
+
+def _query_terms(query: str) -> List[str]:
+    """把问题拆成用于打分的词：英文按空白/标点切，中文按字（2 字窗口）。"""
+    import re
+
+    q = (query or "").lower()
+    words = [w for w in re.split(r"[^0-9a-zA-Z\u4e00-\u9fff]+", q) if w]
+    terms: List[str] = []
+    for w in words:
+        if re.fullmatch(r"[\u4e00-\u9fff]+", w):
+            terms.extend(w[i:i + 2] for i in range(max(1, len(w) - 1)))
+        else:
+            terms.append(w)
+    return terms
 
 
 def invalid_reason(kind: str, item: Dict[str, Any]) -> str:
@@ -108,8 +160,9 @@ def is_valid_assertion(kind: str, head: str = "", relation: str = "",
 
 __all__ = [
     "DEFAULT_VERIFY_ITERATIONS", "DEFAULT_ENABLE_WEB_SEARCH",
-    "DEFAULT_NO_TOOL_CALL_RETRY", "NO_TOOL_CALL_RETRY_PROMPT", "PREFETCH_HEADER",
+    "DEFAULT_NO_TOOL_CALL_RETRY", "NO_TOOL_CALL_RETRY_PROMPT",
     "MODE_SUPPORT", "MODE_EXTRACTION",
+    "select_relevant", "REF_BUDGET_CHARS",
     "JUDGMENT_SUPPORTED", "JUDGMENT_UNSUPPORTED",
     "JUDGMENT_CORRECT", "JUDGMENT_PARTIAL", "JUDGMENT_INCORRECT", "JUDGMENT_UNKNOWN",
     "JUDGMENTS_SUPPORT", "JUDGMENTS_EXTRACTION", "MIN_HYPEREDGE_MEMBERS",

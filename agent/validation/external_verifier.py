@@ -13,7 +13,7 @@ external_verifier.py — 外部核验智能体（ReAct + 外部知识库工具�
 - ``support``（默认）：二元判定 ``supported / unsupported``。
   用于计算论文的**外部断言支持率**（假说断言中被外部证据支持的条数占比）。
 - ``extraction``：三档判定 ``correct / partial / incorrect``。
-  用于 ``scripts/stats_llm_verify.py`` 的事后抽取质量验证（论文表 5），
+  用于 ``scripts/verify_grounding.py`` 的事后抽取质量验证（论文表 5），
   判定同样建立在外部工具证据之上，以提高判断准确率。
 
 共同约定
@@ -37,9 +37,9 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from ..json_utils import extract_json_object
 from ..llm_factory import LLMFactory
-from .assertion import Assertion, KIND_BINARY, KIND_HYPEREDGE, normalize_sequence
+from .assertion import Assertion, KIND_HYPEREDGE, normalize_sequence
 from .client import get_shared_client
-from .external_tools import ExternalEvidenceTools, infer_kind
+from .external_tools import ExternalEvidenceTools
 # 判定词表 / 默认参数 / 证据纪律 / 证据层版本都来自 protocol.py（唯一来源）
 from . import protocol as _protocol
 from .tool_protocol import build_tool_hint
@@ -205,9 +205,8 @@ class AssertionVerification:
 class ExternalAssertionVerifier:
     """用一个独立的 ReAct 智能体逐条核验断言 / 知识单元。
 
-    可被子类复用：内部核验智能体（``agent/reasoning/internal_verifier.py``）
-    继承本类，只替换「工具集 + 系统提示词 + 证据预取」，从而保证内外两侧的
-    判定口径、输出结构、缓存与并发逻辑完全一致。
+    可被子类复用：继承本类后只替换「工具集 + 系统提示词 + 证据预取」，
+    判定口径、输出结构、缓存与并发逻辑都沿用同一套实现。
     """
 
     #: 核验方标识（写入结果，便于前端/统计区分内外）
@@ -219,7 +218,7 @@ class ExternalAssertionVerifier:
     def __init__(
         self,
         llm_factory: Optional[LLMFactory] = None,
-        provider: Optional[str] = None,
+        endpoint: Optional[Any] = None,
         model: Optional[str] = None,
         temperature: float = 0.0,
         max_iterations: int = _protocol.DEFAULT_VERIFY_ITERATIONS,
@@ -229,7 +228,7 @@ class ExternalAssertionVerifier:
         mode: str = MODE_SUPPORT,
         no_tool_call_retry: int = _protocol.DEFAULT_NO_TOOL_CALL_RETRY,
     ):
-        self.llm_factory = llm_factory or LLMFactory(provider=provider)
+        self.llm_factory = llm_factory or LLMFactory(endpoint=endpoint)
         self.model = model
         self.temperature = temperature
         self.max_iterations = max(1, int(max_iterations))
@@ -298,82 +297,6 @@ class ExternalAssertionVerifier:
         )
 
     # ------------------------------------------------------------------
-    # 确定性预取：**仅供对照实验**（scripts/prefetch_ablation.py）
-    # 产品路径不使用它——证据由核验智能体自己检索。表 5 与表 6 若要用，
-    # 必须都调这里，保证同一类单元拿到同一份证据。
-    # ------------------------------------------------------------------
-    def prefetch_unit(self, item_type: str, item: Dict[str, Any]) -> str:
-        """按知识单元类型预取证据（对照实验用，非默认路径）。"""
-        blocks: List[str] = []
-        try:
-            t = self._tools_owner
-            if item_type == "entity":
-                name = str(item.get("name", "") or "").strip()
-                if name:
-                    resolve = getattr(t, "resolve_entity", None)
-                    if resolve is not None:
-                        blocks.append(resolve(
-                            name, infer_kind(str(item.get("type", "") or ""))))
-                    lit = getattr(t, "literature_search", None)
-                    if lit is not None:
-                        blocks.append(lit(f'"{name}"', max_results=3))
-            elif item_type == "hyperedge":
-                ents = [str(e).strip() for e in (item.get("entities") or []) if str(e).strip()]
-                desc = str(item.get("description", "") or "")
-                if len(ents) >= 2:
-                    blocks.append(t.check_hyperedge(", ".join(ents), desc))
-                for e in ents[:3]:
-                    resolve = getattr(t, "resolve_entity", None)
-                    if resolve is not None:
-                        blocks.append(resolve(e))
-                lit = getattr(t, "literature_search", None)
-                if ents and lit is not None:
-                    blocks.append(lit(" ".join(ents[:3]), max_results=3))
-            else:  # binary
-                head = str(item.get("head", "") or "")
-                relation = str(item.get("relation", "") or "")
-                tail = str(item.get("tail", "") or "")
-                if head and tail:
-                    blocks.append(t.check_relation(head, relation, tail))
-                    for name in (head, tail):
-                        resolve = getattr(t, "resolve_entity", None)
-                        if resolve is not None:
-                            blocks.append(resolve(name))
-        except Exception as exc:  # pragma: no cover - 工具层自身已降级
-            logger.debug("[%s] 预取 %s 证据失败: %s", self.verifier_kind, item_type, exc)
-        blocks = [b for b in blocks if b]
-        if not blocks:
-            return ""
-        return _protocol.PREFETCH_HEADER + "\n" + "\n\n".join(blocks)
-
-    def prefetch_assertion(self, assertion: Assertion) -> str:
-        """断言版入口，转成知识单元后走 :meth:`prefetch_unit`。"""
-        if assertion.kind == KIND_HYPEREDGE:
-            return self.prefetch_unit("hyperedge", {
-                "entities": list(assertion.entities),
-                "description": assertion.description})
-        return self.prefetch_unit("binary", {
-            "head": assertion.head, "relation": assertion.relation,
-            "tail": assertion.tail})
-
-    @staticmethod
-    def _unit_assertion(item_type: str, item: Dict[str, Any]) -> Optional[Assertion]:
-        """把 ``stats_llm_verify`` 的知识单元 dict 还原成 :class:`Assertion`。"""
-        if item_type == "binary":
-            return Assertion(
-                kind=KIND_BINARY,
-                head=str(item.get("head", "") or ""),
-                relation=str(item.get("relation", "") or ""),
-                tail=str(item.get("tail", "") or ""),
-            )
-        if item_type == "hyperedge":
-            return Assertion(
-                kind=KIND_HYPEREDGE,
-                entities=[str(e) for e in (item.get("entities") or [])],
-                description=str(item.get("description", "") or ""),
-            )
-        return None
-
     async def verify_statement(
         self,
         statement: str,
@@ -644,10 +567,15 @@ Task:
                     observation = await asyncio.to_thread(tool.invoke, args)
                 except Exception as exc:
                     observation = f"Tool call failed: {exc}"
+                else:
+                    # 只把**真的调成功**的调用计入 n_calls。幻觉出来的工具名（tool is
+                    # None）和工具抛错的轮次什么都没查到，早先也算一次，于是
+                    # no_tool_call（据此判断"根本没查外部证据"并触发重试）会被这些
+                    # 空轮次骗过去，报出的工具调用次数也虚高。
+                    n_calls += 1
+                    if tool_name not in tools_used:
+                        tools_used.append(tool_name)
 
-            n_calls += 1
-            if tool_name not in tools_used:
-                tools_used.append(tool_name)
             scratchpad += f"\nObservation: {observation}\n"
 
         return self._parse(statement, assertion, final_text, n_calls, tools_used, mode)
@@ -792,13 +720,10 @@ Task:
         for g in kinds.values():
             g["external_assertion_support_rate"] = round(g["n_supported"] / g["n"], 4) if g["n"] else None
 
-        return {
+        out = {
             "n_assertions": n,
             "n_supported": supported,
             "external_assertion_support_rate": round(supported / n, 4),
-            "weighted_correctness": round(
-                (counts.get("correct", 0) + 0.5 * counts.get("partial", 0)) / n, 4
-            ),
             "judgment_counts": counts,
             "n_conflicting": conflicting,
             "kind_breakdown": kinds,
@@ -808,6 +733,13 @@ Task:
             "n_nudged": n_nudged,
             "mean_tool_calls": round(total_calls / n, 2),
         }
+        # 加权正确率只在三档口径（表 5 抽取质量）下有意义；support 口径下
+        # 词表里没有 correct/partial，硬算会得到恒为 0 的假指标。
+        if any(k in counts for k in ("correct", "partial", "incorrect")):
+            out["weighted_correctness"] = round(
+                (counts.get("correct", 0) + 0.5 * counts.get("partial", 0)) / n, 4
+            )
+        return out
 
 
 # ----------------------------------------------------------------------

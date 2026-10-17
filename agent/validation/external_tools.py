@@ -1,23 +1,16 @@
-"""
-external_tools.py — 外部核验智能体的工具集
+"""external_tools.py — 外部核验智能体的工具集。
 
-为「外部断言核验智能体」提供可调用工具。每个工具都调用真实的外部生物医学
-知识库 / 本体 / 文献库，并把原始记录整理成**可读的证据文本**交给 ReAct 智能体；
-**工具本身不做「支持 / 不支持」的判定**，判定由智能体根据证据作出。
+每个工具调用真实的外部知识库/本体/文献库，把原始记录整理成可读证据文本交给 ReAct
+智能体；**工具本身不做「支持 / 不支持」判定**，判定由智能体作出。
 
-设计要点
---------
-- 所有工具**永不抛异常**：失败时返回可读的错误说明，ReAct 循环可继续推理。
-- 超边工具**不拆对**：它查询的是「该超边整体能否在外部知识体系中被理解与支持」。
-- 泛化图谱查询不依赖任何具体后端：统一走 ``relation_evidence`` /
-  ``shared_neighbors`` 接口，因此 SPOKE（REST）和 Hetionet（Neo4j）都能参与。
+设计要点：所有工具**永不抛异常**（失败返回可读错误说明）；超边工具**不拆对**；泛化
+图谱查询只走 ``relation_evidence`` / ``shared_neighbors``，故 Hetionet（Neo4j）也能参与。
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from functools import partial
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from langchain_core.tools import StructuredTool
@@ -25,7 +18,7 @@ from langchain_core.tools import StructuredTool
 from .client import get_shared_client
 from .kg_schemas import schema_hint
 from .protocol import DEFAULT_ENABLE_WEB_SEARCH
-from .tool_protocol import clip_text
+
 from .sources import (
     KIND_ANATOMY,
     KIND_DISEASE,
@@ -40,7 +33,6 @@ from .sources import (
 
 logger = logging.getLogger(__name__)
 
-MAX_EVIDENCE_CHARS = 3500
 
 #: 检索式简化时保留的停用词（这些词在 Europe PMC 里几乎不贡献区分度，
 #: 却是"检索不到"的常见原因：词一多就被当成全 AND 匹配）。
@@ -53,8 +45,8 @@ _QUERY_STOPWORDS = frozenset({
 def _simplify_query(query: str) -> str:
     """把检索式降级成 Europe PMC 更容易命中的形态。
 
-    去掉引号/括号/连字符等标点（``5-methylcytosine`` → ``5 methylcytosine``）、
-    丢掉常见停用词、最多保留前 4 个实词。返回空串表示无法简化。
+    去掉标点（``5-methylcytosine`` → ``5 methylcytosine``）、丢掉常见停用词、最多保留
+    前 4 个实词。返回空串表示无法简化。
     """
     cleaned = "".join(ch if (ch.isalnum() or ch.isspace()) else " " for ch in query or "")
     words = [w for w in cleaned.split() if w]
@@ -75,11 +67,6 @@ def infer_kind(entity_type: str) -> str:
         "ANATOMY": KIND_ANATOMY,
     }
     return mapping.get(t, KIND_OTHER)
-
-
-#: 证据文本截断。唯一实现在 ``tool_protocol.clip_text``，这里只绑定外部侧
-#: 的默认长度（内部侧是 1800），因此两侧行为仍与重构前逐字一致。
-_clip = partial(clip_text, limit=MAX_EVIDENCE_CHARS)
 
 
 class ExternalEvidenceTools:
@@ -137,7 +124,7 @@ class ExternalEvidenceTools:
                 "Note: this does not mean the concept does not exist; it only means the "
                 "general biomedical ontologies do not cover it yet."
             )
-        return _clip("\n".join(lines))
+        return "\n".join(lines)
 
     # ---------------------------------------------------------------
     # 工具 2：二元关系证据
@@ -179,7 +166,7 @@ class ExternalEvidenceTools:
                 "Note: absence from external databases does not mean the relation "
                 "is false (especially for mechanisms specific to spatial biology)."
             )
-        return _clip("\n".join(blocks))
+        return "\n".join(blocks)
 
     # ---------------------------------------------------------------
     # 工具 3：超边整体证据
@@ -224,7 +211,7 @@ class ExternalEvidenceTools:
             "membership + external graph structure + literature records). "
             "Do not split it into entity pairs and judge them separately."
         )
-        return _clip("\n".join(lines))
+        return "\n".join(lines)
 
     # ---------------------------------------------------------------
     # 工具 4：文献检索
@@ -238,9 +225,7 @@ class ExternalEvidenceTools:
         data = self._europepmc(query, max_results)
         used = query
         if not data:
-            # 检索式带连字符/括号/多词堆叠时 Europe PMC 常返回空或报错。
-            # 用"去掉标点、砍到前若干个词"的降级检索式再试一次 ——
-            # 聊胜于无，但比直接告诉智能体"查不到"有用得多。
+            # Europe PMC 对带连字符/括号/多词堆叠的检索式常返回空：用简化式再试一次。
             simple = _simplify_query(query)
             if simple and simple != query:
                 data = self._europepmc(simple, max_results)
@@ -255,14 +240,18 @@ class ExternalEvidenceTools:
                     f"Try different keywords or use web_search. Query: {used}")
         lines = [f"{data.get('hitCount', 0)} hits, returning the first {len(results)}"
                  + (f" (query simplified to: {used})" if used != query else "") + ":"]
-        for i, item in enumerate(results, 1):
+        # 每条给标题 + 期刊年份 + PMID + **完整摘要**，不截断、不编号：工具名与 PMID 已够定位。
+        for item in results:
             title = item.get("title") or ""
             journal = ((item.get("journalInfo") or {}).get("journal") or {}).get("title") or ""
             year = item.get("pubYear") or ""
             pmid = item.get("pmid") or ""
-            abstract = (item.get("abstractText") or "")[:500]
-            lines.append(f"[{i}] {title}\n    Journal: {journal} ({year}) PMID: {pmid}\n    Abstract: {abstract}")
-        return _clip("\n".join(lines))
+            abstract = (item.get("abstractText") or "").strip()
+            block = [title, f"    {journal} ({year}) PMID: {pmid}"]
+            if abstract:
+                block.append(f"    abstract: {abstract}")
+            lines.append("\n".join(block))
+        return "\n\n".join(lines)
 
     def _europepmc(self, query: str, max_results: int) -> Optional[Dict[str, Any]]:
         """一次 Europe PMC 检索；失败返回 None（重试在 client.get_json 里）。"""
@@ -289,8 +278,6 @@ class ExternalEvidenceTools:
     ) -> Tuple[str, bool]:
         """查询单个外部图谱，返回 ``(证据块, 是否命中)``。
 
-        ``external_graph_query``（遍历全部图谱）与 ``_make_kg_tool``（单图谱
-        专用工具）此前各有一份近乎逐行相同的查询实现，现在共用本方法。
         未命中或查询失败统一返回 ``("", False)``，提示文案由调用方决定。
         """
         name = getattr(src, "name", "kg")
@@ -354,26 +341,16 @@ class ExternalEvidenceTools:
                 + " in external knowledge graphs. Note: absence from external "
                   "databases does not mean the assertion is false."
             )
-        return _clip("\n\n".join(blocks))
+        return "\n\n".join(blocks)
 
     # ---------------------------------------------------------------
     # 工具 6：每个外部图谱的专用查询
     # ---------------------------------------------------------------
     def _make_kg_tool(self, src: BaseSource) -> Any:
         name = getattr(src, "name", "kg")
-        # 工具描述里必须带 **schema 摘要**（节点类型 + 边类型清单）。
-        # 以前只写"适合核验药物–靶点–疾病类断言"，智能体不知道这个图有哪些边类型，
-        # 于是去问不存在的路径 —— 实测它查过 SPOKE
-        # `/search/CellularComponent/DNA methylation`（该节点类型下没有这个实体），
-        # 稳定 500，白耗一轮。现在按"这个图能回答什么"提问。
+        # 工具描述必须带 schema 摘要（节点类型 + 边类型），否则智能体会去问这个图
+        # 不存在的路径，稳定 500 白耗一轮。
         desc_map = {
-            "spoke": (
-                "SPOKE is a large-scale precision medicine knowledge graph maintained by UCSF. "
-                "Edge types use metaedge naming (verb_sourceTypeCode_targetTypeCode); direction "
-                "is determined by the name, for example UPREGULATES_CuG = Compound→Gene, "
-                "ENCODES_GeP = Gene→Protein, TARGETS_MtG = miRNA→Gene (endpoint semantics "
-                "are empirically confirmed)."
-            ),
             "hetionet": (
                 "Hetionet is a biomedical heterogeneous network integrating 29 databases. "
                 "Edge types are metaedges (for example TREATS_CtD = Compound→Disease, "
@@ -385,12 +362,11 @@ class ExternalEvidenceTools:
             ),
         }
         description = desc_map.get(name, f"Structured query tool for the external knowledge graph {name}.")
-        # schema 摘要优先用**运行时枚举**的结果（SPOKE /types 给了 88 种边类型，
-        # 快照里只有常用的那部分）；枚举不到才回落到快照。
+        # schema 摘要优先用运行时枚举结果（比快照全），枚举不到才回落快照。
         live = None
         try:
             live = src._schema() if hasattr(src, "_schema") else None
-        except Exception as exc:  # noqa: BLE001 - 描述生成失败不该影响工具可用
+        except Exception as exc:  # noqa: BLE001
             logger.debug("[ExternalTools] %s schema 枚举失败: %s", name, exc)
         hint = (live.hint(max_edges=10, max_nodes=8) if live is not None
                 else schema_hint(name, max_edges=10, max_nodes=8))
@@ -408,7 +384,7 @@ class ExternalEvidenceTools:
                 if entity_b:
                     return f"[{name}] No association found between \"{entity_a}\" and \"{entity_b}\"."
                 return f"[{name}] Entity \"{entity_a}\" not found."
-            return _clip(f"[{name}] {block}")
+            return f"[{name}] {block}"
 
         return StructuredTool.from_function(
             func=_query,
@@ -465,7 +441,7 @@ class ExternalEvidenceTools:
                 description=(
                     "Query entity connections and shared neighbors in large external "
                     "biomedical knowledge graphs. It queries all connected graphs at once "
-                    "(Hetionet, SPOKE, Monarch). Input one or two entity names. "
+                    "(Hetionet, Monarch). Input one or two entity names. "
                     "Returned edges carry type and direction (for example "
                     "`TP53 --[ENCODES_GeP]--> p53 protein`)."
                 ),
@@ -474,12 +450,24 @@ class ExternalEvidenceTools:
         for src in self._kg_sources():
             tools.append(self._make_kg_tool(src))
         if enable_web_search:
+            # web_search 只回标题+摘要，正文另走 web_fetch（对照 Qwen-Agent 的两工具划分）。
             tools.append(
                 StructuredTool.from_function(
                     func=self._web_search, name="web_search",
                     description=(
-                        "General web search for the latest developments or non-academic sources. "
-                        "Input a query; returns title, URL and abstract."
+                        "General web search. Returns titles, URLs and short snippets only - "
+                        "not page bodies. Input a query. When a snippet is not enough, call "
+                        "web_fetch on that URL."
+                    ),
+                )
+            )
+            tools.append(
+                StructuredTool.from_function(
+                    func=self._web_fetch, name="web_fetch",
+                    description=(
+                        "Fetch the body of ONE url and return the parts relevant to the "
+                        "question (the body is ranked against the question and cut to a "
+                        "budget, middle gaps marked with [...]). Input a url and the question."
                     ),
                 )
             )
@@ -489,15 +477,9 @@ class ExternalEvidenceTools:
         from ..baselines.web_tools import tavily_search
         return tavily_search(query, max_results)
 
-
-def build_external_tools(
-    sources: Optional[Sequence[BaseSource]] = None,
-    entity_types: Optional[Dict[str, str]] = None,
-    enable_web_search: bool = DEFAULT_ENABLE_WEB_SEARCH,
-) -> List[Any]:
-    return ExternalEvidenceTools(sources=sources, entity_types=entity_types).build(
-        enable_web_search=enable_web_search
-    )
+    def _web_fetch(self, url: str, query: str = "") -> str:
+        from ..baselines.web_tools import tavily_extract
+        return tavily_extract(url, query)
 
 
-__all__ = ["ExternalEvidenceTools", "build_external_tools", "infer_kind"]
+__all__ = ["ExternalEvidenceTools", "infer_kind"]

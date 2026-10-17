@@ -1,18 +1,12 @@
 """安全的 .docx 编辑器：只动 run 级文本与段落样式，绝不重写整段。
 
-背景：以前用 `paragraph.text = ...` 改稿，会清空该段**所有** run，
-连带删掉行内 OMML 公式、加粗、上标引用 —— 这是"改一次格式乱一次"的根因。
-本工具的两条铁律：
+两条铁律：
   1. 改样式只写 `w:pStyle`，不碰任何 run；
   2. 改文本时把目标串在"拼接后的段落文本"里定位，只把新文本写回**第一个**受影响的
      run，其余受影响的 run 置空 —— 未受影响的 run（公式、粗体、上标）原样保留。
 
-用法：
-  python _docx_edit.py <docx> plans.json [--dry-run]
-plans.json 是操作数组，支持：
-  {"op": "set_style", "para": 245, "style": "Normal"}
-  {"op": "replace",   "para": 275, "old": "抽取并发（4）", "new": "抽取并发（2）"}
-  {"op": "set_text",  "para": 275, "text": "整段重写（仅当该段没有公式时才用）"}
+用法：python docx_edit.py <docx> plans.json [--dry-run]
+plans.json 是操作数组，每项一个 "op"（set_style / replace / set_text / add_table_row）。
 """
 import json
 import sys
@@ -35,7 +29,7 @@ def para_runs_text(par):
 def resolve_para(doc, plan):
     """定位目标段落：优先用 find_para（唯一子串），否则用 para（0 基索引）。
 
-    用子串定位是为了避免手抄段号出错 —— 改稿时最贵的错误就是改错段。
+    用子串定位是为了避免手抄段号出错。
     """
     if "find_para" in plan:
         needle = plan["find_para"]
@@ -76,7 +70,6 @@ def op_replace(doc, plan, dry):
     #   第一个受影响 run 保留匹配点**之前**的文本 + 新文本；
     #   中间的 run 整段清空；
     #   最后一个受影响 run 只保留匹配点**之后**的文本。
-    # 早期版本把后续 run 一律清空，会连带丢掉匹配点之后的正文 —— 那是会毁段的。
     if len(hit) == 1:
         a, b, r = hit[0]
         t = r.text or ""

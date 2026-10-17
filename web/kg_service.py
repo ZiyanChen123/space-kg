@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -16,11 +17,96 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 KG_DIR = ROOT_DIR / "data" / "final"
 
 
+#: 真实图谱的名字只含字母数字下划线；带第二个点的都是修复过程留下的快照。
+_KG_NAME_RE = re.compile(r"^kg_global[A-Za-z0-9_]*$")
+_SNAPSHOT_MARKERS = (".pre_dedupfix", ".pre_suffixfix", ".before_rebuild",
+                     ".dedupfix", ".corrupt-", ".bak", ".old")
+
+
+def _natural_key(name: str) -> str:
+    """自然排序键：数字按数值补零，避免 Q10 排在 Q2 前面。
+
+    全部返回字符串，避免不同长度名字比较时出现 int 与 str 相比的 TypeError。
+    """
+    return "".join(t.rjust(6, "0") if t.isdigit() else t
+                   for t in re.split(r"(\d+)", name))
+
+
+def _is_snapshot(name: str) -> bool:
+    """判断某个 stem 是不是备份快照而不是一张真实图谱。
+
+    只能按名字判断：快照与真图同在 ``data/final`` 下，所以只能在列举时过滤。
+    """
+    if any(m in name for m in _SNAPSHOT_MARKERS):
+        return True
+    return not _KG_NAME_RE.match(name)
+
+
+def _paper_stem(file_or_stem: str) -> str:
+    """来源文件名 → 论文 stem（去掉路径与 .md/.txt 后缀），用于查标题索引。"""
+    name = str(file_or_stem or "").replace("\\", "/").split("/")[-1]
+    for suf in (".markdown", ".md", ".txt"):
+        if name.lower().endswith(suf):
+            return name[: -len(suf)]
+    return name
+
+
+#: 摄取缓存目录。文章标题从这里读；模块级常量是为了让测试能指到临时目录。
+INGESTED_DIR = ROOT_DIR / "data" / "processed" / "ingested"
+
+_TITLE_CACHE: Dict[str, Dict[str, str]] = {}
+_TITLE_LOCK = threading.Lock()
+
+
+def _title_index() -> Dict[str, str]:
+    """{论文 stem: 文章标题}，来源是摄取缓存。
+
+    用摄取缓存而不是单篇 KG：它不带消融缓存后缀、各组共享，同一篇论文在任何一组里
+    都查到同一个标题。扫描一次后按目录缓存。
+    """
+    key = str(INGESTED_DIR)
+    cached = _TITLE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    with _TITLE_LOCK:
+        cached = _TITLE_CACHE.get(key)
+        if cached is not None:
+            return cached
+        idx: Dict[str, str] = {}
+        if INGESTED_DIR.exists():
+            for p in INGESTED_DIR.glob("*_ingested.json"):
+                try:
+                    data = json.loads(p.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                md = data.get("metadata") if isinstance(data, dict) else None
+                title = str((md or {}).get("title") or "").strip()
+                if title and title.upper() != "N/A":
+                    idx[p.name[: -len("_ingested.json")]] = title
+        else:
+            logger.info("[KGService] 没有摄取缓存目录 %s，来源标题将留空", INGESTED_DIR)
+        _TITLE_CACHE[key] = idx
+        logger.info("[KGService] 标题索引: %d 篇（来自 %s）", len(idx), INGESTED_DIR)
+        return idx
+
+
+def _with_titles(entries: Any) -> Any:
+    """给来源条目补上 ``title``（查不到就空串，前端自行决定怎么显示）。"""
+    if not isinstance(entries, list):
+        return entries
+    titles = _title_index()
+    return [
+        {**e, "title": titles.get(_paper_stem(e.get("file", "")), "")}
+        if isinstance(e, dict) else e
+        for e in entries
+    ]
+
+
 def _hyper_id(h: Dict[str, Any], seq: int) -> str:
     """超边在图里的节点 id。
 
-    统一加 ``hyper::`` 前缀：实体名和超边 id 本来是两套命名空间，不加前缀一旦
-    撞名（或旧数据里超边没有 id）就会把两个东西混成一个节点。
+    统一加 ``hyper::`` 前缀：实体名与超边 id 本是两套命名空间，不加前缀一旦撞名
+    （或旧数据里超边没有 id）就会把两个东西混成一个节点。
     """
     raw = h.get("id") or f"seq{seq}"
     return f"hyper::{raw}"
@@ -72,9 +158,6 @@ class KGService:
         self._chunk_stores: Dict[str, Any] = {}
         self._lock = threading.Lock()
 
-    # ------------------------------------------------------------------
-    # 原文分块回溯
-    # ------------------------------------------------------------------
     def _chunk_store(self, loaded: LoadedKG):
         """按 (KG, cache_suffix) 复用 ChunkStore；分块缓存按文档懒加载。"""
         suffix = (loaded.data.get("metadata") or {}).get("cache_suffix") or ""
@@ -99,7 +182,7 @@ class KGService:
         from agent.data_types import get_source_entries
 
         payload: Dict[str, Any] = {
-            "source_files": get_source_entries(item),
+            "source_files": _with_titles(get_source_entries(item)),
             "found": False,
             "chunks": [],
             "notes": [],
@@ -119,12 +202,15 @@ class KGService:
         payload["requested"] = res.requested
         payload["missing"] = res.missing
         payload["notes"] = list(res.notes)
+        titles = _title_index()
         payload["chunks"] = [
             {
                 "source_file": c.source_file,
                 "chunk_index": c.chunk_index,
                 "origin": c.origin,
                 "char_count": c.char_count or len(c.text),
+                # 每块带文章标题：「查看原始分块」的块头除了文件名还能显示是哪篇文章
+                "title": titles.get(_paper_stem(c.source_file), ""),
                 # 返回完整分块。分块本身已经受 chunk_size 限制（默认 3000 字符），
                 # 再截一次只会让前端看到半句话，没有意义。
                 "text": c.text,
@@ -133,7 +219,12 @@ class KGService:
         ]
         return payload
 
-    def list_available(self, include_per_document: bool = False) -> List[Dict[str, Any]]:
+    def list_available(self) -> List[Dict[str, Any]]:
+        """列出可选的全局知识图谱（``kg_global*.json``）。
+
+        逐篇 ``*_result.json`` 不在这里列（几百个文件既没人选也没人看），
+        它们通过实体/超边的原文分块接口按需访问。
+        """
         out: List[Dict[str, Any]] = []
         if not self.kg_dir.exists():
             return out
@@ -142,7 +233,10 @@ class KGService:
             if name.endswith("_error"):
                 continue
             is_global = name.startswith("kg_global")
-            if not is_global and not include_per_document:
+            if not is_global:
+                continue
+            if _is_snapshot(name):
+                # 修复/回溯留下的备份快照：留档但不该出现在选择器里
                 continue
             try:
                 size_mb = round(path.stat().st_size / 1024 / 1024, 2)
@@ -155,14 +249,20 @@ class KGService:
                 "loaded": name in self._cache,
                 "is_global": is_global,
             })
-        priority = {"kg_global_Q8": 0, "kg_global_P1": 1, "kg_global": 2}
-        out.sort(key=lambda x: (0 if x["is_global"] else 1,
-                                priority.get(x["name"], 50), x["name"]))
+        # 自然排序（P1…P4、Q1…Q8）；默认加载哪张图交给 default_name()
+        out.sort(key=lambda x: _natural_key(x["name"]))
         return out
 
     def default_name(self) -> Optional[str]:
+        """默认加载的图谱：优先本系统 Q8，其次列表第一个。"""
         avail = self.list_available()
-        return avail[0]["name"] if avail else None
+        if not avail:
+            return None
+        names = [x["name"] for x in avail]
+        for preferred in ("kg_global_Q8", "kg_global"):
+            if preferred in names:
+                return preferred
+        return names[0]
 
     def _resolve_path(self, name: str) -> Path:
         name = (name or "").strip()
@@ -192,12 +292,8 @@ class KGService:
     def load(self, name: str = "", force: bool = False) -> LoadedKG:
         """加载或从缓存返回。
 
-        每次调用都会 stat 一次磁盘文件，如果 mtime 比缓存里的记录新，
-        自动重新加载。这样后台 pipeline 更新同名文件后，
-        Web 端无需重启就能读到最新版本。
-
-        Args:
-            force: 忽略 mtime 检查，强制从磁盘重新读取。
+        每次调用都会 stat 一次磁盘文件，mtime 比缓存记录新就自动重新加载，这样后台
+        pipeline 更新同名文件后 Web 端无需重启；``force`` 忽略该检查强制重读。
         """
         path = self._resolve_path(name)
         key = path.stem
@@ -240,45 +336,51 @@ class KGService:
 
     @staticmethod
     def _compute_stats(data: Dict[str, Any]) -> Dict[str, Any]:
+        """总览卡片的数字。
+
+        计数、映射率、质量均值**一律取** ``agent.analysis.kg_stats`` 的口径 —— 这里
+        曾经自己又算了一遍质量均值，与「唯一口径」模块两套实现并存，同一份 KG 在
+        不同页面会给出不同的数字。只有类型分布与超边均长属于展示层，留在本地。
+        """
         from collections import Counter
 
-        entities = data.get("knowledge_nodes", [])
-        binary = data.get("binary_relations", [])
-        hyper = data.get("hyperedges", [])
+        # 口径唯一来源：计数 / 映射率 / 质量三指标
+        from agent.analysis.kg_stats import (
+            QUALITY_METRICS,
+            iter_items,
+            normalize_status,
+            quality_summary,
+            structural_counts,
+        )
 
-        def quality_avg(items: List[Dict[str, Any]], key: str) -> float:
-            vals = []
-            for it in items:
-                q = it.get("quality") or {}
-                v = q.get(key, it.get(key))
-                if isinstance(v, (int, float)):
-                    vals.append(float(v))
-            return round(sum(vals) / len(vals), 4) if vals else 0.0
+        counts = structural_counts(data)
+        entities = iter_items(data, "entity")
+        binary = iter_items(data, "binary")
+        hyper = iter_items(data, "hyper")
+
+        quality = quality_summary(data)
+
+        def means(item_type: str) -> Dict[str, float]:
+            # 空集合时 _describe 给的是 None，卡片要的是 0.0；其余位置统一 4 位小数。
+            return {
+                m: round(quality[item_type][m]["mean"] or 0.0, 4)
+                for m in QUALITY_METRICS
+            }
 
         hyper_sizes = [len(h.get("entities") or []) for h in hyper]
-        mapped = sum(
-            1 for e in entities
-            if (e.get("normalized_id") or "N/A") not in ("N/A", "none", "", None)
-        )
         return {
-            "n_entities": len(entities),
-            "n_binary_relations": len(binary),
-            "n_hyperedges": len(hyper),
+            "n_entities": counts["entity"],
+            "n_binary_relations": counts["binary"],
+            "n_hyperedges": counts["hyperedge"],
             "entity_types": dict(Counter(e.get("type", "Unknown") for e in entities).most_common()),
             "relation_types": dict(
                 Counter(b.get("relation", "Unknown") for b in binary).most_common(30)
             ),
             "avg_hyperedge_size": round(sum(hyper_sizes) / len(hyper_sizes), 3) if hyper_sizes else 0.0,
-            "n_mapped_entities": mapped,
-            "entity_quality": {
-                k: quality_avg(entities, k) for k in ("confidence", "clarity", "relevance")
-            },
-            "binary_quality": {
-                k: quality_avg(binary, k) for k in ("confidence", "clarity", "relevance")
-            },
-            "hyperedge_quality": {
-                k: quality_avg(hyper, k) for k in ("confidence", "clarity", "relevance")
-            },
+            "n_mapped_entities": normalize_status(data)["mapped"],
+            "entity_quality": means("entity"),
+            "binary_quality": means("binary"),
+            "hyperedge_quality": means("hyperedge"),
         }
 
     def search_entities(
@@ -335,7 +437,7 @@ class KGService:
             "type": ent.get("type", ""),
             "description": (ent.get("description") or "")[:400],
             "evidence_sentence": (ent.get("evidence_sentence") or "")[:400],
-            "source_files": get_source_entries(ent),
+            "source_files": _with_titles(get_source_entries(ent)),
             "source_file": files[0] if files else "",
             "n_source_files": len(files),
             "normalized_id": ent.get("normalized_id", "N/A"),
@@ -359,7 +461,7 @@ class KGService:
             "tail": r.get("tail"),
             "confidence": r.get("confidence"),
             "evidence_sentence": (r.get("evidence_sentence") or "")[:300],
-            "source_files": get_source_entries(r),
+            "source_files": _with_titles(get_source_entries(r)),
             "source_file": files[0] if files else "",
         }
 
@@ -374,7 +476,7 @@ class KGService:
             "description": (h.get("description") or "")[:400],
             "confidence": h.get("confidence"),
             "evidence_sentence": (h.get("evidence_sentence") or "")[:300],
-            "source_files": get_source_entries(h),
+            "source_files": _with_titles(get_source_entries(h)),
             "source_file": files[0] if files else "",
         }
 
@@ -384,11 +486,8 @@ class KGService:
 
         ``with_chunks=False`` 用于只画子图的调用方（避免为每个中心节点读分块缓存）。
 
-        **绝不能拿模糊检索的结果冒充用户点的实体。** 精确匹配失败时若取
-        ``search_entity(fuzzy=True, top_k=1)`` 的第一条当命中返回，查一个图谱里
-        不存在的名字会静默显示成另一个毫不相干的实体（用户看到的是"点 A 显示 B"），
-        且没有任何提示。这里只在**精确命中**时返回实体，miss 时把模糊候选作为
-        ``suggestions`` 交给前端做"你是不是想找"。
+        只在精确命中时返回实体：拿模糊检索第一条冒充会让用户「点 A 显示 B」且没有任何
+        提示；miss 时把模糊候选作为 ``suggestions`` 交给前端做「你是不是想找」。
         """
         loaded = self.load(kg_name)
         ent = loaded.interface.get_entity(name)   # 内部已做 strip + 小写
@@ -439,8 +538,7 @@ class KGService:
     ) -> Optional[Dict[str, Any]]:
         """按字段在 KG 中定位一条知识单元（供分块回溯接口使用）。
 
-        只做等值/精确匹配：前端传来的是它刚展示过的字段值，模糊匹配会让
-        回溯到错误单元上。
+        只做等值/精确匹配：前端传来的是它刚展示过的字段值，模糊匹配会回溯到错误单元。
         """
         loaded = self.load(kg_name)
         kind = (kind or "entity").lower()
@@ -475,14 +573,11 @@ class KGService:
         return None
 
     def graph_sample(self, kg_name: str, limit: int = 200, focus: str = "") -> Dict[str, Any]:
-        """子图采样：实体 + 二元关系 + **超边元节点**。
+        """子图采样：实体 + 二元关系 + 超边元节点。
 
-        超边按"元节点"返回：``kind="hyperedge"`` 的节点，以及它与每个成员实体之间
-        的**无向**边（``directed=False, kind="member"``）。
-
-        为什么必须这样画：超边表达的是"若干实体**共同**参与同一过程"，只画两两
-        二元边会把这个信息丢掉 —— N 个成员会退化成 N² 条边，而且看不出它们是一组。
-        前端把超边画成菱形节点、成员用虚线无向边连上去，语义就完整了。
+        超边按元节点返回：``kind="hyperedge"`` 的节点，以及与每个成员实体之间的无向边
+        （``directed=False, kind="member"``）。只画两两二元边会丢掉「若干实体共同参与
+        同一过程」的语义（N 个成员退化成 N² 条边），前端把超边画成菱形即可。
         """
         loaded = self.load(kg_name)
         # 超边元节点数量上限：它们是"解释性"节点，不该淹没实体
@@ -519,7 +614,6 @@ class KGService:
                     "kind": "binary", "directed": True,
                 })
 
-            # 焦点实体参与的超边
             added = 0
             for h in detail["hyperedges"]:
                 if added >= max_hyper:
@@ -575,9 +669,8 @@ class KGService:
                         continue
                     seen.add(sig)
                     edge_list.append({
-                        # 起点用 n 而不是 r["head"]：我们正是按 n 取的出边，
-                        # 而关系记录里的 head 有些大小写/空白与实体名不完全一致，
-                        # 直接用会让前端按 id 找不到端点、把这条边静默丢掉。
+                        # 起点用 n 而非 r["head"]：正是按 n 取的出边，而关系记录里的
+                        # head 与实体名可能大小写/空白不一致，前端会因找不到端点丢掉这条边。
                         "source": n, "target": t,
                         "relation": r.get("relation"), "confidence": r.get("confidence"),
                         "kind": "binary", "directed": True,

@@ -1,20 +1,12 @@
 #!/usr/bin/env python
 """把单篇结果文件合并进全局知识图谱（供集群补跑脚本调用）。
 
-为什么要有这个脚本
-------------------
-``rerun_failed.sh`` 原先把合并逻辑**内联复制**在 bash 里（一段 python -c），
-它与 :func:`pipeline.merge_paper_to_global` 是两份独立实现，且那份副本仍是旧行为：
-只并 ``source_files``、不并 ``source_chunk_ids``/``provenance``，二元素组的重复项
-还会被整条丢弃。结果是**补跑过的论文会绕过修复**，其来源配对再次损坏。
+合并逻辑复用 :func:`pipeline.merge_paper_to_global`，不在这里另写一份，否则补跑过的
+论文会绕过该函数里的来源配对修复。
 
-现在改为调用同一个函数，消除重复实现：
+用法: python scripts/merge_paper_into_global.py --global-kg <全局KG> --paper-result <单篇结果>
 
-    python scripts/merge_paper_into_global.py \
-        --global-kg data/final/kg_global_P1.json \
-        --paper-result output/abl_P1/xxx_result.json
-
-已存在则跳过（与旧脚本行为一致，输出 ``already_merged`` 供 shell 判断）。
+已存在则跳过（输出 ``already_merged`` 供 shell 判断）。
 """
 
 from __future__ import annotations

@@ -81,6 +81,44 @@ def _r3(r: Any) -> float:
     return (r.confidence + r.clarity + r.relevance) / 3.0
 
 
+#: 合并证据句的上限：表 5 的"来源忠实度"审计与人工复核要看多条证据，
+#: 但不设上限会让证据字段无限膨胀（跨块/跨文档的同一关系会被合并很多次）。
+MAX_MERGED_EVIDENCE = 5
+MAX_MERGED_EVIDENCE_CHARS = 800
+
+
+def _evidence_of(item: Any) -> str:
+    if isinstance(item, dict):
+        return str(item.get("evidence_sentence") or "")
+    return str(getattr(item, "evidence_sentence", "") or "")
+
+
+def _combine_evidence(texts: List[str]) -> str:
+    """去重后按出现顺序拼接证据句，最多 5 条 / 800 字。
+
+    只保留打分最高的那条证据会丢掉其它来源的支撑句；字段名与类型保持不变，
+    仍是字符串，多条用 '; ' 连接。历史合并结果本身就是 '; ' 拼过的，先按分隔符
+    拆开再逐句去重 —— 否则同一条关系被反复合并时，同一句话会被重复追加。
+    """
+    seen = set()
+    picked: List[str] = []
+    for raw in texts:
+        for part in str(raw or "").split(";"):
+            text = part.strip()
+            if not text or text in seen:
+                continue
+            seen.add(text)
+            picked.append(text)
+            if len(picked) >= MAX_MERGED_EVIDENCE:
+                break
+        if len(picked) >= MAX_MERGED_EVIDENCE:
+            break
+    joined = "; ".join(picked)
+    if len(joined) > MAX_MERGED_EVIDENCE_CHARS:
+        joined = joined[:MAX_MERGED_EVIDENCE_CHARS].rstrip()
+    return joined
+
+
 def _merge_sources(keep: Any, drop: Any) -> None:
     """合并来源（文件 ↔ 分块索引 成对），支持 dict 和对象。
 
@@ -92,15 +130,13 @@ def _merge_sources(keep: Any, drop: Any) -> None:
     except Exception as e:
         logger.warning(f"[schema dedup] merge sources failed: {e}")
 
+    merged = _combine_evidence([_evidence_of(keep), _evidence_of(drop)])
+    if not merged:
+        return
     if isinstance(keep, dict):
-        keep_ev = keep.get("evidence_sentence", "")
-        drop_ev = drop.get("evidence_sentence", "") if isinstance(drop, dict) else getattr(drop, 'evidence_sentence', '')
-        if not keep_ev and drop_ev:
-            keep["evidence_sentence"] = drop_ev
+        keep["evidence_sentence"] = merged
     else:
-        drop_ev = getattr(drop, 'evidence_sentence', '') if not isinstance(drop, dict) else drop.get("evidence_sentence", "")
-        if not keep.evidence_sentence and drop_ev:
-            keep.evidence_sentence = drop_ev
+        keep.evidence_sentence = merged
 
 class SchemaAlignmentAgent(BaseAgent):
 

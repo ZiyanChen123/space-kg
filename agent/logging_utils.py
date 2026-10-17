@@ -11,7 +11,29 @@ import os
 import sys
 import logging
 from datetime import datetime
-from typing import Dict, List, Any, Optional
+from typing import Dict, Any, Optional
+
+# ============================================================
+# 输出脱敏
+# ============================================================
+
+#: 字段名含这些词的，写出/回传前一律打码。CLI 参数（``vars(args)``）与 Web 请求体
+#: 都会被原样落盘，而其中的 API Key 是用户填的密钥。
+_SECRET_HINTS = ("key", "token", "secret", "password", "passwd", "credential")
+_REDACTED = "***"
+
+
+def redact_secrets(value: Any) -> Any:
+    """递归把密钥字段的值换成 ``***``（保留"填过没有"这个信息）。"""
+    if isinstance(value, dict):
+        return {
+            k: (_REDACTED if any(h in str(k).lower() for h in _SECRET_HINTS)
+                else redact_secrets(v))
+            for k, v in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [redact_secrets(v) for v in value]
+    return value
 
 # ============================================================
 # 彩色输出支持（跨平台）
@@ -132,9 +154,23 @@ class ColoredFormatter(logging.Formatter):
                 msg_color = Colors.WHITE
             msg_str = Colors.colorize(message, msg_color)
 
-            return f"{time_str} {level_str} {name_str}  {msg_str}"
+            line = f"{time_str} {level_str} {name_str}  {msg_str}"
         else:
-            return f"{timestamp} {level_shorthand} [{name}] {message}"
+            line = f"{timestamp} {level_shorthand} [{name}] {message}"
+
+        # 把自己组装的这行之外，还要补上**异常堆栈**：logging.Formatter.format 本来
+        # 会做这件事，这里整个覆盖掉之后如果不管 exc_info，所有
+        # logger.error(..., exc_info=True) 的调用点就只剩一行错误信息，
+        # 线上排查最关键的那段堆栈全没了。
+        exc_text = ""
+        if record.exc_info:
+            if not record.exc_text:
+                record.exc_text = self.formatException(record.exc_info)
+            exc_text = record.exc_text
+        if record.stack_info:
+            stack = self.formatStack(record.stack_info)
+            exc_text = f"{exc_text}\n{stack}" if exc_text else stack
+        return f"{line}\n{exc_text}" if exc_text else line
 
 
 # ============================================================
@@ -290,15 +326,6 @@ def make_progress(desc: str, total: int, unit: str = "项", leave: bool = False)
 # 简洁打印函数（无 emoji，无花哨边框）
 # ============================================================
 
-def print_separator(char: str = "─", length: int = 70, logger: Optional[logging.Logger] = None) -> None:
-    """打印分隔线"""
-    line = char * length
-    if logger:
-        logger.info(line)
-    else:
-        print(line)
-
-
 def print_header(title: str, logger: Optional[logging.Logger] = None) -> None:
     """打印标题头"""
     line = "─" * 70
@@ -350,18 +377,6 @@ def print_error(message: str, logger: Optional[logging.Logger] = None) -> None:
         print(msg)
 
 
-def print_warning(message: str, logger: Optional[logging.Logger] = None) -> None:
-    """打印警告消息"""
-    if Colors.enabled():
-        msg = Colors.colorize(f"[WARN] {message}", Colors.BRIGHT_YELLOW)
-    else:
-        msg = f"[WARN] {message}"
-    if logger:
-        logger.warning(msg)
-    else:
-        print(msg)
-
-
 def print_info(message: str, logger: Optional[logging.Logger] = None) -> None:
     """打印信息消息"""
     if Colors.enabled():
@@ -395,77 +410,6 @@ def print_stats(stats: Dict[str, Any], title: str = "Statistics", logger: Option
         print_metric(key, value, width=20, logger=logger)
 
 
-def print_table(
-    rows: List[Dict[str, Any]],
-    headers: Dict[str, str],
-    title: Optional[str] = None,
-    logger: Optional[logging.Logger] = None
-) -> None:
-    """
-    打印简洁表格（无边框）
-
-    Example:
-        headers = {"name": "Entity", "count": "Count", "score": "Avg Score"}
-        rows = [{"name": "Protein", "count": 45, "score": 0.82}]
-    """
-    if not rows:
-        return
-
-    fields = list(headers.keys())
-    display_names = [headers[f] for f in fields]
-
-    # 计算列宽
-    col_widths = []
-    for i, field in enumerate(fields):
-        max_len = len(display_names[i])
-        for row in rows:
-            val = str(row.get(field, ""))
-            if len(val) > max_len:
-                max_len = len(val)
-        col_widths.append(min(max_len + 2, 40))
-
-    lines = []
-
-    if title:
-        if Colors.enabled():
-            lines.append(Colors.colorize(f"  {title}", Colors.BRIGHT_CYAN, bold=True))
-        else:
-            lines.append(f"  {title}")
-        lines.append("")
-
-    # 表头
-    header_line = ""
-    for i, field in enumerate(fields):
-        header_line += f"{display_names[i]:<{col_widths[i]}} "
-    if Colors.enabled():
-        lines.append(Colors.colorize(header_line, Colors.BRIGHT_WHITE, bold=True))
-    else:
-        lines.append(header_line)
-
-    # 分隔线
-    sep_line = "─" * len(header_line.rstrip())
-    if Colors.enabled():
-        lines.append(Colors.colorize(sep_line, Colors.BRIGHT_BLACK))
-    else:
-        lines.append(sep_line)
-
-    # 数据行
-    for row in rows:
-        line = ""
-        for i, field in enumerate(fields):
-            val = str(row.get(field, ""))
-            if isinstance(row.get(field), (int, float)):
-                line += f"{val:>{col_widths[i]}} "
-            else:
-                line += f"{val:<{col_widths[i]}} "
-        lines.append(line.rstrip())
-
-    output = "\n".join(lines)
-    if logger:
-        logger.info(output)
-    else:
-        print(output)
-
 
 # ============================================================
 # 导出
@@ -478,14 +422,11 @@ __all__ = [
     "progress_enabled",
     "make_progress",
     "silence_noisy_libs",
-    "print_separator",
     "print_header",
     "print_subheader",
     "print_success",
     "print_error",
-    "print_warning",
     "print_info",
     "print_metric",
     "print_stats",
-    "print_table",
 ]

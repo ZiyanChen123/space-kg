@@ -1,20 +1,13 @@
 #!/usr/bin/env python
 """make_subset.py — 生成可复现的文献子集清单。
 
-论文的消融实验在 100 篇子集上运行，并要求"随机抽取"。直接用
-``pipeline.py --limit 100`` 取的是**排序后的前 100 篇**（按 DOI/文件名排序），
-属于系统性样本而非随机样本。本脚本用固定随机种子抽取子集并落盘成清单，
-之后所有配置都通过 ``--file-list`` 使用同一份清单，保证可复现。
+``pipeline.py --limit 100`` 取的是排序后的前 100 篇（按 DOI/文件名排序），属系统性
+样本而非随机样本；本脚本用固定随机种子抽取并落盘成清单，之后所有配置都通过
+``--file-list`` 引用同一份清单，保证可复现。
 
-Usage:
-  # 固定种子抽取 100 篇（默认）
-  python scripts/make_subset.py
+用法::
 
-  # 自定义规模与种子
-  python scripts/make_subset.py --count 100 --seed 42 --output config/subset100.txt
-
-  # 之后所有消融实验都用这份清单
-  python pipeline.py --batch -i data/raw/md/ --file-list config/subset100.txt ...
+    python scripts/make_subset.py --count 100 --seed 42 --output config/subset100.txt
 """
 
 import argparse

@@ -1,10 +1,10 @@
 """空/残缺的假说必须被丢掉 —— 它会把断言支持率算错。
 
-真实事故（用户截图报的）：单问题推理的结果里出现
+真实事故：单问题推理的结果里出现
 
     () --[CAUSATION]--> ()   推测   置信度 0.90
 
-head/tail 都是空字符串。查下来是**修正提示词写成了字面量省略号**：
+head/tail 都是空字符串。**修正提示词写成了字面量省略号**：
 
     "binary_relations": [...],      ← 模型根本不知道要哪些字段
 
@@ -111,8 +111,8 @@ def main() -> int:
     c.check("超边走同一口径（不再内联成员数门槛）",
             'is_valid_assertion("hyperedge"' in src
             and "len([e for e in (h.entities or []) if str(e).strip()]) < 3" not in src)
-    c.check("口径与 Assertion.is_valid 一致（二元要 head+tail，超边要 ≥3 成员）",
-            "len(self.entities) >= 3" in
+    c.check("口径与 Assertion.is_valid 一致（二元要 head+tail，超边要 ≥3 成员，且门槛常量只有一份）",
+            "MIN_HYPEREDGE_MEMBERS" in
             (ROOT / "agent" / "validation" / "assertion.py").read_text(encoding="utf-8"))
 
     # ---- 提示词：不能再出现字面量省略号，且生成/修正必须共用同一份 schema ----
@@ -133,20 +133,21 @@ def main() -> int:
             '"head"' in HYPOTHESIS_JSON_SCHEMA and '"relation"' in HYPOTHESIS_JSON_SCHEMA
             and '"tail"' in HYPOTHESIS_JSON_SCHEMA
             and '"entities"' in HYPOTHESIS_JSON_SCHEMA)
-    c.check("schema 里给出机制链条与实验设计字段",
-            '"mechanism_steps"' in HYPOTHESIS_JSON_SCHEMA
-            and '"evidence_state"' in HYPOTHESIS_JSON_SCHEMA
-            and '"experiment_design"' in HYPOTHESIS_JSON_SCHEMA
+    c.check("schema 只有断言 + 结论 + 缺口 + 实验设计，没有链条/层级/证据状态这些自造字段",
+            '"experiment_design"' in HYPOTHESIS_JSON_SCHEMA
             and '"evidence_gaps"' in HYPOTHESIS_JSON_SCHEMA
-            and '"conclusion"' in HYPOTHESIS_JSON_SCHEMA)
+            and '"conclusion"' in HYPOTHESIS_JSON_SCHEMA
+            and "mechanism_steps" not in HYPOTHESIS_JSON_SCHEMA
+            and "evidence_state" not in HYPOTHESIS_JSON_SCHEMA
+            and "source_layer" not in HYPOTHESIS_JSON_SCHEMA)
     c.check("修正提示词明说 head/tail 不许为空",
             "Empty `head` or `tail` is invalid" in refine)
     c.check("修正提示词给出'没有就输出空数组'的退路（免得模型凑数）",
             '"binary_relations": []' in refine)
     # 关键：修正**不许**把推断步骤删掉，否则多轮迭代会把深度剪没
-    c.check("修正提示词明确禁止因'KG 无支持'而删掉推断步骤",
-            "Do not delete an inferred step" in refine
-            and "evidence_gaps" in refine and "inferred" in refine)
+    c.check("修正提示词明确禁止因为材料没支持就把断言删掉（要写进 evidence_gaps）",
+            "Do not delete an assertion just because" in refine
+            and "evidence_gaps" in refine)
 
     # 提示词里既有 {占位符} 又有 JSON 结构，写错会在**运行期**抛 KeyError/IndexError，
     # 把每一轮生成/修正都打断。必须真的 format 一遍。
@@ -156,63 +157,68 @@ def main() -> int:
         filled = HYPOTHESIS_REFINEMENT_PROMPT.format(
             query="q", observations="o", neighborhood_info="{}", constraints="{}",
             feedback="f", structured_corrections="c", schema=HYPOTHESIS_JSON_SCHEMA)
-        c.check("修正提示词能正常 format，且注入后含机制链条字段",
-                "mechanism_steps" in filled and "experiment_design" in filled)
+        c.check("修正提示词能正常 format，且注入后含实验设计字段",
+                "experiment_design" in filled and "mechanism_steps" not in filled)
     except Exception as exc:  # noqa: BLE001
-        c.check("修正提示词能正常 format，且注入后含机制链条字段", False,
+        c.check("修正提示词能正常 format，且注入后含实验设计字段", False,
                 f"{type(exc).__name__}: {exc}")
     try:
         g = HYPOTHESIS_GENERATION_PROMPT.format(
             query="q", observations="o", neighborhood_info="{}", constraints="{}",
             schema=HYPOTHESIS_JSON_SCHEMA, retrieved_evidence="（未启用外部检索）")
-        c.check("初始生成提示词能正常 format，且要求下探到 molecular 层",
-                "mechanism_steps" in g and "molecular" in g)
+        c.check("初始生成提示词能正常 format，且要求断言用材料原词、禁止凑数",
+                "verbatim from the material" in g
+                and "as many assertions as the material supports" in g
+                and "mechanism_steps" not in g)
     except Exception as exc:  # noqa: BLE001
-        c.check("初始生成提示词能正常 format，且要求下探到 molecular 层", False,
+        c.check("初始生成提示词能正常 format，且要求断言用材料原词、禁止凑数", False,
                 f"{type(exc).__name__}: {exc}")
 
-    # ---- 迭代机制：不能再把"深"当输家 ----
-    # 原来只按 `支持率 → 置信度` 排序，而"复述 KG 已有关系"轻松拿 100%，
-    # 于是迭代系统性地淘汰深层假说、留下最保守的那个。
-    # 真实事故里模型的总结自己写着"未被直接超边支持的具体观测实体已被移除"。
-    from agent.reasoning.hypothesis import (EVIDENCE_INFERRED, EVIDENCE_KNOWN,
-                                           Hypothesis, MechanismStep)
-    from agent.reasoning.orchestrator import _mech_score, _outranks
+    # ---- 迭代排序：门槛优先，再看支持率与置信度 ----
+    from agent.reasoning.hypothesis import BinaryHypothesis, Hypothesis
+    from agent.reasoning.orchestrator import _round_key
+    from agent.reasoning.trajectory_audit import hypothesis_statements
 
-    def hyp(steps, name):
-        return Hypothesis(query="q", observations=[], mechanism_steps=[
-            MechanismStep("a", "R", "b", source_layer="systemic", target_layer="cellular")
-            for _ in range(0)] if False else [
-            MechanismStep(f"{name}{i}", "R", f"c{i}", source_layer=sl, target_layer=tl,
-                          evidence_state=st)
-            for i, (sl, tl, st) in enumerate(steps)])
+    def hyp(n_assertions, name):
+        h = Hypothesis(query="q", observations=[])
+        h.binary_relations = [BinaryHypothesis(head=f"{name}{i}", relation="R", tail="t")
+                              for i in range(n_assertions)]
+        return h
 
-    deep = hyp([("organismal", "systemic", EVIDENCE_KNOWN),
-                ("systemic", "cellular", EVIDENCE_KNOWN),
-                ("cellular", "molecular", EVIDENCE_INFERRED)], "d")
-    shallow = hyp([("organismal", "systemic", EVIDENCE_KNOWN)], "s")
-    c.check("机制分：深链条 > 浅链条",
-            _mech_score(deep) > _mech_score(shallow), (_mech_score(deep), _mech_score(shallow)))
-    c.check("机制分：无链条为最低", _mech_score(hyp([], "e")) == (-1, 0, 0))
+    rich, thin = hyp(5, "a"), hyp(1, "b")
+    sts = hypothesis_statements(rich)
+    c.check("断言列表只来自二元断言 + 超边（超边整体算一条）",
+            len(sts) == 5 and sts[0].startswith("(a0)"), sts[:2])
+    c.check("断言条数与数据结构一致", rich.n_assertions == 5 and thin.n_assertions == 1)
 
     class R:
         def __init__(self, h, rate, conf=0.5):
-            self.hypothesis, self.assertion_support_rate, self.confidence = h, rate, conf
+            self.hypothesis, self.confidence, self.rate = h, conf, rate
 
-    c.check("两边都达标时，更深的赢（同支持率）",
-            _outranks(R(deep, 0.8), R(shallow, 0.8), threshold=0.6) is True)
-    # 门槛优先于深度：达标方赢，不论谁更深
-    c.check("达标方胜出不达标的深层假说（门槛优先）",
-            _outranks(R(shallow, 0.9), R(deep, 0.2), threshold=0.6) is True)
-    c.check("不达标的深层假说不会挤掉达标方",
-            _outranks(R(deep, 0.2), R(shallow, 0.9), threshold=0.6) is False)
-    c.check("都不达标时退回按支持率比较",
-            _outranks(R(deep, 0.5), R(shallow, 0.4), threshold=0.6) is True)
-    c.check("同深度同支持率时按置信度兜底",
-            _outranks(R(deep, 0.8, 0.9), R(deep, 0.8, 0.5), threshold=0.6) is True)
+        def key(self, threshold=0.6):
+            return _round_key(self.rate, threshold)
+
+    c.check("达标方胜出不达标方（门槛优先）",
+            R(thin, 0.9).key() > R(rich, 0.2).key())
+    c.check("都不达标时按支持率比较", R(rich, 0.5).key() > R(thin, 0.4).key())
+    c.check("排序只看断言支持率（置信度已删，不再参与）",
+            R(rich, 0.8, 0.9).key() == R(rich, 0.8, 0.5).key())
+
+    # 论证成立是第二个停止条件：支持率达标但结论推不出来，必须继续迭代
+    orch_now = (ROOT / "agent" / "reasoning" / "orchestrator.py").read_text(encoding="utf-8")
+    c.check("支持率达标但论证不成立 → 不判成功，继续迭代",
+            "if rate >= self.assertion_threshold and argument_ok:" in orch_now
+            and "argument_ok = established is not False" in orch_now)
+    audit_now = (ROOT / "agent" / "reasoning" / "trajectory_audit.py").read_text(encoding="utf-8")
+    c.check("论证缺什么交给 RCA（argument_gap 诊断）",
+            '"argument_gap"' in audit_now and "conclusion_not_established" in audit_now)
+    c.check("离题断言从支持率分母剔除，但仍作为诊断交给 RCA",
+            "n_in_answer" in audit_now and "not_part_of_answer" in audit_now)
+    c.check("结果里如实记录论证是否成立",
+            '"argument_established"' in orch_now and '"argument_missing"' in orch_now)
 
     orch_src = (ROOT / "agent" / "reasoning" / "orchestrator.py").read_text(encoding="utf-8")
-    c.check("迭代终止判据用 is_complete（含机制链条），不再只看二元/超边",
+    c.check("迭代终止判据用 is_complete（有断言才算产出）",
             "if not refined.is_complete:" in orch_src
             and "if not refined.binary_relations and not refined.hyperedges:" not in orch_src)
     c.check("排序时把达标阈值传进去（门槛优先于深度）",
@@ -227,17 +233,80 @@ def main() -> int:
     c.check("生成器支持注入检索到的证据",
             "retrieved_evidence: str = \"\"" in gen_src
             and "retrieved_evidence=retrieved_evidence" in gen_src)
-    # 生成侧的工具是**内外两套的并集**：既能在我们图谱里走，也能去外部补。
-    c.check("检索器把内部工具与外部工具合成一张表",
+    # 生成侧的工具是**内外两套的并集**：既能在图谱里走，也能去外部补；
+    # 外部那一组由 enable_external 总开关控制（对照"外部知识对推理的影响"）。
+    c.check("检索器把内部工具与外部工具合成一张表，且外部整组可关",
             "ExternalEvidenceTools" in retr and "InternalEvidenceTools" in retr
-            and "tools + self._internal_owner.build()" in retr)
-    c.check("检索提示词要求至少 4 次工具调用、且只写工具返回的内容",
-            "Call at least 4 tools" in retr and "Report only what the tools returned" in retr)
+            and "tools + self._internal_owner.build()" in retr
+            and "if self.enable_external:" in retr)
+    c.check("检索提示词按工具范围切换，并要求只写工具返回的内容",
+            "TOOL_SCOPE_EXTERNAL" in retr and "TOOL_SCOPE_INTERNAL_ONLY" in retr
+            and "Call at least {min_tools} tools" in retr
+            and "Report only what the tools returned" in retr)
+    # 检索预算：上限与联网基线用同一个数（20 = Qwen-Agent 的 MAX_LLM_CALL_PER_RUN），
+    # 并明说"互不依赖的查询同一个回合一起发"（框架会把同回合的工具调用并行执行）。
+    c.check("检索有调用预算，且要求互不依赖的查询同回合并发",
+            "{max_tools} tool calls in total" in retr
+            and "in the same turn" in retr
+            and "max_tool_calls: int = 20" in retr)
+    c.check("预算用到 2/3 时提示收敛",
+            "CONVERGE_AT" in retr and "CONVERGE_PROMPT" in retr)
     # 教训：只写"优先 literature_search"时，9B 全程不碰 web_search，
-    # 而分子细节几乎只能从联网检索拿到 —— 所以联网是**硬要求**，不是"优先"。
-    c.check("检索提示词把图谱内查询与外部检索都列为硬要求",
-            "at least one graph query" in retr and "at least one external search" in retr
-            and '"get_neighborhood", "find_relation", "web_search"' in retr)
+    # 而分子细节几乎只能从联网检索拿到 —— 所以外部检索是**硬要求**，不是"优先"。
+    c.check("外部工具打开时，图谱内查询与外部检索都是硬要求",
+            "At least one must be a graph query" in retr
+            and "at least one an external search" in retr
+            and '"get_neighborhood", "find_relation"' in retr
+            and '"web_search", "literature_search"' in retr)
+
+    # 图谱没有统一关系 schema：字面查不到时必须能走语义（嵌入）检索，否则
+    # "换个说法就查不到"会被误读成"图谱里没有"，链条就退化成模型自由发挥。
+    tools_src = (ROOT / "agent" / "reasoning" / "internal_tools.py").read_text(encoding="utf-8")
+    c.check("内部工具表里有语义检索工具（嵌入检索实体与超边）",
+            "def semantic_search" in tools_src
+            and 'name="semantic_search"' in tools_src
+            and "search_entity(" in tools_src and "search_hyperedges(" in tools_src)
+    c.check("检索提示词：图谱内工具优先语义检索，并明确「字面查不到不等于没有」",
+            "semantic_search" in retr
+            and "no fixed vocabulary" in retr
+            and "do NOT conclude the knowledge is missing" in retr)
+    c.check("检索提示词带上图谱**实际存在**的关系名清单",
+            "{relation_types}" in retr and "def _relation_types" in retr
+            and "get_all_relation_types" in retr)
+
+    # 真实事故：neutrophils --[IDENTIFIED_BY]--> MPO 在图谱里、锚点列表显示"已知"，
+    # 轨迹审计却判"无依据" —— 因为执行器匹配到的锚点没进审计材料。同页两块信息
+    # 互相矛盾。
+    audit_src = (ROOT / "agent" / "reasoning" / "trajectory_audit.py").read_text(encoding="utf-8")
+    orch_src = (ROOT / "agent" / "reasoning" / "orchestrator.py").read_text(encoding="utf-8")
+    c.check("执行器匹配到的图谱锚点也交给审计（否则与「已知」标记自相矛盾）",
+            "graph_matches" in audit_src and "matched in OUR knowledge graph" in audit_src
+            and "graph_matches=(result.supported_assertions or None)" in orch_src)
+
+    # 审计模型没吐出合法 JSON 时**不能默认全判无依据**：那会把"这次没审出来"
+    # 渲染成"断言支持率 0%"，看起来像"一条证据都没有"。必须返回 error + rate=None，
+    # 由编排器按"本轮无审计结果"处理（不覆盖历史最优、提前结束迭代）。
+    import asyncio as _asyncio
+
+    from agent.reasoning.trajectory_audit import TrajectoryAuditor as _Auditor
+
+    class _BadLLM:
+        async def ainvoke(self, _p):
+            return type("M", (), {"content": "sorry, I cannot do that"})()
+
+    class _BadFactory:
+        def create(self, **_k):
+            return _BadLLM()
+
+    bad = _asyncio.run(_Auditor(_BadFactory()).audit("q", ["a --> b"], "material"))
+    c.check("审计解析失败时返回 rate=None + error，而不是静默判成 0%",
+            bad.get("support_rate") is None and bad.get("error")
+            and bad.get("items") == [], (bad.get("support_rate"), bad.get("error")))
+    c.check("编排器区分「审计失败」与「支持率 0」",
+            "audit_failed = audit.get(\"support_rate\") is None" in orch_src
+            and "if audit_failed:" in orch_src)
+    c.check("外部工具关闭时，提示词改成只用图谱与原文",
+            "no external tool is available" in retr)
     c.check("检索提示词要求空返回必须换词/换工具重试",
             "change the keywords or switch tools" in retr)
     c.check("框架自己打一枪联网检索（不把工具选择全交给 9B）",
@@ -247,11 +316,17 @@ def main() -> int:
     c.check("直连检索分两条检索式（问题层面 + 分子机制层面）",
             "_probe_queries" in retr and "molecular mechanism level" in retr
             and '"molecular mechanism"' in retr)
-    # 实测：2 万字符证据整段塞进提示词，9B 反而不用材料（链条里一个分子名都没有）。
+    # 证据不截断：检索回来的东西原样进提示词。以前有几道闸（每条工具输出 1200 字符、
+    # 只留最后 12 条、总量 10000 字符、审计材料 24000 字符），一次 36 次调用的检索
+    # 会被砍掉大半，而且把带编号的可引用块切碎 —— 外部证据因此永远进不了断言。
     gen_src2 = (ROOT / "agent" / "reasoning" / "generator_agent.py").read_text(encoding="utf-8")
-    c.check("注入生成提示词的证据有上限（超长会被截断并标注）",
-            "MAX_EVIDENCE_CHARS" in gen_src2 and "_bounded_evidence" in gen_src2
-            and "evidence truncated here" in gen_src2)
+    audit_src2 = (ROOT / "agent" / "reasoning" / "trajectory_audit.py").read_text(encoding="utf-8")
+    tools_src2 = (ROOT / "agent" / "reasoning" / "internal_tools.py").read_text(encoding="utf-8")
+    web_src2 = (ROOT / "agent" / "baselines" / "web_tools.py").read_text(encoding="utf-8")
+    c.check("证据链路上没有任何截断闸",
+            "MAX_EVIDENCE_CHARS" not in gen_src2 and "_bounded_evidence" not in gen_src2
+            and "limit: int = 24000" not in audit_src2
+            and "_clip" not in tools_src2 and "_truncate" not in web_src2)
     # 工具层实测：Europe PMC 会间歇性无返回，get_json 之前只发一次请求，
     # 于是工具报"文献检索失败（无返回）"，智能体就此放弃。
     cli_client = (ROOT / "agent" / "validation" / "client.py").read_text(encoding="utf-8")
@@ -264,9 +339,9 @@ def main() -> int:
             "_simplify_query" in tools_src and "Consider retrying with web_search" in tools_src)
     c.check("检索失败不影响生成（永不抛异常）",
             "except Exception as exc:  # noqa: BLE001" in retr and '"ok": False' in retr)
-    c.check("literature 声称也要被框架核对（检索材料里没提到就降级）",
-            "EVIDENCE_LITERATURE" in gen_src
-            and "本轮检索到的材料里没有出现" in gen_src)
+    c.check("生成器不再自申报证据状态（已知/文献/推断），一律由轨迹审计判定",
+            "EVIDENCE_LITERATURE" not in gen_src and "evidence_state" not in gen_src
+            and "_ground_step" not in gen_src)
 
     # 检索确实会写进提示词
     from agent.reasoning.prompts import HYPOTHESIS_GENERATION_PROMPT as _GP
@@ -275,9 +350,8 @@ def main() -> int:
                         retrieved_evidence="【检索到的机制证据】DNMT1 被招募至损伤位点")
     c.check("检索到的证据真的注入到生成提示词里",
             "DNMT1" in filled and "retrieved_evidence" not in filled)
-    c.check("关闭检索时生成器明确要求一律标 inferred（不假装有文献）",
-            "no external retrieval was run" in gen_src
-            and "mark every one of them inferred" in gen_src)
+    c.check("检索总结要求逐条综合全部材料，而不是一句转述",
+            "not a one-line" in retr and "Every returned item that bears on the question" in retr)
 
     # ---- A 的接线完整性：光有检索器不算数，得真的接到生成/精炼两条通路上 ----
     # 精炼（refine）曾经只转发 feedback/constraints/corrections，
@@ -290,9 +364,10 @@ def main() -> int:
     c.check("检索发生在生成之前，且结果回传给前端",
             "retrieved_evidence = self.last_retrieval.get(\"evidence_text\")" in orch_src
             and '"mechanism_retrieval": self._retrieval_brief()' in orch_src)
-    c.check("回传的检索摘要有界（原文上万字符不能整段塞进任务存档）",
+    c.check("检索材料完整回传（不节选：界面要能逐条看模型读到了什么）",
             "def _retrieval_brief(" in orch_src
-            and "evidence_excerpt" in orch_src and "evidence_chars" in orch_src)
+            and "evidence_text" in orch_src and "evidence_chars" in orch_src
+            and "evidence_excerpt" not in orch_src)
 
     # ---- 命令行 json 收口：supported_assertions 里是断言 dataclass ----
     # 实测 `json.dump(result)` 直接 TypeError: Object of type BinaryHypothesis
@@ -514,9 +589,9 @@ def main() -> int:
             "schema_hint(name" in (ROOT / "agent" / "validation" / "external_tools.py")
             .read_text(encoding="utf-8")
             and "schema_hint" in schema_text)
-    # 运行时枚举：SPOKE /types 与 Hetionet Cypher 都应可用，且结果落盘
-    c.check("SPOKE/Hetionet 支持运行时枚举 schema 并落盘缓存",
-            "def load_spoke_schema" in schema_text and "def load_hetionet_schema" in schema_text
+    # 运行时枚举：Hetionet Cypher 实时枚举，结果落盘；SPOKE 走自带的 /types 快照
+    c.check("Hetionet 支持运行时枚举 schema 并落盘缓存",
+            "def load_hetionet_schema" in schema_text
             and "cache" in schema_text and "_write_cache" in schema_text)
 
     # 无分数时不得凭空生成 confidence 字段的数字

@@ -1,27 +1,12 @@
-"""基线对比表（论文 Table 7 / 本文档里的"表 8"）：单智能体基线 vs KARMA vs 本系统。
+"""基线对比表（论文 Table 7）：单智能体基线 / KARMA / kg-gen / 本系统。
 
-此前这张表**没有任何脚本能一把算出来**：三种方法的产物文件名与位置各不相同，
-数量与三维质量要走 `agent.analysis.kg_stats`，加权准确率要走
-`scripts/stats_llm_verify.py`，最后还要人工把数字抄进 Word。这个脚本把这几步接起来。
+各方法的产物文件名与位置各不相同，这里统一接起来：数量与三维质量走
+``agent.analysis.kg_stats``，加权准确率走 ``agent.validation.grounding_verifier``。
+三个基线各自的已知缺口（KARMA 实体质量分是硬编码占位值 0.5、不支持超边；kg-gen
+无类型体系、无质量分、无本体映射、不支持超边）在表中显式标为 ``N/A``，详见表注。
 
-用法：
-
-    # 只出数量 + 三维质量（不调 LLM，秒出）
-    python scripts/baseline_comparison.py \\
-        --single-agent output/baseline_single_agent/kg_global.json \\
-        --karma        data/final/kg_global_KARMA.json \\
-        --ours         data/final/kg_global_Q8.json \\
-        -o output/baseline_comparison
-
-    # 再加上加权准确率（每个方法各跑一次 LLM 抽样验证，慢）
-    python scripts/baseline_comparison.py ... --verify --sample 100 --provider siliconflow
-
-两个已知的"坑"在表里显式标注，而不是让读者自己去猜：
-
-1. **KARMA 的实体质量分是占位值**。它本体不产出节点级三指标，脚本里硬编码成
-   0.5（并带 ``has_confidence/clarity/relevance = False``）。直接把 0.5 当观测值
-   算均值是自欺欺人 —— 本脚本检测占位标记，命中就写 ``N/A（占位）``。
-2. **KARMA 不支持超边**，其 ``hyperedges`` 恒为空数组，所有超边行写 ``N/A``。
+用法: python scripts/baseline_comparison.py --single-agent <json> --karma <json> \\
+          --kg-gen <json> --ours <json> -o <dir>
 """
 
 from __future__ import annotations
@@ -38,6 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from agent.llm_factory import add_llm_cli_args, endpoint_from_args  # noqa: E402
 from agent.analysis.kg_stats import (  # noqa: E402
     QUALITY_METRICS,
     iter_items,
@@ -55,10 +41,9 @@ METRIC_KEYS = ("confidence", "clarity", "relevance")
 
 
 def _placeholder_mask(kg: Dict[str, Any], item_type: str, metric: str) -> bool:
-    """该类型的这个指标是不是"占位值"（全部条目都标了 has_* = False）。
+    """该类型的这个指标是不是占位值（全部条目都标了 has_* = False）。
 
-    KARMA 的实体质量分是脚本硬编码的 0.5，不是模型打分；把它混进均值会让
-    KARMA 的实体清晰度/相关性看起来"中等"，其实它压根没测。
+    KARMA 的实体质量分是脚本硬编码的 0.5、不是模型打分，混进均值会显得「中等」。
     """
     items = iter_items(kg, item_type)
     if not items:
@@ -98,31 +83,43 @@ def summarize_method(label: str, kg_path: str, kg: Dict[str, Any]) -> Dict[str, 
 
 
 async def add_accuracy(block: Dict[str, Any], args) -> None:
-    """跑 LLM 抽样验证，取加权准确率。"""
-    import stats_llm_verify as sv
+    """跑来源忠实度核验，取加权忠实率（表 7 的准确率列）。"""
+    from agent.validation.grounding_verifier import (
+        GroundingConfig, env_endpoint, run_grounding, summarize,
+    )
 
     kg = load_kg(block["path"])
-    # KARMA 没有超边，传三类会让 hyperedge 那一行静默缺失；显式按实际存在的类型传。
-    types = [t for t in ITEM_ORDER if block["counts"].get(t)]
-    kwargs = dict(
-        sample_size=args.sample,
-        seed=args.seed,
-        types=types,
-        verbose=False,
-        provider=args.provider,
-        concurrency=args.concurrency,
-        max_iterations=args.max_iterations,
-        enable_web_search=args.web_search,
-    )
-    try:
-        res = await sv.stats_llm_verify(kg, **kwargs)
-    except TypeError:
-        # 兼容旧签名：不接受某参数时退回最保守的调用
-        res = await sv.stats_llm_verify(kg, sample_size=args.sample, types=types)
-    block["accuracy"] = {
-        t: (res.get(t) or {}).get("weighted_correctness") for t in ITEM_ORDER
-    }
-    block["accuracy_detail"] = {t: res.get(t) for t in ITEM_ORDER if res.get(t)}
+    # KARMA 没有超边，且忠实度核验只支持二元/超边（实体不属"忠实度"）。
+    kinds = [t for t in ITEM_ORDER if t in ("binary", "hyperedge") and block["counts"].get(t)]
+    block["accuracy"] = {t: None for t in ITEM_ORDER}
+    block["accuracy_detail"] = {}
+    if not kinds:
+        return
+    cfg = GroundingConfig(sample=args.sample, seed=args.seed, types=tuple(kinds),
+                          concurrency=args.concurrency)
+    endpoint = getattr(args, "endpoint", None) or env_endpoint(args)
+    # 分块后缀必须显式给：同一篇文档在 12 个消融配置 + 3 个基线下各有一份分块缓存，
+    # 让 ChunkStore 靠覆盖率猜会挑到别配置的块（不同配置的块边界并不一致），
+    # 整批条目对错原文 → 忠实率被系统性低估。实测 Q8 因此从 0.586 掉到 0.418。
+    chunk_suffix = (getattr(args, "suffix_map", None) or {}).get(block["label"]) \
+        or (kg.get("metadata") or {}).get("cache_suffix") or None
+    if not chunk_suffix:
+        print(f"[warn] 「{block['label']}」({block['path']}) 没给分块后缀，"
+              f"分块文件将靠猜（结果可能偏低）；建议加 --chunk-suffix {block['label']}=<后缀>")
+    res = await run_grounding(kg, endpoint, cfg, chunk_suffix=chunk_suffix)
+    detail = {}
+    for t in kinds:
+        rows_t = [r for r in res["records"] if r["kind"] == t]
+        detail[t] = summarize(rows_t)
+        block["accuracy"][t] = detail[t]["counts"]["weighted_correctness"]
+    block["accuracy_detail"] = detail
+
+
+def _count_cell(block: Dict[str, Any], t: str) -> str:
+    """数量列。计数为 0 记 ``N/A``：0 个条目与「该方法不产出这类结构」
+    （KARMA / kg-gen 没有超边）在表里无法区分，与 ``_accuracy_cell`` 同一约定。"""
+    n = block["counts"].get(t, 0)
+    return "N/A" if not n else str(n)
 
 
 def _mean_cell(block: Dict[str, Any], t: str, m: str, fmt: str = "{:.3f}") -> str:
@@ -143,7 +140,7 @@ def _accuracy_cell(block: Dict[str, Any], t: str) -> str:
     if block["counts"].get(t, 0) == 0:
         return "N/A"
     v = (block.get("accuracy") or {}).get(t)
-    return "—" if v is None else f"{v:.3f}"
+    return "N/A" if v is None else f"{v:.3f}"
 
 
 def build_rows(blocks: List[Dict[str, Any]]) -> List[List[str]]:
@@ -151,7 +148,7 @@ def build_rows(blocks: List[Dict[str, Any]]) -> List[List[str]]:
     rows: List[List[str]] = [header]
     for t in ITEM_ORDER:
         rows.append([ITEM_ZH[t], "数量"] +
-                    [str(b["counts"].get(t, 0)) for b in blocks])
+                    [_count_cell(b, t) for b in blocks])
         for m in METRIC_KEYS:
             rows.append([ITEM_ZH[t], METRIC_ZH[m]] +
                         [_mean_cell(b, t, m) for b in blocks])
@@ -167,6 +164,9 @@ NOTES = [
     "KARMA 不支持超边结构，其超边相关指标一律记为 N/A。",
     "KARMA 本体不产出节点级三维质量分，其实体质量分在适配层被置为占位值 0.5；"
     "本表对这类占位值记为 N/A（占位），不计入均值 —— 否则会得到看似中等、实则未测的结果。",
+    "kg-gen（KGGen）不支持超边结构，超边相关行记为 N/A；它按实体名抽取、不产出类型体系，"
+    "全部实体落为 Other；也不产出节点级三维质量分与本体标识符，"
+    "相应行记为 N/A（占位）/ 覆盖率 0%。",
     "三个方法在同一 100 篇空间生物学文献子集与同一 LLM 骨干下运行。",
 ]
 
@@ -201,6 +201,7 @@ async def main_async(args) -> int:
     sources = [
         ("单智能体基线", args.single_agent),
         ("KARMA", args.karma),
+        ("kg-gen", args.kg_gen),
         (args.ours_label, args.ours),
     ]
     blocks = []
@@ -238,6 +239,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description="基线对比表（单智能体 / KARMA / 本系统）")
     p.add_argument("--single-agent", default=None, help="单智能体基线产出的 KG json")
     p.add_argument("--karma", default=None, help="KARMA 产出的 KG json")
+    p.add_argument("--kg-gen", dest="kg_gen", default=None, help="kg-gen 基线产出的 KG json")
     p.add_argument("--ours", default=None, help="本系统的全局 KG json")
     p.add_argument("--ours-label", default="本系统", help="本系统那一列的标题")
     p.add_argument("--title", default="Table 7. 与基线方法的抽取质量对比")
@@ -246,12 +248,26 @@ def main() -> int:
                    help="额外跑 LLM 抽样验证以填「加权准确率」（慢，需要 LLM）")
     p.add_argument("--sample", type=int, default=100, help="每类抽样条数")
     p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--provider", default=None)
+    add_llm_cli_args(p)
     p.add_argument("--concurrency", type=int, default=3)
+    p.add_argument("--chunk-suffix", dest="chunk_suffix", action="append", default=[],
+                   metavar="标签=后缀",
+                   help="显式指定某一列的分块缓存后缀，可重复，如 Q8=abl_Q8_agent。"
+                        "不指定时取该 KG metadata 里的 cache_suffix；两者都没有就只能靠猜，"
+                        "猜错会把条目对错原文块、忠实率被系统性低估")
     p.add_argument("--max-iterations", type=int, default=20)
     p.add_argument("--no-web-search", dest="web_search", action="store_false")
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args()
+    args.endpoint = endpoint_from_args(args)
+    # "标签=后缀" → {"标签": "后缀"}；标签用列名（如 Q8 / KARMA / kg-gen）
+    args.suffix_map = {}
+    for item in args.chunk_suffix:
+        if "=" in item:
+            k, v = item.split("=", 1)
+            args.suffix_map[k.strip()] = v.strip()
+        else:
+            p.error(f"--chunk-suffix 需要写成 标签=后缀，收到：{item}")
 
     if args.verbose:
         import logging

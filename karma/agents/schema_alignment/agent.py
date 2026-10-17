@@ -9,13 +9,6 @@ from karma.core.data_structures import KGEntity, KnowledgeTriple
 logger = logging.getLogger(__name__)
 
 
-# ===== 【新增】12 类标准化映射表 =====
-ALLOWED_ENTITY_TYPES = {
-    "DISEASE", "PHENOTYPE", "ANATOMY", "CELL", "ORGANISM",
-    "GENE", "PROTEIN", "CHEMICAL_OR_DRUG", "BIOLOGICAL_PROCESS",
-    "METHOD", "ENVIRONMENTAL_FACTOR", "ORGANIZATION", "Other"
-}
-
 TYPE_NORMALIZATION_MAP = {
     # 旧 KARMA 7 类 -> 12 类
     "DRUG": "CHEMICAL_OR_DRUG",
@@ -144,8 +137,6 @@ PROCESSING RULES:
             return "CHEMICAL_OR_DRUG"
 
         # Chemical morphology. Suffix-anchored on the final token and length-guarded:
-        # the previous substring test classified "bone" (contains "one"),
-        # "protocol" and "molecule" (contain "ol") as CHEMICAL_OR_DRUG.
         _CHEMICAL_STOPWORDS = {'protocol', 'protocols', 'control', 'controls', 'model', 'models'}
         if (len(last_token) >= 6
                 and last_token not in _CHEMICAL_STOPWORDS

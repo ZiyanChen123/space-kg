@@ -1,5 +1,6 @@
 import os
 import re
+import unicodedata
 import yaml
 from pathlib import Path
 from typing import Any, Optional, Dict, Set
@@ -91,6 +92,12 @@ class PipelineConfig:
 
     def get_bioportal_api_key(self) -> str:
         api_key = self.get_nested("bioportal.api_key")
+        # 没解析出来的占位符要当成"没配"：pipeline.yaml 里写的是 ``${BIOPORTAL_API_KEY}``，
+        # 环境里没有该变量时留下的是字面量字符串（真值），调用方会给它当"已配置"去 401。
+        if isinstance(api_key, str):
+            api_key = api_key.strip()
+            if api_key.startswith("${") and api_key.endswith("}"):
+                api_key = ""
         if api_key:
             return api_key
         return os.getenv("BIOPORTAL_API_KEY", "")
@@ -141,10 +148,9 @@ class PipelineConfig:
     def _types_by_upper(self) -> Dict[str, str]:
         """Canonical type key per upper-cased name.
 
-        The type catalogue mixes cases (``DISEASE`` but ``Other``), so comparing an
-        upper-cased input against the raw keys made the catch-all ``Other`` type
-        impossible to validate — it was rejected by ``normalize_entity_type``, by
-        the Neo4j importer and by the annotator.
+        The type catalogue mixes cases (``DISEASE`` but ``Other``), so an upper-cased
+        input must be compared against upper-cased keys — comparing against the raw
+        keys made the catch-all ``Other`` impossible to validate.
         """
         cached = self._types_by_upper_cache
         if cached is None:
@@ -160,6 +166,21 @@ class PipelineConfig:
         if not etype:
             return None
         return self._types_by_upper.get(str(etype).upper().strip())
+
+    @property
+    def fallback_entity_type(self) -> str:
+        """兜底类别的**规范写法**（配置里是驼峰 ``Other``，不是 ``OTHER``）。"""
+        return self._types_by_upper.get("OTHER", "Other")
+
+    def canonical_entity_type(self, etype: Optional[str]) -> str:
+        """把任意类型串收敛成合法类型键；认不出来就落到兜底类别。
+
+        与 :meth:`normalize_entity_type` 的差别只在"未知怎么办"：后者返回 ``None``
+        （校验场景让调用方自己决定），前者**总是**给出一个合法值（落库场景）。
+        大小写不敏感，所以 LLM 吐出的 ``Phenotype`` / ``Gene`` 会回到 ``PHENOTYPE``
+        / ``GENE``，而 ``TIME_POINT`` 这类体系外的词会回到 ``Other``。
+        """
+        return self.normalize_entity_type(etype) or self.fallback_entity_type
 
     def is_valid_entity_type(self, etype: Optional[str]) -> bool:
         return self.normalize_entity_type(etype) is not None
@@ -291,8 +312,65 @@ def normalize_entity_type(etype: Optional[str]) -> Optional[str]:
     return get_config().normalize_entity_type(etype)
 
 
+def canonical_entity_type(etype: Optional[str]) -> str:
+    """任意类型串 → 合法类型键（未知落到兜底类别）。落库前一律走这里。"""
+    return get_config().canonical_entity_type(etype)
+
+
 def is_valid_entity_type(etype: Optional[str]) -> bool:
     return get_config().is_valid_entity_type(etype)
+
+
+#: 实体名"比较键"用的保守单数化表：只收明确的单复数同义词。比较键**只用于判断
+#: 两个名字是否为同一个**，显示名永远保留原样。
+_IRREGULAR_PLURALS = {
+    "mice": "mouse", "geese": "goose", "feet": "foot", "teeth": "tooth",
+    "men": "man", "women": "woman", "children": "child", "people": "person",
+    "criteria": "criterion", "phenomena": "phenomenon", "analyses": "analysis",
+    "diagnoses": "diagnosis", "nuclei": "nucleus", "bacteria": "bacterium",
+    "stimuli": "stimulus", "indices": "index", "matrices": "matrix",
+    "vertices": "vertex", "larvae": "larva", "mitochondria": "mitochondrion",
+}
+
+#: 以 s 结尾但单复数同形（或本身就是单数）的词，不参与单数化。
+_PLURAL_INVARIANT = {"species", "series", "rabies", "diabetes", "herpes", "measles"}
+
+
+def singularize(token: str) -> str:
+    """把英文复数压成单数（保守规则，**只用于比较键**）。
+
+    只处理 -ies→-y、-{ss,sh,ch,x,z}es→去 es、以及普通 -s；-ss/-us/-is 结尾不动
+    （status/analysis 这类词去掉尾字母会撞上别的实体）。规则保守是有意的：比较键上
+    的误合会让两个不同实体被**确定性合并**，代价远高于漏合。
+    """
+    if not token:
+        return token
+    if token in _PLURAL_INVARIANT:
+        return token
+    irregular = _IRREGULAR_PLURALS.get(token)
+    if irregular:
+        return irregular
+    if len(token) > 4 and token.endswith("ies"):
+        return token[:-3] + "y"
+    if len(token) > 4 and token.endswith(("sses", "shes", "ches", "xes", "zes")):
+        return token[:-2]
+    if len(token) > 4 and token.endswith("s") and not token.endswith(("ss", "us", "is")):
+        return token[:-1]
+    return token
+
+
+def normalize_entity_name(name: str) -> str:
+    """实体名的"同一性归一"：NFKC 折兼容字符，大小写/空白/连字符/下划线都不算差异。"""
+    raw = unicodedata.normalize("NFKC", str(name or ""))
+    return re.sub(r"[\s\-_]+", "", raw.lower())
+
+
+def entity_compare_key(name: str) -> str:
+    """实体名的**比较键**（不参与显示）：同一性归一 + 保守单数化。
+
+    让 `mice`/`mouse`、`kinases`/`kinase` 落进同一个桶，省掉低价值的 LLM 判定。
+    """
+    return singularize(normalize_entity_name(name))
 
 def get_bioportal_api_key() -> str:
     return get_config().get_bioportal_api_key()

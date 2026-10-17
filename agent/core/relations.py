@@ -16,7 +16,8 @@ from ..data_types import (
     source_chunk_ids as _chunk_ids_of,
 )
 from ..llm_factory import LLMFactory
-from ..config import PipelineConfig
+from ..config import PipelineConfig, entity_compare_key
+from ..json_utils import repair_json_text
 from .extraction import _ALLOWED_TYPES, _TYPE_BY_UPPER
 from .annotator import reannotate_with_entities
 
@@ -71,26 +72,13 @@ class HyperEdgeModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class HyperEdgeListModel(BaseModel):
-    hyperedges: List[HyperEdgeModel] = Field(default_factory=list)
-
-
-# ---------------------------------------------------------------------------
-# 输出解析：容忍"模型跑飞"
-#
-# 本地 qwen3.5:9b 在关系抽取上偶发**确定性重复循环**（temp=0.0 时同一块连跑 3 次，
-# 3 次一模一样）：同一条关系被连续吐 N 遍，一路撞到 32k 上下文天花板才停，
-# JSON 尾巴被截断 → 整体 json.loads 失败 → 整块作废。
-# 实测 P1（--no-summarizer，块更长）1/16 块触发，P2 0/9。
-# 而且 temp=0 下重试会复现同一个循环，重试纯属白烧时间。
-#
-# 应对办法不是限制输出长度（那只会把 JSON 截断得更早），而是：
-#   1) 拿**原始文本**自己解析，不走 OpenAI SDK 的 structured parse
-#      （Ollama 本来就不认 response_format，实测加了与不加逐字节相同）；
-#   2) 整体解析失败时，用括号配平把已经完整闭合的数组元素抠出来（抢救）；
-#   3) 无论哪条路径，都按内容去重 —— 循环产生的 N 条重复会塌缩回 1 条。
-# 这样跑飞的块不再失败、关系也不再丢。
-# ---------------------------------------------------------------------------
+# 输出解析：容忍模型"跑飞"。模型偶发确定性重复循环（temp=0.0 下重试会复现同一循环），
+# 同一条记录被连吐 N 遍，撞上上下文上限后 JSON 被截断，整体 json.loads 失败 → 整块作废。
+# 限制输出长度只会截断得更早，所以改为：
+#   1) 拿**原始文本**自己解析，不走 OpenAI SDK 的 structured parse（Ollama 不认
+#      response_format）；
+#   2) 整体解析失败时用括号配平抠出已闭合的数组元素（抢救）；
+#   3) 无论哪条路径都按内容去重，循环产生的重复会塌缩回一条。
 
 def _content_to_text(resp: Any) -> str:
     """把 AIMessage.content 统一成字符串（可能是 str，也可能是 block 列表）。"""
@@ -109,15 +97,11 @@ def _content_to_text(resp: Any) -> str:
 
 
 def _strip_json_fence(text: str) -> str:
-    t = (text or "").strip()
-    if t.startswith("```"):
-        nl = t.find("\n")
-        if nl >= 0:
-            t = t[nl + 1:]
-        t = t.rstrip()
-        if t.endswith("```"):
-            t = t[:-3]
-    return t.strip()
+    """结构化输出修复：去 think 块 → 剥 ```json 围栏 → 截首个 {/[ 到最后一个 }/]。
+
+    复用 agent.json_utils 里的公共实现（不新增依赖，也不引入 json_repair）。
+    """
+    return repair_json_text(text)
 
 
 def iterate_complete_array_items(raw: str, key: str) -> List[Dict[str, Any]]:
@@ -248,16 +232,9 @@ def parse_relation_records(text: str, key: str, model_cls,
     return deduped, status
 
 
-# ---------------------------------------------------------------------------
-# 流式"跑飞"守卫（B）
-#
-# 上面的抢救能保证不丢数据，但那次生成仍然要跑满 ~19 分钟才停。这里在**生成过程中**
-# 边收边扫：一旦发现模型在复读同一条记录，立刻断开连接、用已收到的部分做抢救。
-#
-# 判的是**输出退化**（在重复自己），不是输出长度 —— 正常回答无论多长都不受影响。
-# 实测跑飞时同一条超边会重复 15 次以上，重复到第 3 条就会被抓到，约几百 token，
-# 19 分钟被压到几秒。
-# ---------------------------------------------------------------------------
+# 流式"跑飞"守卫：生成过程中边收边扫，发现模型在复读同一条记录就立刻断开，改用已收到
+# 的部分做抢救。判的是**输出退化**（在重复自己）而非输出长度，正常回答不受影响。
+# 下面三个常量是判据：单条重复次数、启用去重率判据的最少条数、去重率下限。
 
 #: 同一条记录重复出现几次就判定跑飞
 LOOP_GUARD_REPEAT_LIMIT = 3
@@ -606,9 +583,7 @@ async def extract_relations_from_chunk(
     llm_binary = llm_factory.create(model=model, temperature=temperature, timeout=timeout)
     llm_hyper = llm_factory.create(model=model, temperature=temperature, timeout=timeout)
 
-    #: 候选实体数量直接决定候选实体对的数量（n 个实体 → n(n-1) 对），
-    #: 也就直接决定模型会不会"穷举式"过度生成。此前这里写死 entities[:80]，
-    #: 配置里的 max_entities_in_context 形同虚设；现在真正生效。
+    #: 候选实体数决定候选实体对的数量（n 个实体 → n(n-1) 对），直接影响模型会不会"穷举式"过度生成。
     max_entities = int(config.get("max_entities_in_context", 80) or 80)
     loop_guard = bool(config.get("loop_guard", True))
     loop_guard_repeat_limit = int(config.get("loop_guard_repeat_limit",
@@ -619,11 +594,10 @@ async def extract_relations_from_chunk(
                                          max_entities=max_entities)
 
     async def call_binary():
-        # 单次调用：重试策略归 RelationExtractionAgent.extract_one 管，
-        # 传输层错误由 _RetryingChat 兜。以前这里是 3 x 3 x 4 = 36 次 HTTP。
+        # 单次调用即可：重试策略归 RelationExtractionAgent.extract_one 管，传输层错误由
+        # _RetryingChat 兜，这里再套重试只会成倍放大调用次数。
         #
-        # 走流式 + 跑飞守卫：模型复读时立刻断开，避免像以前那样跑满 19 分钟。
-        # 同时也不再走 with_structured_output —— 它把解析交给 OpenAI SDK，
+        # 走流式 + 跑飞守卫，且不走 with_structured_output —— 后者把解析交给 OpenAI SDK，
         # 撞上上下文上限时直接抛 LengthFinishReasonError，原始文本拿不回来。
         records, status, tripped = await stream_relation_records(
             llm_binary,
@@ -653,8 +627,7 @@ async def extract_relations_from_chunk(
     results = await asyncio.gather(call_binary(), call_hyper(), return_exceptions=True)
     binary_relations, hyperedges = results[0], results[1]
 
-    # 一个分支挂掉不再连坐另一个：另一半的结果是花钱抽出来的，直接留着用。
-    # 只有两个分支都挂了才让 extract_one 去重试。
+    # 一个分支失败不连坐另一个：已抽到的结果保留，两边都挂才抛出，交由上层重试。
     binary_failed = isinstance(binary_relations, BaseException)
     hyper_failed = isinstance(hyperedges, BaseException)
     if binary_failed and hyper_failed:
@@ -682,18 +655,26 @@ async def extract_relations_from_chunk(
 
 
 def filter_binary_relations(relations: List[Dict], entities: List[Dict]) -> List[Dict]:
-    entity_names = set(e.get("name", "").strip().lower() for e in entities if e.get("name"))
+    # 端点白名单：source/target 必须落在**本块抽出的实体表**里（用实体比较键比较，
+    # 大小写、空白、连字符与单复数差异都不算）。端点不在表里的关系接不上任何节点，
+    # 还会白白撑大下游 dedup 的候选量（max_embedding_candidates 是静默截断）。
+    entity_keys = {entity_compare_key(e.get("name", "")) for e in entities if e.get("name")}
+    entity_keys.discard("")
 
     MIN_CONFIDENCE = 0.3
 
     filtered = []
     dropped = 0
+    dropped_low_confidence = 0
+    dropped_invalid = 0
+    dropped_endpoint = 0
     for r in (relations or []):
         if r is None:
             continue
 
         if r.get("confidence", 0) < MIN_CONFIDENCE:
             dropped += 1
+            dropped_low_confidence += 1
             logger.debug(f"Filtered relation due to low confidence: {r.get('confidence', 0):.2f} < {MIN_CONFIDENCE}")
             continue
 
@@ -701,52 +682,75 @@ def filter_binary_relations(relations: List[Dict], entities: List[Dict]) -> List
         target = r.get("target", "").strip()
         if not source or not target or not r.get("relation"):
             dropped += 1
+            dropped_invalid += 1
             continue
 
-        if source.lower() in entity_names and target.lower() in entity_names:
+        if entity_compare_key(source) in entity_keys and entity_compare_key(target) in entity_keys:
             filtered.append(r)
         else:
             dropped += 1
+            dropped_endpoint += 1
             logger.debug(f"Filtered relation: {source} --[{r.get('relation')}]--> {target} (source/target not in entity list)")
 
     if dropped > 0:
-        logger.debug(f"filter_binary_relations: kept {len(filtered)}/{len(relations)} (dropped {dropped})")
+        logger.debug(
+            f"filter_binary_relations: kept {len(filtered)}/{len(relations)} (dropped {dropped}: "
+            f"low_confidence={dropped_low_confidence}, invalid={dropped_invalid}, "
+            f"endpoint_not_in_chunk={dropped_endpoint})"
+        )
     return filtered
 
 
 def filter_hyperedges(hyperedges: List[Dict], entities: List[Dict]) -> List[Dict]:
-    entity_names = set(e.get("name", "").strip().lower() for e in entities if e.get("name"))
+    # 与二分关系同一套端点白名单与比较键：超边成员不在本块实体表里就不算数。
+    entity_keys = {entity_compare_key(e.get("name", "")) for e in entities if e.get("name")}
+    entity_keys.discard("")
 
     MIN_CONFIDENCE = 0.3
 
     filtered = []
     dropped = 0
+    dropped_low_confidence = 0
+    dropped_invalid = 0
+    dropped_endpoint = 0
     for h in (hyperedges or []):
         if h is None:
             continue
 
         if h.get("confidence", 0) < MIN_CONFIDENCE:
             dropped += 1
+            dropped_low_confidence += 1
             logger.debug(f"Filtered hyperedge due to low confidence: {h.get('confidence', 0):.2f} < {MIN_CONFIDENCE}")
             continue
 
         raw = h.get("entities", [])
         if len(raw) < 3 or not h.get("description"):
             dropped += 1
+            dropped_invalid += 1
             continue
         matched = []
+        unmatched = 0
         for e in raw:
             name = e.get("name", "").strip()
-            if name and name.lower() in entity_names:
+            if name and entity_compare_key(name) in entity_keys:
                 matched.append({"name": name, "type": e.get("type", "Other")})
+            else:
+                unmatched += 1
         if len(matched) >= 3:
             h["entities"] = matched
             filtered.append(h)
         else:
             dropped += 1
-            logger.debug(f"Filtered hyperedge: {raw} (only {len(matched)}/<3 entities in list)")
+            dropped_endpoint += 1
+            logger.debug(
+                f"Filtered hyperedge: {raw} (only {len(matched)}/{len(raw)} entities "
+                f"in list, {unmatched} outside the chunk entity table)")
     if dropped > 0:
-        logger.debug(f"filter_hyperedges: kept {len(filtered)}/{len(hyperedges)} (dropped {dropped})")
+        logger.debug(
+            f"filter_hyperedges: kept {len(filtered)}/{len(hyperedges)} (dropped {dropped}: "
+            f"low_confidence={dropped_low_confidence}, invalid={dropped_invalid}, "
+            f"endpoint_not_in_chunk={dropped_endpoint})"
+        )
     return filtered
 
 
@@ -1052,8 +1056,8 @@ class RelationExtractionAgent(BaseAgent):
 
         io.metadata["relation_extraction_stats"] = dict(self._debug_stats)
 
-        # `_debug_stats` was accumulated but never surfaced anywhere; report it so the
-        # per-chunk yield (raw -> filtered -> kept) is visible when tuning extraction.
+        # `_debug_stats` 从来没有人读，这里落一条日志，让逐块的产出
+        # （raw → filtered → kept）在调抽取时可见。
         self._log_step(
             io,
             f"Extracted {len(io.binary_relations)} binary + {len(io.hyperedges)} hyperedge "

@@ -1,10 +1,4 @@
-"""
-统计KG的基本指标
-- 实体（含质量三指标）
-- 二元关系（含质量三指标）
-- 超边（含质量三指标）
-- 三类对比
-"""
+"""统计 KG 的基本指标：实体 / 二元关系 / 超边及其质量三指标。"""
 
 import sys
 from pathlib import Path
@@ -27,9 +21,8 @@ from agent.analysis.kg_stats import (  # noqa: E402
 def compute_quality_stats(items: List[Dict], score_keys: List[str]) -> Dict:
     """单个条目列表的质量分块统计（历史返回形状）。
 
-    形状保持 ``{key: {avg, min, max, count, distribution}}``，
-    数值一律来自 ``agent.analysis.kg_stats``（``avg`` 即统一口径的 mean，
-    保留 4 位小数；``distribution`` 用统一的 5 分箱）。
+    形状保持 ``{key: {avg, min, max, count, distribution}}``，数值一律来自
+    ``agent.analysis.kg_stats``（``avg`` 即统一口径的 mean，4 位小数；统一 5 分箱）。
     """
     # 统一实现按「kg + 条目类型」组织，这里把条目列表包成最小 kg 走同一套口径。
     proxy = {"knowledge_nodes": items}

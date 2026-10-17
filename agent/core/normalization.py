@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from ..base_agent import BaseAgent
 from ..data_types import IntermediateOutput, KGEntity
 from ..llm_factory import LLMFactory
-from ..config import PipelineConfig, get_bioportal_api_key
+from ..config import PipelineConfig, get_bioportal_api_key, normalize_entity_type
 
 logger = logging.getLogger(__name__)
 
@@ -45,15 +45,10 @@ if config_path.exists():
         MAX_CANDIDATES = _cfg.get("normalization", {}).get("max_candidates", MAX_CANDIDATES)
         USE_LLM_VERIFICATION = _cfg.get("normalization", {}).get("use_llm_verification", USE_LLM_VERIFICATION)
 
-entity_types_config = _cfg.get("entity_types", {})
-ALLOWED_ENTITY_TYPES = set(entity_types_config.get("definitions", {}).keys())
 
-
-def normalize_entity_type(etype: Optional[str]) -> Optional[str]:
-    if not etype:
-        return None
-    upper = etype.upper().strip()
-    return upper if upper in ALLOWED_ENTITY_TYPES else None
+#: 实体类型归一化**只有一份实现**（``agent/config.py`` 的 ``normalize_entity_type``，
+#: 已在上方 import）。本模块以前自建了一份"全大写"版本，而 config 版返回的是配置里的
+#: 规范键（兜底项是驼峰 ``Other``），两份语义不一致 —— 本地版会把 ``Other`` 判成非法类型。
 
 
 MIN_REQUEST_INTERVAL = 1.0 / BIOPORTAL_RATE_LIMIT
@@ -699,7 +694,7 @@ class NormalizationAgent(BaseAgent):
 
         self.enabled = True
         self.max_concurrent = config.get("max_concurrent", 5)
-        self.unmapped_penalty = config.get("unmapped_confidence_penalty", 0.5)
+        self.unmapped_penalty = config.get("unmapped_confidence_penalty", 1.0)
 
         try:
             self.normalizer = AsyncEntityNormalizer(
@@ -809,12 +804,26 @@ class NormalizationAgent(BaseAgent):
                     entity.properties["normalization_match_type"] = result.match_type or "none"
 
                 else:
-                    original_conf = entity.quality.confidence
                     if self.enabled:
-                        entity.quality.confidence = max(0.0, original_conf * self.unmapped_penalty)
-                        entity.properties["normalization_penalized"] = True
-                        entity.properties["original_confidence"] = original_conf
-                        entity.properties["penalty_factor"] = self.unmapped_penalty
+                        if entity.properties.get("normalization_penalized"):
+                            # 惩罚只施加一次：迭代模式下归一化会按轮次重复执行，
+                            # 重复相乘会让分数指数级衰减且无法还原。
+                            logger.debug(
+                                f"[{self.name}] Entity '{entity.name}' 已罚过，跳过重复惩罚"
+                                f"（confidence={entity.quality.confidence:.3f}）"
+                            )
+                        elif self.unmapped_penalty < 1.0:
+                            # 惩罚默认关闭（factor=1.0）：映射失败只记 unmapped，不再改置信度。
+                            # 抽取置信度与映射质量是两个指标，混在一起会让跨组比较被映射率牵着走。
+                            original_conf = entity.quality.confidence
+                            entity.quality.confidence = max(0.0, original_conf * self.unmapped_penalty)
+                            entity.properties["normalization_penalized"] = True
+                            entity.properties["original_confidence"] = original_conf
+                            entity.properties["penalty_factor"] = self.unmapped_penalty
+                            logger.debug(
+                                f"[{self.name}] Entity '{entity.name}' unmapped, "
+                                f"confidence penalized: {original_conf:.3f} -> {entity.quality.confidence:.3f}"
+                            )
                         entity.properties["normalization_status"] = "unmapped"
                     else:
                         entity.properties["normalization_status"] = "disabled"
@@ -824,12 +833,6 @@ class NormalizationAgent(BaseAgent):
                     entity.normalized_id = "N/A"
                     if result:
                         entity.properties["normalization_reasoning"] = result.verification_reasoning or "No result"
-
-                    if self.enabled:
-                        logger.debug(
-                            f"[{self.name}] Entity '{entity.name}' unmapped, "
-                            f"confidence penalized: {original_conf:.3f} -> {entity.quality.confidence:.3f}"
-                        )
 
                 output.append(entity)
             else:

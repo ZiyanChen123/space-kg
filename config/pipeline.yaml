@@ -173,12 +173,20 @@ quality_scoring:
 # 所以这里改的是"没写参数时的默认行为"，不会覆盖界面上的勾选。
 reasoning:
   mechanism_retrieval:
-    #: 生成假说**之前**先跑一个检索智能体：它持有内部核验员 + 外部核验员的
-    #: 全部工具（我们自己图谱 7 个 + 外部库/联网 9 个），策略是"先在图谱里走、
+    #: 生成假说**之前**先跑一个检索智能体：它持有与机制检索 / 评测智能体同一套
+    #: 工具（自有图谱 + 外部文献 / 联网 / 外部图谱），策略是"先在图谱里走、
     #: 断掉的地方再去外面补"，检索结果注入生成提示词。
-    #: 打开后生成侧是**开卷**的，外部断言支持率不再是对生成的独立检验，
-    #: 结果里的 generation_external_access 字段会记录这一点。
+    #: 打开后生成侧是**开卷**的，当前的指标是 断言支持率 与其 依据来源
+    #: （internal / external / none），不再另设内、外两套支持率。
     #: 关掉：CLI 加 --no-mechanism-retrieval，或界面取消勾选。
     enabled: true
+    #: 检索预算：工具调用上限（20 = Qwen-Agent 的 MAX_LLM_CALL_PER_RUN，
+    #: 联网基线用的是同一个数；两支方法预算相同才谈得上对比）
+    max_tool_calls: 20
+    #: 注意键名有误导：tool_calls 实际喂给 agent/reasoning/orchestrator.py 的
+    #: min_tool_calls（下限），而上面的 max_tool_calls 才是预算上限（CAP）。
     tool_calls: 8
     web_search: true
+    #: 关掉后机制检索只给内部图谱工具（外部文献 / 联网 / 外部图谱整组不挂），
+    #: 用于对照"外部知识对推理的影响"。界面上的同名勾选优先于这里。
+    external: true

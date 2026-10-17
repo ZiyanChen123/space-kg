@@ -18,10 +18,51 @@ from ..data_types import (
     get_source_entries, set_source_entries,
 )
 from ..llm_factory import LLMFactory
-from ..config import get_config, normalize_entity_type
+from ..config import get_config, normalize_entity_type, normalize_entity_name, entity_compare_key
 from .resolution import ConflictResolutionAgent
+from .verdict_cache import get_verdict_cache, content_key
 
 logger = logging.getLogger(__name__)
+
+#: 判定提示词版本号。提示词一改，缓存键就跟着变，否则会回放到旧口径的判定结果。
+JUDGE_PROMPT_REVISION = "v1"
+
+
+def _merge_verdict_key(kind: str, member_texts: List[str]) -> str:
+    """合并判定的缓存键：就是喂给模型的那份成员文本，顺序敏感（下标是组内坐标）。"""
+    return content_key(f"{kind}@{JUDGE_PROMPT_REVISION}", member_texts)
+
+
+def _replay_merge_groups(groups, original_indices: List[int], n_members: int) -> List[List[int]]:
+    """把模型给出的 1-based 组内下标映射回调用方列表的坐标。
+
+    命中缓存与现场判定走的是同一条路径，保证"回放"与"重算"逐位一致。
+    """
+    out: List[List[int]] = []
+    for group in groups or []:
+        mapped = [original_indices[idx - 1] for idx in group if 1 <= idx <= n_members]
+        if len(mapped) >= 2:
+            out.append(mapped)
+    return out
+
+#: 实体向量 = 0.8×名字 + 0.2×类型（iText2KG 的做法）。权重之和为 1 且只对单位向量
+#: 加权，所以合成向量与单文本向量同尺度 —— 现有余弦阈值不需要跟着调整。
+ENTITY_NAME_WEIGHT = 0.8
+ENTITY_TYPE_WEIGHT = 0.2
+
+
+def combine_entity_vector(name_vector, type_vector):
+    """按 0.8/0.2 加权名字与类型的单位向量，结果再 L2 归一化。
+
+    名字向量必须存在（空名实体不参与语义相似）；没有类型信息时退化为纯名字向量。
+    """
+    if name_vector is None:
+        return None
+    if type_vector is None:
+        return name_vector
+    combined = ENTITY_NAME_WEIGHT * name_vector + ENTITY_TYPE_WEIGHT * type_vector
+    norm = float(np.linalg.norm(combined))
+    return combined / norm if norm > 0 else name_vector
 
 
 class MergeDecision(BaseModel):
@@ -35,9 +76,8 @@ class MergeDecision(BaseModel):
 
 class EmbeddingCache:
     MAX_CACHE_SIZE = 5000
-    # Writing the whole cache on every 50th insert meant ~70 rewrites of a ~90 MB
-    # file per dedup run (~3.5 GB of I/O, with each individual write blocking the
-    # event loop). Batch the flushes and write compactly instead.
+    # Writing the whole ~90 MB cache on every 50th insert blocked the event loop and
+    # rewrote the file dozens of times per run; batch the flushes instead.
     FLUSH_EVERY = 500
 
     def __init__(self, cache_dir: Path = None):
@@ -63,7 +103,6 @@ class EmbeddingCache:
             logger.warning(f"Failed to load embedding cache {cache_file}: {e}")
             self._cache = {}
             return
-        # 如果加载的缓存超过上限，截断
         if len(self._cache) > self.MAX_CACHE_SIZE:
             keys_to_keep = list(self._cache.keys())[-self.MAX_CACHE_SIZE:]
             self._cache = {k: self._cache[k] for k in keys_to_keep}
@@ -73,7 +112,7 @@ class EmbeddingCache:
         tmp_file = cache_file.with_suffix(".tmp")
         try:
             with open(tmp_file, 'w', encoding='utf-8') as f:
-                # No indent: this file is machine-only and indent=2 inflated it.
+                # Machine-only file: compact separators, no indent.
                 json.dump(self._cache, f, separators=(",", ":"))
             os.replace(tmp_file, cache_file)
         except Exception as e:
@@ -90,7 +129,7 @@ class EmbeddingCache:
         self._cache[key] = embedding
 
         if len(self._cache) > self.MAX_CACHE_SIZE:
-            # 删除最早的 1000 条（Python 3.7+ 保持插入顺序）
+            # 删除最早的 1000 条（依赖 dict 保持插入顺序）
             to_remove = list(self._cache.keys())[:1000]
             for k in to_remove:
                 del self._cache[k]
@@ -122,10 +161,8 @@ class DedupAgent(BaseAgent):
         self.hyperedge_similarity_threshold = setting("hyperedge_similarity_threshold", 0.85)
         self.binary_similarity_threshold = setting("binary_similarity_threshold", 0.85)
         self.embedding_model_name = setting("embedding_model", "BAAI/bge-m3")
-        # `max_candidates` bounds the O(n^2) character fallback only. The embedding
-        # path compares vectors with a blocked matrix product, so it can afford to
-        # look at the whole graph; capping it at 200 meant global deduplication
-        # silently ignored every entity past position 200 (7 095 in kg_global_P1).
+        # `max_candidates` bounds only the O(n^2) character fallback; the embedding
+        # path compares vectors with a blocked matrix product over the whole graph.
         self.max_candidates = setting("max_candidates", 200)
         self.max_embedding_candidates = setting("max_embedding_candidates", 20000)
 
@@ -192,16 +229,47 @@ class DedupAgent(BaseAgent):
                 self.use_embedding = False
         return self._embedding_client
 
-    def _build_entity_text(self, entity: Dict) -> str:
-        parts = []
-        name = entity.get("name", "")
-        if name:
-            parts.append(name)
-        if entity.get("type"):
-            parts.append(f"Type: {entity['type']}")
-        if entity.get("description"):
-            parts.append(entity.get("description", ""))
-        return " ".join(parts)
+    def assert_embeddings_ready(self) -> None:
+        """硬校验 embedding 可用；不可用就报错，**不允许静默降级**。
+
+        ``_get_embedding_client`` 失败时会把 ``use_embedding`` 置 False，去重随后退回
+        字符相似度（``max_candidates`` 上限 200，且语义完全变了）。正常抽取流水线里
+        这种降级只是让某次运行差一点；但"从逐篇缓存重建全局图"时它会安静地产出一份
+        与主线不可比的结果，所以这里必须直接失败。
+        """
+        if not self.use_embedding:
+            raise RuntimeError(
+                "去重未启用 embedding（deduplication.use_embedding=false）；"
+                "重建全局图不允许静默降级为字符相似度"
+            )
+        client = self._get_embedding_client()
+        if client is None or not self.use_embedding:
+            raise RuntimeError(
+                f"无法构造 embedding 客户端（模型 {self.embedding_model_name}）："
+                "请检查 EMBEDDING_BASE_URL / EMBEDDING_API_KEY 与网络"
+            )
+        try:
+            probe = client.embed_query("embedding availability probe")
+        except Exception as e:
+            raise RuntimeError(
+                f"embedding 服务不可用（模型 {self.embedding_model_name}）：{e}"
+            ) from e
+        if not probe:
+            raise RuntimeError(f"embedding 服务返回空向量（模型 {self.embedding_model_name}）")
+        logger.info(f"[{self.name}] embedding 可用性校验通过（模型 {self.embedding_model_name}）")
+
+    def _build_entity_name_text(self, entity: Dict) -> str:
+        """实体向量只由"名字"和"类型"两段构成，描述不进去。
+
+        把"名字 + 类型 + 描述"拼成一条文本再 embed 时，长描述会把类型信息摊薄：
+        同一实体因写法不同（T-cell / T cell）而描述各异时，余弦常掉到阈值以下，
+        候选集里根本看不到它们。名字与类型分开嵌入再按权重合成可以避免这一点。
+        """
+        return str(entity.get("name") or "").strip()
+
+    def _build_entity_type_text(self, entity: Dict) -> str:
+        etype = normalize_entity_type(entity.get("type")) or entity.get("type")
+        return str(etype or "").strip()
 
     def _build_hyperedge_text(self, hyperedge: Dict) -> str:
         parts = []
@@ -230,10 +298,58 @@ class DedupAgent(BaseAgent):
             parts.append("Evidence: " + evidence[:100])
         return " ".join(parts)
 
-    def _get_entity_cache_key(self, entity: Dict) -> str:
-        name = entity.get("name", "").strip().lower()
-        etype = normalize_entity_type(entity.get("type"))
-        return f"ent_{name}|{etype}"
+    def _get_entity_name_cache_key(self, entity: Dict) -> str:
+        # 缓存键必须带上向量来源（name/type）与新文本形态：旧缓存里的向量是按
+        # "名字+类型+描述"拼接文本算的，复用同一批键会读到语义不同的旧向量。
+        return f"entname_{str(entity.get('name') or '').strip().lower()}"
+
+    def _get_entity_type_cache_key(self, entity: Dict) -> str:
+        return f"enttype_{self._build_entity_type_text(entity).lower()}"
+
+    @staticmethod
+    def _norm_entity_name(name: str) -> str:
+        """实体名的"同一性归一"：大小写、空格、连字符、下划线都不算差异。"""
+        return normalize_entity_name(name)
+
+    def _deterministic_entity_merge_map(self, entities: List[Dict]) -> Dict[str, str]:
+        """同名同类型 → 直接合并，**不过 LLM**。
+
+        候选对靠 embedding 相似度生成，同名不同写法的两条记录描述各异、余弦常掉到
+        阈值以下，从来不进候选，所以这里按 (比较键, 类型) 分桶直接合并。比较键先做
+        NFKC + 大小写/空白/连字符归一，再做保守单数化：`mice`/`mouse`、
+        `kinases`/`kinase` 这类只差单复数的写法在这里就合掉，不去烧 LLM 判定。
+        跨类型不合并，以免污染类型（IL-6 是 CHEMICAL_OR_DRUG 而 IL6 是 GENE）。
+        规范名取最长 → 连字符更多 → 字典序。
+        """
+        buckets: Dict[Tuple[str, str], List[str]] = {}
+        types_of: Dict[str, set] = {}
+        for e in entities:
+            name = str(e.get("name") or "").strip()
+            key = entity_compare_key(name)
+            if not name or not key:
+                continue
+            etype = normalize_entity_type(e.get("type")) or str(e.get("type") or "")
+            buckets.setdefault((key, etype), []).append(name)
+            types_of.setdefault(key, set()).add(etype)
+
+        merge_map: Dict[str, str] = {}
+        for (_key, _etype), names in buckets.items():
+            uniq = sorted(set(names))
+            if len(uniq) < 2:
+                continue
+            canonical = max(uniq, key=lambda s: (len(s), s.count("-"), s))
+            for n in uniq:
+                if n != canonical:
+                    merge_map[n] = canonical
+
+        cross = sorted(k for k, ts in types_of.items() if len(ts) > 1)
+        if cross:
+            logger.info(
+                f"[{self.name}] 归一化后同名但分属多种类型 {len(cross)} 个"
+                f"（各类型内部仍各自合并，跨类型不合并）: {', '.join(cross[:5])}"
+                + (" …" if len(cross) > 5 else "")
+            )
+        return merge_map
 
     def _get_hyperedge_cache_key(self, hyperedge: Dict) -> str:
         nodes = hyperedge.get("entities", [])
@@ -256,9 +372,7 @@ class DedupAgent(BaseAgent):
     ) -> List[Optional[np.ndarray]]:
         """Resolve L2-normalised embeddings for many items, batching the misses.
 
-        The three per-kind getters used to issue one ``embed_query`` HTTP request
-        per item, sequentially — 200 round-trips to compare 200 entities. Cache
-        misses are now collected and sent as a single ``embed_documents`` call.
+        Cache misses are collected and sent as a single ``embed_documents`` call.
         """
         if not items or not self.use_embedding:
             return [None] * len(items)
@@ -271,6 +385,7 @@ class DedupAgent(BaseAgent):
         miss_positions: List[int] = []
         miss_keys: List[str] = []
         miss_texts: List[str] = []
+        queued_keys: set = set()
 
         for pos, (item, key) in enumerate(zip(items, keys)):
             cached = self._vector_cache.get(key)
@@ -283,9 +398,14 @@ class DedupAgent(BaseAgent):
                 self._vector_cache[key] = vector
                 vectors[pos] = vector
                 continue
+            if key in queued_keys:
+                # 同一个缓存键（实体向量里"同一个类型字符串"会被成百上千条共用）
+                # 只送一次嵌入；其余位置在下面从向量缓存统一回填。
+                continue
             text = build_text(item)
             if not text:
                 continue
+            queued_keys.add(key)
             miss_positions.append(pos)
             miss_keys.append(key)
             miss_texts.append(text)
@@ -327,6 +447,11 @@ class DedupAgent(BaseAgent):
             self._vector_cache[key] = vector
             self._embedding_cache.set(key, vector.tolist())
 
+        # 回填与已嵌入项共用同一个缓存键的位置（同一类型字符串的其余实体）。
+        for pos, key in enumerate(keys):
+            if vectors[pos] is None:
+                vectors[pos] = self._vector_cache.get(key)
+
         missing = len(miss_texts) - stored_count
         if missing:
             logger.warning(
@@ -341,11 +466,7 @@ class DedupAgent(BaseAgent):
         vectors: List[np.ndarray],
         threshold: float,
     ) -> List[Tuple[int, int, float]]:
-        """All above-threshold pairs, computed with blocked matrix products.
-
-        The previous Python double loop over ``n^2`` similarities was the reason a
-        candidate cap had to be applied before comparing anything.
-        """
+        """All above-threshold pairs, computed with blocked matrix products."""
         if len(vectors) < 2:
             return []
         matrix = np.vstack(vectors)
@@ -429,10 +550,17 @@ class DedupAgent(BaseAgent):
             flat_indices = []
             for g in result_groups:
                 flat_indices.extend(g)
-            merged_result = await self._judge_with_recursive_split(
-                flat_indices, items, judge_func, max_group_size
+            # 必须真的变小才继续递归：分块后如果每组又各自合并成一个 max_group_size
+            # 的组，flat_indices 会和进来时一模一样，递归就成了自己调自己（RecursionError，
+            # 中间白烧上千次 LLM 调用）。没缩小说明分组已经稳定，按当前结果返回。
+            if len(set(flat_indices)) < len(set(all_indices)):
+                return await self._judge_with_recursive_split(
+                    flat_indices, items, judge_func, max_group_size
+                )
+            logger.info(
+                f"[{self.name}] 递归分组未再缩小（{len(set(flat_indices))} 个成员），"
+                f"按当前分组返回，不再拆分"
             )
-            return merged_result
 
         return result_groups
 
@@ -447,6 +575,30 @@ class DedupAgent(BaseAgent):
         if len(entity_dicts) < 2:
             return {}
 
+        # ① 确定性合并（同名同类型）先做，后面的候选生成与 LLM 判定在合并后的表上跑
+        det_map = self._deterministic_entity_merge_map(entity_dicts)
+        if det_map:
+            logger.info(f"[{self.name}] Merging {len(det_map)} entities (same name + same type, no LLM)")
+            io.entities = self._apply_entity_map(io.entities, det_map)
+            if io.normalized_entities:
+                io.normalized_entities = self._apply_entity_map(io.normalized_entities, det_map)
+            self._dedup_stats["entity_merged_deterministic"] = len(det_map)
+            entities = io.normalized_entities or io.entities
+            entity_dicts = [e.to_dict() if isinstance(e, KGEntity) else e for e in entities]
+            entity_dicts = [e for e in entity_dicts if isinstance(e, dict)]
+
+        llm_map: Dict[str, str] = {}
+        if len(entity_dicts) >= 2:
+            llm_map = await self._deduplicate_entities_by_similarity(io, entity_dicts)
+
+        # 返回**合并后**的完整映射：调用方要用它去重写二元关系与超边成员，
+        # 少了确定性合并那部分，就会留下指向旧名字的悬挂引用。
+        return {**det_map, **llm_map}
+
+    async def _deduplicate_entities_by_similarity(
+        self, io: IntermediateOutput, entity_dicts: List[Dict]
+    ) -> Dict[str, str]:
+        """② 相似度候选 + LLM 判定。"""
         entity_pairs = await self._find_similar_entities(entity_dicts)
         if not entity_pairs:
             return {}
@@ -492,9 +644,7 @@ class DedupAgent(BaseAgent):
         return self._find_similar_entities_character(entities[:self.max_candidates])
 
     async def _find_similar_entities_embedding(self, entities: List[Dict]) -> List[Tuple[int, int, float]]:
-        vectors = await self._embed_batch(
-            entities, self._build_entity_text, self._get_entity_cache_key
-        )
+        vectors = await self._embed_entity_vectors(entities)
         available = [(i, v) for i, v in enumerate(vectors) if v is not None]
         if len(available) < 2:
             return self._find_similar_entities_character(entities[:self.max_candidates])
@@ -503,6 +653,21 @@ class DedupAgent(BaseAgent):
             [v for _, v in available],
             self.entity_similarity_threshold,
         )
+
+    async def _embed_entity_vectors(self, entities: List[Dict]) -> List[Optional[np.ndarray]]:
+        """实体向量 = 0.8×名字 + 0.2×类型，各自先归一，合成后再归一。
+
+        类型向量按类型字符串缓存，同一类型全图只嵌入一次（成本可忽略）；没有名字的
+        实体拿不到向量（与单文本实现一致，不参与语义相似），没有类型则退化为纯名字。
+        """
+        name_vectors = await self._embed_batch(
+            entities, self._build_entity_name_text, self._get_entity_name_cache_key)
+        type_vectors = await self._embed_batch(
+            entities, self._build_entity_type_text, self._get_entity_type_cache_key)
+        return [
+            combine_entity_vector(name_vector, type_vectors[pos])
+            for pos, name_vector in enumerate(name_vectors)
+        ]
 
     def _find_similar_entities_character(self, entities: List[Dict]) -> List[Tuple[int, int, float]]:
         n = min(len(entities), 500)
@@ -527,6 +692,11 @@ class DedupAgent(BaseAgent):
             return []
 
         member_texts = [self._format_entity_member_text(i, m) for i, m in enumerate(members)]
+        cache = get_verdict_cache()
+        cache_key = _merge_verdict_key("dedup-entity", member_texts)
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return _replay_merge_groups(cached.get("merge_groups"), original_indices, len(members))
         prompt = f"""
 Determine which of the following {len(members)} entities refer to the same concept and should be merged.
 
@@ -542,19 +712,19 @@ Output JSON:
 Each sublist contains 1-based indices (1-{len(members)}) of members that should be merged.
 """
         try:
+            cache.note_llm_call("dedup-entity")
             llm = self._build_llm(temperature=0.0).with_structured_output(MergeDecision)
             response = await self._call_llm(llm, [
                 SystemMessage(content=self.entity_system_prompt),
                 HumanMessage(content=prompt)
             ])
-            result_groups = []
-            for group in response.merge_groups:
-                if len(group) <= 1:
-                    continue
-                mapped = [original_indices[idx - 1] for idx in group if 1 <= idx <= len(members)]
-                if len(mapped) >= 2:
-                    result_groups.append(mapped)
-            return result_groups
+            groups = list(response.merge_groups)
+            cache.set(cache_key, {
+                "merge_groups": groups,
+                "reasoning": getattr(response, "reasoning", "") or "",
+                "group": [m.get("name", "") for m in members],
+            })
+            return _replay_merge_groups(groups, original_indices, len(members))
         except Exception as e:
             logger.warning(f"[{self.name}] LLM judgment failed for entity group: {e}. Skipping merge for this group.")
             return []
@@ -673,6 +843,11 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
             return []
 
         member_texts = [self._format_hyperedge_member_text(i, m) for i, m in enumerate(members)]
+        cache = get_verdict_cache()
+        cache_key = _merge_verdict_key("dedup-hyperedge", member_texts)
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return _replay_merge_groups(cached.get("merge_groups"), original_indices, len(members))
         prompt = f"""
 Determine which of the following {len(members)} hyperedges describe the same relationship/process and should be merged.
 
@@ -688,19 +863,19 @@ Output JSON:
 Each sublist contains 1-based indices (1-{len(members)}) of members that should be merged.
 """
         try:
+            cache.note_llm_call("dedup-hyperedge")
             llm = self._build_llm(temperature=0.0).with_structured_output(MergeDecision)
             response = await self._call_llm(llm, [
                 SystemMessage(content=self.hyperedge_system_prompt),
                 HumanMessage(content=prompt)
             ])
-            result_groups = []
-            for group in response.merge_groups:
-                if len(group) <= 1:
-                    continue
-                mapped = [original_indices[idx - 1] for idx in group if 1 <= idx <= len(members)]
-                if len(mapped) >= 2:
-                    result_groups.append(mapped)
-            return result_groups
+            groups = list(response.merge_groups)
+            cache.set(cache_key, {
+                "merge_groups": groups,
+                "reasoning": getattr(response, "reasoning", "") or "",
+                "group": [", ".join(m.get("entities") or []) for m in members],
+            })
+            return _replay_merge_groups(groups, original_indices, len(members))
         except Exception as e:
             logger.warning(f"[{self.name}] LLM judgment failed for hyperedge group: {e}. Skipping merge for this group.")
             return []
@@ -808,9 +983,8 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
             return str(value or "").strip().lower()
 
         # Group by (head, tail); the relation phrase is only merged *within* such a
-        # group. Canonicalising by phrase string alone (as before) meant a synonym
-        # decision taken for one head/tail pair silently relabelled every relation
-        # with the same phrase elsewhere in the list.
+        # group. Canonicalising by phrase string alone would let a synonym decision
+        # taken for one head/tail pair relabel every relation with the same phrase.
         groups: Dict[Tuple[str, str], List[int]] = defaultdict(list)
         for idx, d in enumerate(rel_dicts):
             head, tail = _norm(d.get("head")), _norm(d.get("tail"))
@@ -846,9 +1020,7 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
                             )
                         )
             # Identical relation strings are duplicates regardless of what the LLM
-            # decided, so they are always collapsed. The previous implementation
-            # only rebuilt the list when the synonym map was non-empty, which left
-            # exact duplicates in the output while still counting them as merged.
+            # decided, so they are always collapsed.
             merge_groups.extend(list(v) for v in by_relation.values() if len(v) > 1)
 
             for group in merge_groups:
@@ -995,6 +1167,12 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
             ]
             member_texts.append("\n".join(lines))
 
+        cache = get_verdict_cache()
+        cache_key = _merge_verdict_key("dedup-binary", member_texts)
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return _replay_merge_groups(cached.get("merge_groups"), original_indices, len(members))
+
         prompt = f"""
 Determine which of the following {len(members)} binary relations describe the SAME relationship and should be merged.
 
@@ -1010,19 +1188,20 @@ Output JSON:
 Each sublist contains 1-based indices (1-{len(members)}) of members that should be merged.
 """
         try:
+            cache.note_llm_call("dedup-binary")
             llm = self._build_llm(temperature=0.0).with_structured_output(MergeDecision)
             response = await self._call_llm(llm, [
                 SystemMessage(content=self.binary_system_prompt),
                 HumanMessage(content=prompt)
             ])
-            result_groups = []
-            for group in response.merge_groups:
-                if len(group) <= 1:
-                    continue
-                mapped = [original_indices[idx - 1] for idx in group if 1 <= idx <= len(members)]
-                if len(mapped) >= 2:
-                    result_groups.append(mapped)
-            return result_groups
+            groups = list(response.merge_groups)
+            cache.set(cache_key, {
+                "merge_groups": groups,
+                "reasoning": getattr(response, "reasoning", "") or "",
+                "group": [f"{m.get('head', '')} --[{m.get('relation', '')}]--> {m.get('tail', '')}"
+                          for m in members],
+            })
+            return _replay_merge_groups(groups, original_indices, len(members))
         except Exception as e:
             logger.warning(f"[{self.name}] LLM judgment failed for binary group: {e}. Skipping merge for this group.")
             return []
@@ -1034,16 +1213,18 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
         for group in merge_groups:
             if len(group) <= 1:
                 continue
-            main_idx = group[0]
-            main_item = items[main_idx]
-            main_name = main_item.get("name", "") or main_item.get(id_field, "")
-            best_name = main_name
+            # 组内统一取"最长的名字"作为规范名，然后**组里每一个不等于它的成员都要
+            # 映射过去，group[0] 也不例外** —— 否则最长名不在 group[0] 时循环里每个
+            # old_name 都等于 best_name，一条映射都不产生，整组原封不动。
+            names = {}
             for idx in group:
                 name = items[idx].get("name", "") or items[idx].get(id_field, "")
-                if len(name) > len(best_name) and name:
-                    best_name = name
-            for idx in group[1:]:
-                old_name = items[idx].get("name", "") or items[idx].get(id_field, "")
+                names[idx] = name
+            best_name = max(names.values(), key=len, default="")
+            if not best_name:
+                continue
+            for idx in group:
+                old_name = names[idx]
                 if old_name and old_name != best_name:
                     merge_map[old_name] = best_name
         return merge_map
@@ -1196,7 +1377,8 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
 
         elapsed = time.time() - t_start
         self._log_step(io,
-            f"Entity merges: {self._dedup_stats['entity_merged']}, "
+            f"Entity merges: {self._dedup_stats['entity_merged']} "
+            f"(+{self._dedup_stats.get('entity_merged_deterministic', 0)} same-name/same-type), "
             f"Binary merges: {self._dedup_stats['binary_merged']}, "
             f"Hyperedge merges: {self._dedup_stats['hyperedge_merged']}, "
             f"no_conflict={no_conflict}",

@@ -11,13 +11,52 @@ from ..base_agent import BaseAgent
 from ..data_types import IntermediateOutput, BinaryRelation, Hyperedge
 from ..llm_factory import LLMFactory
 from ..config import PipelineConfig
+from .verdict_cache import get_verdict_cache, content_key
 
 logger = logging.getLogger(__name__)
+
+#: 判定提示词版本号。提示词一改，缓存键就跟着变，否则会回放到旧口径的判定结果。
+PROMPT_REVISION = "v1"
+
+
+def _binary_verdict_key(items: List[BinaryRelation]) -> str:
+    """冲突组的缓存键：头/关系/尾 + 置信度 + 证据句，顺序敏感（下标即坐标系）。"""
+    parts = [
+        f"{r.head} --[{r.relation}]--> {r.tail} (conf={r.confidence:.2f}) "
+        f"Evidence: {(r.evidence_sentence or '')[:200]}"
+        for r in items
+    ]
+    return content_key(f"conflict-binary@{PROMPT_REVISION}", parts)
+
+
+def _hyperedge_verdict_key(items: List[Hyperedge]) -> str:
+    """超边冲突组的缓存键：实体集 + 描述 + 置信度 + 证据句。"""
+    parts = [
+        f"Entities: {', '.join(h.entities or [])} Description: {(h.description or '')[:200]} "
+        f"(conf={h.confidence:.2f}) Evidence: {(h.evidence_sentence or '')[:200]}"
+        for h in items
+    ]
+    return content_key(f"conflict-hyperedge@{PROMPT_REVISION}", parts)
+
+
+def _cached_retain(cache, key: str, n_items: int) -> Optional[List[int]]:
+    """命中缓存则回放合法化后的 retain 下标；未命中/缓存无效返回 ``None``。
+
+    空列表一律视为未命中：调用方把"模型没给出保留索引"解释为"全部保留"，
+    所以空判定不进缓存，也不从缓存回放。
+    """
+    verdict = cache.get(key)
+    if not verdict:
+        return None
+    retain = [
+        i for i in (verdict.get("retain_indices") or [])
+        if isinstance(i, int) and 0 <= i < n_items
+    ]
+    return retain or None
 
 
 class RetainDecision(BaseModel):
     retain_indices: List[int] = Field(
-        default_factory=list,
         description="1-based indices of the relations or hyperedges to keep"
     )
     reasoning: str = Field(default="", description="Why these were kept")
@@ -169,6 +208,14 @@ class ConflictResolutionAgent(BaseAgent):
             else:
                 return list(range(len(items)))
 
+        # LLM 判定按组内容缓存：重建全局图时同一批冲突组不再重复问模型。
+        cache = get_verdict_cache()
+        cache_key = _binary_verdict_key(items)
+        cached = _cached_retain(cache, cache_key, len(items))
+        if cached is not None:
+            logger.debug(f"[{self.name}] 冲突判定命中缓存: {items[0].head} -- {items[0].tail}")
+            return cached
+
         lines = []
         for i, rel in enumerate(items):
             lines.append(
@@ -187,18 +234,24 @@ Relationships:
 
 Please decide which of these relationships should be KEPT.
 - Keep all that are complementary or duplicate (different contexts, or same meaning).
-- Discard only those that directly contradict the others and cannot coexist.
-- If uncertain, prefer to keep.
+- If two or more items directly contradict each other and cannot coexist (e.g. one activates
+  while another inhibits the same head-tail pair), keep the most reliable one — the one with
+  the highest confidence — and discard the rest.
+- Only keep contradictory items together when their evidence explicitly states different
+  conditions (different dose, cell type, tissue, or time point).
+- If you are unsure WHETHER two items contradict, keep them. Uncertainty about which of two
+  contradicting items to trust is NOT a reason to keep both.
 
 Output a JSON object with:
 - "retain_indices": a list of 1-based indices you want to keep.
 - "reasoning": a brief explanation.
 
-Example output: {{"retain_indices": [1, 3], "reasoning": "Item 2 contradicts items 1 and 3 because it says 'activates' while others say 'inhibits'."}}"""
+Example output: {{"retain_indices": [1], "reasoning": "Item 2 contradicts item 1 because it says 'inhibits' while item 1 says 'activates'; item 1 has higher confidence, so item 2 is discarded."}}"""
 
         try:
+            cache.note_llm_call(f"conflict-binary@{PROMPT_REVISION}")
             llm = self._build_llm(temperature=0.0)
-            structured_llm = llm.with_structured_output(RetainDecision, include_raw=True)
+            structured_llm = llm.with_structured_output(RetainDecision)
             response = await self._call_llm(structured_llm, [
                 SystemMessage(content=self.system_prompt),
                 HumanMessage(content=prompt)
@@ -206,7 +259,16 @@ Example output: {{"retain_indices": [1, 3], "reasoning": "Item 2 contradicts ite
             retain = [idx - 1 for idx in response.retain_indices if 1 <= idx <= len(items)]
             retain = sorted(set(retain))
             if not retain:
+                # 空结果不等于"全部保留"：说明没拿到有效决策，必须留痕
+                logger.warning(f"[{self.name}] 判定未给出任何保留索引，暂按全部保留: "
+                               f"{items[0].head} --[{items[0].relation}]--> {items[0].tail}, "
+                               f"reasoning={getattr(response, 'reasoning', '')!r}")
                 return list(range(len(items)))
+            cache.set(cache_key, {
+                "retain_indices": retain,
+                "reasoning": getattr(response, "reasoning", "") or "",
+                "group": [f"{r.head} --[{r.relation}]--> {r.tail}" for r in items],
+            })
             return retain
         except Exception as e:
             logger.warning(f"[{self.name}] LLM judgment failed: {e}")
@@ -351,9 +413,8 @@ Example output: {{"retain_indices": [1, 3], "reasoning": "Item 2 contradicts ite
             root = find(idx)
             groups[root].append(idx)
 
-        # Index the pair similarities once; the previous nested scan re-walked the
-        # whole `pairs` list for every pair inside every group (O(g^2 * |pairs|),
-        # ~6e8 comparisons for a 100-member group of 500 hyperedges).
+        # Index the pair similarities once: the previous nested scan was
+        # O(g^2 * |pairs|) per group.
         pair_sim = {(min(i, j), max(i, j)): sim for i, j, sim in pairs}
 
         result = []
@@ -391,14 +452,19 @@ Example output: {{"retain_indices": [1, 3], "reasoning": "Item 2 contradicts ite
             else:
                 return list(range(len(items)))
 
+        # 与二关系判定同一套缓存：键覆盖整组内容，回放的就是调用方坐标系下的下标。
+        cache = get_verdict_cache()
+        cache_key = _hyperedge_verdict_key(items)
+        cached = _cached_retain(cache, cache_key, len(items))
+        if cached is not None:
+            logger.debug(f"[{self.name}] 超边冲突判定命中缓存: {len(items)} 条")
+            return cached
+
         MAX_GROUP_SIZE = 15
         if len(items) > MAX_GROUP_SIZE:
             # Judge the most confident subset, but keep the returned indices in the
-            # coordinate system of the caller's list. The previous version replaced
-            # `items` with a confidence-sorted subset and returned positions into
-            # that subset, which the caller then applied to its own unsorted list:
-            # the decision for one hyperedge was applied to a different one, and
-            # everything past position 15 was discarded no matter what the model said.
+            # coordinate system of the caller's list; everything outside the window
+            # is retained below.
             window = sorted(range(len(items)), key=lambda i: items[i].confidence, reverse=True)[:MAX_GROUP_SIZE]
         else:
             window = list(range(len(items)))
@@ -427,19 +493,27 @@ Please decide which descriptions should be KEPT.
 Output JSON with "retain_indices" (1-based) and "reasoning"."""
 
         try:
+            cache.note_llm_call(f"conflict-hyperedge@{PROMPT_REVISION}")
             llm = self._build_llm(temperature=0.0)
-            structured_llm = llm.with_structured_output(RetainDecision, include_raw=True)
+            structured_llm = llm.with_structured_output(RetainDecision)
             response = await self._call_llm(structured_llm, [
                 SystemMessage(content=self.system_prompt.replace("relationships", "hyperedge descriptions")),
                 HumanMessage(content=prompt)
             ])
             kept_positions = {idx - 1 for idx in response.retain_indices if 1 <= idx <= len(judged)}
             if not kept_positions:
+                logger.warning(f"[{self.name}] 超边判定未给出任何保留索引，暂按全部保留")
                 return list(range(len(items)))
             # Hyper-edges outside the judged window were never shown to the model,
             # so they are retained rather than silently dropped.
             kept = {window[pos] for pos in kept_positions} | (set(range(len(items))) - set(window))
-            return sorted(kept)
+            kept = sorted(kept)
+            cache.set(cache_key, {
+                "retain_indices": kept,
+                "reasoning": getattr(response, "reasoning", "") or "",
+                "group": [", ".join(h.entities or []) for h in items],
+            })
+            return kept
         except Exception as e:
             logger.warning(f"[{self.name}] LLM judgment failed: {e}")
             return None

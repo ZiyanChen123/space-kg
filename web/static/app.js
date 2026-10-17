@@ -12,13 +12,10 @@ const $$ = (s) => Array.from(document.querySelectorAll(s));
 const state = {
   kg: '',
   kgStats: null,
-  provider: '',
-  jobPollers: new Map(),
+  llm: { base_url: '', api_key: '', model: '' },
   webResults: [],
   lastComparisonMd: '',
-  lastComparisonFiles: {},
   lastReasonFile: '',
-  lastBatchFile: '',
   sources: [],
 };
 
@@ -46,9 +43,11 @@ const num = (v, d = 3) => (v === null || v === undefined || isNaN(v)) ? '—' : 
 const pct = (v) => (v === null || v === undefined || isNaN(v)) ? '—' : (Number(v) * 100).toFixed(1) + '%';
 const lines = (v) => String(v || '').split('\n').map((s) => s.trim()).filter(Boolean);
 
-/* 四方法对比的方法标签（与后端 METHOD_LABELS 保持一致） */
+/* 对比评测的方法标签（与 scripts/evaluate_comparison.py 的 METHOD_LABELS 保持一致） */
 const METHOD_LABELS = {
-  web: '联网检索', rag: '向量检索', binary: '纯二元关系', hyper: '完整超图',
+  none: '无检索（闭卷）',
+  web: '联网检索', rag: '向量检索',
+  binary: '纯二元关系', hyper: '完整超图',
 };
 
 // 老图谱的证据句里可能残留 @[TYPE]$name$ / @TYPE$name$ 标注，展示时只保留实体名。
@@ -64,15 +63,23 @@ const cleanEv = (s) => esc(pretty(String(s ?? '').replace(MARKER, '$1')));
    (文件, 分块) 是配对的 —— 展示时也要保持配对，不能把两个列表分开显示。
 */
 const shortFile = (p) => String(p || '').split(/[\\/]/).pop() || '(未知文档)';
+const clipTitle = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
 
 const srcChips = (sources, max = 3) => {
   const arr = Array.isArray(sources) ? sources.filter((s) => s && (s.file || (s.chunk_ids || []).length)) : [];
   if (!arr.length) return '<span class="muted">无来源信息</span>';
   const out = arr.slice(0, max).map((s) => {
     const ids = Array.isArray(s.chunk_ids) ? s.chunk_ids : [];
-    const label = shortFile(s.file) + (ids.length ? ' #' + ids.slice(0, 6).join(',#') : '');
-    const extra = ids.length > 6 ? ` +${ids.length - 6}` : '';
-    return `<span class="src-chip" title="${esc(s.file || '(未配对文件)')}">${esc(label + extra)}</span>`;
+    const file = shortFile(s.file);
+    const title = String(s.title || '').trim();
+    // 有文章标题就把它当主标签 —— 用户想知道的是"出自哪篇文章"。文件名与分块号
+    // 仍在 tooltip 里，展开「查看原始分块」后还能看到完整文件名。
+    const label = title ? clipTitle(title, 42) : file;
+    const tail = !title && ids.length ? ' #' + ids.slice(0, 6).join(',#') : '';
+    const extra = !title && ids.length > 6 ? ` +${ids.length - 6}` : '';
+    const tip = [title, s.file || '(未配对文件)',
+                 ids.length ? '分块 ' + ids.join(', ') : ''].filter(Boolean).join(' · ');
+    return `<span class="src-chip" title="${esc(tip)}">${esc(label + tail + extra)}</span>`;
   });
   if (arr.length > max) out.push(`<span class="src-chip muted">+${arr.length - max} 文档</span>`);
   return out.join(' ');
@@ -115,7 +122,13 @@ window.toggleChunks = async function (btn) {
 };
 
 function renderChunks(d) {
-  const head = `<div class="src-row">${srcChips(d.source_files || [])}</div>`;
+  const srcs = d.source_files || [];
+  // 展开视图有位置，直接列"完整标题 + 文件名"；小 chip 放不下完整标题。
+  const docs = srcs.filter((s) => s && s.file)
+    .map((s) => `<div class="src-doc">${s.title ? esc(s.title) + ' ' : ''}<span class="mono">${esc(shortFile(s.file))}</span></div>`)
+    .join('');
+  const head = docs ? `<div class="src-docs">${docs}</div>`
+                    : `<div class="src-row">${srcChips(srcs)}</div>`;
   if (!d.found) {
     const notes = (d.notes || []).map((n) => `<li>${esc(n)}</li>`).join('');
     return head + `<p class="muted">未能取到原文分块${
@@ -125,7 +138,7 @@ function renderChunks(d) {
   const body = d.chunks.map((c) => `
     <div class="chunk">
       <div class="chunk-head">
-        <span class="mono">${esc(shortFile(c.source_file))} #${c.chunk_index}</span>
+        ${c.title ? `<span class="chunk-title">${esc(c.title)}</span>` : ''}<span class="mono">${esc(shortFile(c.source_file))} #${c.chunk_index}</span>
         <span class="muted">${esc(c.origin)} · ${c.char_count} 字符</span>
       </div>
       <pre class="chunk-text">${esc(c.text)}</pre>
@@ -136,6 +149,25 @@ function renderChunks(d) {
     d.missing && d.missing.length ? `，缺失索引 ${d.missing.join(', ')}` : ''}</div>` + warn + body;
 }
 
+
+/* 「指标分布」页的图谱多选：勾几份就画几组对比。复用的是 /api/health 已经返回的
+   图谱列表，不必新加接口。 */
+function checkedKgs(sel) {
+  return $$(sel + ' input[type=checkbox]:checked').map((el) => el.dataset.kg).filter(Boolean);
+}
+
+function fillKgPicker(sel, kgs, current) {
+  const box = $(sel);
+  if (!box) return;
+  if (!kgs.length) { box.innerHTML = '<span class="muted">没有可选图谱</span>'; return; }
+  // 保留用户已经勾过的；首次填充默认只勾当前加载的那份
+  const checked = new Set(checkedKgs(sel));
+  if (!checked.size && current) checked.add(current);
+  box.innerHTML = kgs.map((k) => `
+    <label class="check"><input type="checkbox" data-kg="${esc(k.name)}"
+      ${checked.has(k.name) ? 'checked' : ''} /> ${esc(k.name)}
+      <span class="muted">(${k.size_mb} MB)</span></label>`).join('');
+}
 
 const VERDICT_CLASS = {
   supported: 'tag-green', correct: 'tag-green',
@@ -153,11 +185,16 @@ const VERDICT_ZH = {
 
 const VIEW_TITLES = {
   overview: '总览', browse: '知识图谱', reason: '单问题推理',
-  'batch-reason': '批量推理', batch: '批量假说表', validate: '外部断言核验',
+  'batch-reason': '批量推理', validate: '外部断言核验',
   baseline: '联网检索基线', comparison: '四方法对比',
   'baseline-compare': '基线对比',
   'stats-quality': '指标分布', 'stats-conflict': '冲突与重复', 'stats-verify': '抽样验证',
   jobs: '任务', files: '输出产物', config: '参数配置',
+};
+
+//: 实体列表的排序键 -> 中文（后端返回的是内部键名，直接显示会露出 degree 这类英文）
+const SORT_LABELS = {
+  degree: '连接度', relevance: '相关性', confidence: '置信度', name: '名称',
 };
 
 function showView(name) {
@@ -205,6 +242,9 @@ async function refreshHealth(refresh = false, preferredKg = '') {
         `<option value="${esc(k.name)}">${esc(k.name)} (${k.size_mb} MB)</option>`).join('');
       if (cur && h.kgs.some((k) => k.name === cur)) bc.value = cur;
     }
+
+    // 「指标分布」页的图谱多选：勾几份就画几组对比（默认只勾当前加载的那份）
+    fillKgPicker('#sq-kg-list', h.kgs || [], state.kg);
   } catch (e) {
     $('#health-dot').className = 'dot dot-err';
     $('#health-text').textContent = '后端未连接';
@@ -228,20 +268,84 @@ async function loadKG(name) {
 
 $('#kg-load').addEventListener('click', () => loadKG($('#kg-select').value));
 $('#kg-select').addEventListener('change', (e) => { state.kg = e.target.value; });
-$('#provider-select').addEventListener('change', (e) => {
-  state.provider = e.target.value;
-  toast(state.provider ? 'LLM 后端切换为 ' + state.provider : 'LLM 后端使用 .env 默认值');
+/* --------- LLM 接入点设置（Base URL / API Key / Model） ---------
+   以前是一个渠道下拉（local / siliconflow / icompify），渠道名既暴露实现又逼着
+   代码里维护一份渠道清单。现在直接填 OpenAI 兼容接口的三项，留空就用服务器 .env。 */
+
+const LLM_STORE = 'spacekg.llm';
+
+function loadLLMSettings() {
+  try {
+    const raw = localStorage.getItem(LLM_STORE);
+    if (raw) state.llm = Object.assign({ base_url: '', api_key: '', model: '' }, JSON.parse(raw));
+  } catch { state.llm = { base_url: '', api_key: '', model: '' }; }
+}
+
+function llmPayload() {
+  return {
+    llm_base_url: (state.llm.base_url || '').trim() || null,
+    llm_api_key: (state.llm.api_key || '').trim() || null,
+    llm_model: (state.llm.model || '').trim() || null,
+  };
+}
+
+function renderLLMStatus() {
+  const any = state.llm.base_url || state.llm.api_key || state.llm.model;
+  $('#llm-status').textContent = any ? '已设置（只影响浏览器发出的请求）' : '使用服务器 config/.env';
+}
+
+function syncLLMInputs() {
+  $('#llm-base-url').value = state.llm.base_url || '';
+  $('#llm-api-key').value = state.llm.api_key || '';
+  $('#llm-model').value = state.llm.model || '';
+  renderLLMStatus();
+}
+
+$('#llm-toggle').addEventListener('click', () => {
+  const panel = $('#llm-panel');
+  panel.hidden = !panel.hidden;
 });
+
+$('#llm-save').addEventListener('click', () => {
+  state.llm = {
+    base_url: $('#llm-base-url').value.trim(),
+    api_key: $('#llm-api-key').value.trim(),
+    model: $('#llm-model').value.trim(),
+  };
+  try { localStorage.setItem(LLM_STORE, JSON.stringify(state.llm)); } catch { /* 隐私模式下忽略 */ }
+  renderLLMStatus();
+  toast('LLM 设置已保存');
+});
+
+$('#llm-reset').addEventListener('click', () => {
+  state.llm = { base_url: '', api_key: '', model: '' };
+  try { localStorage.removeItem(LLM_STORE); } catch { /* 同上 */ }
+  syncLLMInputs();
+  fillLLMDefaults(true);
+  toast('已恢复服务器默认接入点');
+});
+
+/** 服务器 .env 里的接入点，只在本地没设置时用来预填输入框。 */
+async function fillLLMDefaults(force = false) {
+  try {
+    const h = await api('/api/health');
+    const llm = h.llm || {};
+    if (force || !state.llm.base_url) {
+      if (!state.llm.base_url) $('#llm-base-url').placeholder = llm.base_url || 'http://localhost:11434/v1';
+      if (!state.llm.model) $('#llm-model').placeholder = llm.model || '';
+    }
+    if (h.llm_available === false) toast('LLM 接入点未配置', 'err');
+  } catch { /* 健康检查失败不阻断界面 */ }
+}
 
 /* ------------------------------ 总览 ------------------------------ */
 
 const CAPS = [
-  ['✦', '单问题推理', '意图识别 → 超图检索 → 假说生成 → 图谱执行 → 根因分析 → 迭代', 'reason'],
-  ['⇉', '批量推理', '多问题批量跑；含/不含超边两种配置对比', 'batch-reason'],
-  ['▦', '批量假说表', '划范围批量产 100~200 条，导出候选挑选表与可读清单（不含自动实验方案）', 'batch'],
-  ['⇄', '跨图谱交叉验证', 'BioPortal / Open Targets / DGIdb / STRING / Europe PMC / 外部超图', 'validate'],
-  ['⧉', '联网检索基线', 'ReAct 智能体调用网页搜索、文献检索、外部图谱', 'baseline'],
-  ['⚖', '四方法对比', '联网 / 向量 / 二元 / 超图 同尺度评分，生成论文表 6', 'comparison'],
+  ['✦', '单问题推理', '意图识别 → 超图邻域检索 → 机制证据检索 → 回答生成 → 图谱执行 → 轨迹审计 → 根因分析 → 迭代', 'reason'],
+  ['⇉', '批量推理', '一次提交多个问题，可同时跑「含超边 / 不含超边」两种配置', 'batch-reason'],
+  ['⇄', '外部断言核验', 'BioPortal / Open Targets / DGIdb / STRING / Europe PMC / 外部超图', 'validate'],
+  ['⧉', '联网检索基线', 'ReAct 智能体调用联网检索、文献检索、外部图谱', 'baseline'],
+  ['⚖', '四方法对比', '联网检索 / 向量检索 / 纯二元关系 / 完整超图 同尺度评分，生成论文表 6', 'comparison'],
   ['◔', '指标分布', '置信度 / 清晰度 / 相关性 的小提琴图与分位数，可下载 SVG/PDF/PNG', 'stats-quality'],
   ['⚠', '冲突与重复', '运行期拦截率、去重合并情况、事后残留冲突率与残留重复率', 'stats-conflict'],
   ['✓', '抽样验证', 'LLM 抽样复核抽取准确性（论文表 5），复用同一套核验器', 'stats-verify'],
@@ -330,7 +434,7 @@ async function searchEntities() {
       return;
     }
     $('#ent-list').innerHTML =
-      `<p class="muted">共 ${d.total} 条，显示前 ${d.items.length} 条（排序：${esc(d.sort)}）</p>` +
+      `<p class="muted">共 ${d.total} 条，显示前 ${d.items.length} 条（排序：${esc(SORT_LABELS[d.sort] || d.sort)}）</p>` +
       d.items.map((e) => `
         <div class="item clickable" onclick="loadEntity(${jsArg(e.name)})">
           <div class="item-head">
@@ -338,7 +442,7 @@ async function searchEntities() {
             <span class="tag">${esc(e.type)}</span>
           </div>
           <div class="item-sub">连接度 ${e.degree} · 本体 ${esc(e.normalized_id || 'N/A')}
-            · 置信 ${num(e.quality?.confidence, 2)}</div>
+            · 置信度 ${num(e.quality?.confidence, 2)}</div>
         </div>`).join('');
   } catch (e) {
     toast('检索失败: ' + e.message, 'err');
@@ -378,7 +482,7 @@ window.loadEntity = async function (name) {
         <dt>类型</dt><dd><span class="tag">${esc(e.type)}</span></dd>
         <dt>本体 ID</dt><dd class="mono">${esc(e.normalized_id || 'N/A')}</dd>
         <dt>连接度</dt><dd>${e.degree}</dd>
-        <dt>质量分</dt><dd>置信 ${num(e.quality?.confidence, 2)} · 清晰 ${num(e.quality?.clarity, 2)} · 相关 ${num(e.quality?.relevance, 2)}</dd>
+        <dt>质量分</dt><dd>置信度 ${num(e.quality?.confidence, 2)} · 清晰度 ${num(e.quality?.clarity, 2)} · 相关性 ${num(e.quality?.relevance, 2)}</dd>
         <dt>描述</dt><dd>${cleanEv(e.description || '—')}</dd>
         <dt>证据句</dt><dd>${e.evidence_sentence ? `<span class="quote">${cleanEv(e.evidence_sentence)}</span>` : '—'}</dd>
         <dt>来源</dt><dd><div class="src-row">${srcChips(e.source_files, 6)}</div></dd>
@@ -872,7 +976,7 @@ function renderGraph() {
       ? `<path d="M0,${(-r).toFixed(1)} L${r.toFixed(1)},0 L0,${r.toFixed(1)} L${(-r).toFixed(1)},0 Z"
             fill="${c}" style="${style}"/>`
       : `<circle r="${r.toFixed(1)}" fill="${c}" style="${style}"/>`;
-    return `<g class="graph-node${isHyper ? ' hyper' : ''}"
+    return `<g class="graph-node${isHyper ? ' hyper' : ''}${n.center ? ' center' : ''}"
         transform="translate(${n.x.toFixed(1)},${n.y.toFixed(1)})" data-id="${esc(n.id)}"
         data-kind="${isHyper ? 'hyperedge' : 'entity'}">
       ${shape}<title>${isHyper
@@ -1216,18 +1320,56 @@ $('#graph-reset').addEventListener('click', () => {
 
 /* ------------------------------ 任务轮询 ------------------------------ */
 
-function watchJob(jobId, { renderIn, onDone, onError }) {
+//: 已点过一次"中止任务"、等待二次确认的任务（首次点击只是把按钮变成确认态）
+const _cancelArmed = new Map();
+
+/**
+ * 中止任务。第一次点击只改按钮文字，再点一次才真的发请求 —— 一次推理能跑十几分钟，
+ * 误点一下直接杀掉太亏；但也不想弹 confirm 对话框（阻断式，且移动端体验差）。
+ */
+async function cancelJob(jobId, btn) {
+  const armed = _cancelArmed.get(jobId);
+  if (!armed) {
+    if (btn) { btn.textContent = '确认中止？'; btn.classList.add('armed'); }
+    _cancelArmed.set(jobId, setTimeout(() => {
+      _cancelArmed.delete(jobId);
+      if (btn && btn.isConnected) { btn.textContent = '中止任务'; btn.classList.remove('armed'); }
+    }, 5000));
+    return;
+  }
+  clearTimeout(armed);
+  _cancelArmed.delete(jobId);
+  if (btn) { btn.disabled = true; btn.textContent = '正在中止…'; }
+  try {
+    await post(`/api/jobs/${encodeURIComponent(jobId)}/cancel`);
+    toast('已发送中止请求，正在收尾…');
+  } catch (e) {
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '中止任务'; }
+    toast('中止失败: ' + e.message, 'err');
+  }
+}
+
+function watchJob(jobId, { renderIn, onDone, onError, onCancelled }) {
   const box = renderIn ? $(renderIn) : null;
   if (box) {
     box.innerHTML = `
       <div class="progress"><div id="pg-${jobId}"></div></div>
       <p class="muted" id="pgm-${jobId}">任务已提交…</p>
+      <div class="row" id="pgb-${jobId}" style="margin-top:6px">
+        <button class="btn-mini btn-danger"
+          onclick="cancelJob(${jsArg(jobId)}, this)">中止任务</button>
+      </div>
       <div class="job-logs" id="pgl-${jobId}"></div>`;
   }
+  // 任务一旦进终态就把中止按钮撤掉，免得对着一个跑完的任务点中止
+  const dropCancel = () => {
+    const b = document.getElementById(`pgb-${jobId}`);
+    if (b) b.remove();
+  };
   const tick = async () => {
     let job;
     try { job = await api(`/api/jobs/${jobId}`); }
-    catch (e) { onError && onError(e.message); return; }
+    catch (e) { dropCancel(); onError && onError(e.message); return; }
 
     const bar = document.getElementById(`pg-${jobId}`);
     const msg = document.getElementById(`pgm-${jobId}`);
@@ -1239,11 +1381,17 @@ function watchJob(jobId, { renderIn, onDone, onError }) {
       logs.scrollTop = logs.scrollHeight;
     }
 
-    if (job.status === 'succeeded') { state.jobPollers.delete(jobId); onDone && onDone(job); }
-    else if (job.status === 'failed' || job.status === 'cancelled') {
-      state.jobPollers.delete(jobId); onError && onError(job.error || job.status);
+    if (job.status === 'succeeded') {
+      dropCancel(); onDone && onDone(job);
+    } else if (job.status === 'cancelled') {
+      dropCancel();
+      // 主动中止不算失败，别弹成红色错误
+      if (onCancelled) onCancelled(job);
+      else if (onError) onError('任务已中止');
+    } else if (job.status === 'failed') {
+      dropCancel(); onError && onError(job.error || job.status);
     } else {
-      state.jobPollers.set(jobId, setTimeout(tick, 1200));
+      setTimeout(tick, 1200);
     }
   };
   tick();
@@ -1262,25 +1410,23 @@ function watchJob(jobId, { renderIn, onDone, onError }) {
 
 const JOB_STORE = 'kg.jobs.v1';
 
-//: 视图 → 结果面板 / 进度容器 / 渲染函数 / 提示文案
+//: 视图 → 结果面板 / 进度容器 / 渲染函数 / 提示文案 / 提交按钮
 const JOBS = {
-  reason: { panel: '#r-result-panel', progress: '#r-progress',
+  reason: { panel: '#r-result-panel', progress: '#r-progress', run: '#r-run',
             render: (r) => renderReason(r), done: '推理完成', fail: '推理失败' },
-  'batch-reason': { panel: '#br-result-panel', progress: '#br-progress',
+  'batch-reason': { panel: '#br-result-panel', progress: '#br-progress', run: '#br-run',
                     render: (r) => renderBatchReason(r), done: '批量推理完成', fail: '失败' },
-  batch: { panel: '#b-result-panel', progress: '#b-progress',
-           render: (r) => renderBatchHyp(r), done: '批量生成完成', fail: '生成失败' },
-  web: { panel: '#w-result-panel', progress: '#w-progress',
+  web: { panel: '#w-result-panel', progress: '#w-progress', run: '#w-run',
          render: (r) => renderWeb(r), done: '检索完成', fail: '失败' },
-  comparison: { panel: '#c-result-panel', progress: '#c-progress',
+  comparison: { panel: '#c-result-panel', progress: '#c-progress', run: '#c-run',
                 render: (r) => renderComparison(r), done: '评测完成', fail: '评测失败' },
-  'stats-quality': { panel: '#sq-result-panel', progress: '#sq-progress',
+  'stats-quality': { panel: '#sq-result-panel', progress: '#sq-progress', run: '#sq-run',
                      render: (r) => renderQualityStats(r), done: '统计完成', fail: '统计失败' },
-  'stats-conflict': { panel: '#sc-result-panel', progress: '#sc-progress',
+  'stats-conflict': { panel: '#sc-result-panel', progress: '#sc-progress', run: '#sc-run',
                       render: (r) => renderConflictStats(r), done: '检测完成', fail: '检测失败' },
-  'stats-verify': { panel: '#sv-result-panel', progress: '#sv-progress',
+  'stats-verify': { panel: '#sv-result-panel', progress: '#sv-progress', run: '#sv-run',
                     render: (r) => renderVerifyStats(r), done: '抽样验证完成', fail: '抽样验证失败' },
-  'baseline-compare': { panel: '#bc-result-panel', progress: '#bc-progress',
+  'baseline-compare': { panel: '#bc-result-panel', progress: '#bc-progress', run: '#bc-run',
                         render: (r) => renderBaselineCompare(r), done: '对比表已生成', fail: '生成失败' },
 };
 
@@ -1304,6 +1450,13 @@ const jobStore = {
   },
 };
 
+/** 任务在跑时把该页的提交按钮禁用；结束（成功/失败/中止）后恢复。 */
+function setRunButton(view, running) {
+  const sel = JOBS[view] && JOBS[view].run;
+  const btn = sel ? $(sel) : null;
+  if (btn) btn.disabled = !!running;
+}
+
 /** 提交成功后统一入口：记住 job、亮出结果面板、盯进度。 */
 function runJob(view, job, btn) {
   const spec = JOBS[view];
@@ -1314,6 +1467,7 @@ function runJob(view, job, btn) {
     renderIn: spec.progress,
     onDone: (j) => { spec.render(j.result); if (btn) btn.disabled = false; toast(spec.done, 'ok'); },
     onError: (m) => { if (btn) btn.disabled = false; toast(spec.fail + ': ' + m, 'err'); },
+    onCancelled: () => { if (btn) btn.disabled = false; toast('任务已中止', 'ok'); },
   });
 }
 
@@ -1344,12 +1498,16 @@ async function resumeJobs() {
     if (spec.panel && $(spec.panel)) $(spec.panel).style.display = '';
     const isRunning = job.status === 'running' || job.status === 'queued';
     if (isRunning) running += 1;
+    // 刷新前提交的那个任务如果还在跑，按钮必须还是禁用状态，
+    // 否则刷新一下就又能点，同一个问题会被重复提交。
+    setRunButton(view, isRunning);
     resumed += 1;
     // 复用同一条轮询：已结束的任务第一跳就会走 onDone
     watchJob(rec.job_id, {
       renderIn: spec.progress,
-      onDone: (j) => spec.render(j.result),
-      onError: () => {},
+      onDone: (j) => { setRunButton(view, false); spec.render(j.result); },
+      onError: () => setRunButton(view, false),
+      onCancelled: () => { setRunButton(view, false); jobStore.forget(view); },
     });
   }
   if (resumed) {
@@ -1381,7 +1539,9 @@ function saveFormSoon() {
     $$('input[id], select[id], textarea[id]').forEach((el) => {
       const t = (el.type || '').toLowerCase();
       if (t === 'file' || t === 'password' || t === 'button' || t === 'submit') return;
-      o[el.id] = t === 'checkbox' ? el.checked : el.value;
+      // LLM 接入点由自己的存储管（#llm-*），不进任务表单记忆，免得两处打架
+      if (el.id.startsWith('llm-')) return;
+      o[el.id] = (t === 'checkbox' || t === 'radio') ? el.checked : el.value;
     });
     try { localStorage.setItem(FORM_STORE, JSON.stringify(o)); } catch { /* 无痕模式 */ }
   }, 250);
@@ -1393,7 +1553,8 @@ function restoreForm() {
     if (!(el.id in o)) return;
     const t = (el.type || '').toLowerCase();
     if (t === 'file' || t === 'password' || t === 'button' || t === 'submit') return;
-    if (t === 'checkbox') el.checked = !!o[el.id];
+    if (el.id.startsWith('llm-')) return;
+    if (t === 'checkbox' || t === 'radio') el.checked = !!o[el.id];
     else if (el.tagName === 'SELECT' && ![...el.options].some((op) => op.value === o[el.id])) return;
     else el.value = o[el.id];
   });
@@ -1409,10 +1570,8 @@ document.addEventListener('change', saveFormSoon);
 */
 const DEPENDENT_FIELDS = [
   // [从属控件, 任一主开关（满足其一即可用）]
-  ['r-maxval',     ['r-cv']],
   ['r-surprise-n', ['r-surprise']],
-  ['r-mech-calls', ['r-mech']],
-  ['r-mech-web',   ['r-mech']],
+  ['br-surprise-n', ['br-surprise']],
   ['b-maxval',     ['b-validate']],
   ['b-llmcount',   ['b-llm']],
   ['c-surprise-n', ['c-surprise']],
@@ -1428,22 +1587,6 @@ function syncFormState() {
     if (box) box.classList.toggle('is-off', !on);
   }
 
-  // 贝叶斯惊奇度的证据来自核验结果：两侧核验都没开时它只会返回一句"没有可用结果"，
-  // 白等一轮。这里直接禁掉，并且在取消核验时把已勾的惊奇度一并取消。
-  const surprise = $('#r-surprise');
-  if (surprise) {
-    const hasEvidence = !!(($('#r-internal') || {}).checked || ($('#r-cv') || {}).checked);
-    surprise.disabled = !hasEvidence;
-    const box = surprise.closest('.check');
-    if (box) {
-      box.classList.toggle('is-off', !hasEvidence);
-      box.title = hasEvidence ? '' : '需要先勾选「内部核验智能体」或「外部断言核验」';
-    }
-    if (surprise.checked && !hasEvidence) {
-      surprise.checked = false;
-      toast('贝叶斯惊奇度需要内部或外部核验提供证据，已自动取消', 'err');
-    }
-  }
 }
 
 document.addEventListener('change', syncFormState);
@@ -1466,15 +1609,10 @@ $('#r-run').addEventListener('click', async () => {
       query, kg: state.kg,
       max_iterations: Number($('#r-iters').value) || 3,
       assertion_threshold: Number($('#r-thresh').value) || 0.6,
-      cross_validate: $('#r-cv').checked,
-      internal_verify: $('#r-internal').checked,
+      mechanism_retrieval_external: $('#r-mech-ext').checked,
       surprise: $('#r-surprise').checked,
       surprise_samples: Number($('#r-surprise-n').value) || 30,
-      provider: state.provider || null,
-      max_validate_items: Number($('#r-maxval').value) || 60,
-      mechanism_retrieval: $('#r-mech').checked,
-      mechanism_retrieval_tool_calls: Number($('#r-mech-calls').value) || 8,
-      mechanism_retrieval_web_search: $('#r-mech-web').checked,
+      ...llmPayload(),
     });
     runJob('reason', job, btn);
   } catch (e) { btn.disabled = false; toast('提交失败: ' + e.message, 'err'); }
@@ -1482,68 +1620,30 @@ $('#r-run').addEventListener('click', async () => {
 
 /* ---------------------- 机制链条的展示（假说质量的核心） ---------------------- */
 /*
-   假说 = **锚点**（能从 KG 匹配到的事实）+ **机制链条**（从个体/系统下探到分子的因果链）。
-
-   链条里的 `evidence_state` 是**模型自称**，`grounded` 是**框架核验后的真相**：
-   `[已知]` 必须能在 KG 里查到，查不到会被后端降级；端点是自造缩写的会被标
-   `grounded === false`。界面上必须把这两者分开显示 —— 否则读者无法判断哪一步可信，
-   而"标称已知、实则查无此物"正是这类系统最容易骗人的地方。
 */
-const LAYER_CN = {
-  organismal: '个体', systemic: '系统', tissue: '组织',
-  cellular: '细胞', molecular: '分子',
-};
-const LAYER_ORDER = ['organismal', 'systemic', 'tissue', 'cellular', 'molecular'];
-const EVIDENCE_TAG = {
-  known: ['tag-green', '已知'],
-  literature: ['tag-sage', '文献'],
-  inferred: ['tag-warn', '推断'],
-};
-
-function deepestLayer(steps) {
-  let idx = -1;
-  for (const s of steps || []) {
-    const i = LAYER_ORDER.indexOf(s.target_layer);
-    if (i > idx) idx = i;
-  }
-  return idx >= 0 ? LAYER_ORDER[idx] : '';
-}
-
-function mechanismChainHtml(steps) {
-  return (steps || []).map((s, i) => {
-    const [cls, label] = EVIDENCE_TAG[s.evidence_state] || ['tag-sage', s.evidence_state || '?'];
-    const from = LAYER_CN[s.source_layer] || s.source_layer || '?';
-    const to = LAYER_CN[s.target_layer] || s.target_layer || '?';
-    const unverified = s.grounded === false
-      ? ' <span class="tag tag-red" title="框架核验未通过">未核对</span>' : '';
-    return `<div class="evidence">
-      <div class="mech-line">
-        <span class="mech-index">${i + 1}</span>
-        <span class="tag tag-layer">${esc(from)} → ${esc(to)}</span>
-        <span class="mech-body">${esc(pretty(s.start))} <b>--[${esc(s.relation)}]--&gt;</b> ${esc(pretty(s.end))}</span>
-        <span class="tag ${cls}">${esc(label)}</span>${unverified}
-      </div>
-      ${s.evidence ? `<div class="src">${esc(pretty(s.evidence))}</div>` : ''}
-    </div>`;
-  }).join('');
-}
 
 function renderReason(r) {
   if (!r) { $('#r-result').innerHTML = '<p class="muted">无结果</p>'; return; }
   const res = r.result || {};
   const hyp = res.hypothesis || {};
   const ex = res.execution_result || {};
-  const cv = res.external_validation || {};
+  const src = r.source_counts || {};
 
   let html = `
     <div class="cards cards-sm">
-      <div class="card accent"><div class="k">内部断言支持率</div><div class="v">${pct(r.assertion_support_rate)}</div>
-        <div class="s">${r.n_supported ?? 0}/${r.n_assertions ?? 0} 条断言</div></div>
-      <div class="card"><div class="k">置信度</div><div class="v">${num(r.confidence, 3)}</div></div>
+      <div class="card accent"><div class="k">断言支持率</div><div class="v">${pct(r.assertion_support_rate)}</div>
+        <div class="s">${r.n_supported ?? 0}/${r.n_assertions ?? 0} 条有据（属于答案 ${r.n_assertions ?? 0}/${r.n_assertions_all || r.n_assertions || 0} 条，与问题无关的不计入）${
+          r.assertion_support_rate_all != null ? `<br>严格口径（不剔除任何断言）：${pct(r.assertion_support_rate_all)}（${r.n_supported_all ?? 0}/${r.n_assertions_all ?? 0}）` : ''}</div></div>
+      <div class="card"><div class="k">依据来源</div><div class="v">${src.internal ?? 0} / ${src.external ?? 0}</div>
+        <div class="s">内部图谱 / 外部检索（统计属于答案的 ${r.n_assertions ?? 0} 条；无依据 ${src.none ?? 0} 条）</div></div>
+      <div class="card"><div class="k">图谱锚点覆盖度</div><div class="v">${pct(r.anchor_coverage_rate)}</div>
+        <div class="s">能在自有图谱直接匹配的比例</div></div>
+      <div class="card"><div class="k">论证</div><div class="v">${r.argument_established === false ? '不成立' : '成立'}</div>
+        <div class="s">${r.argument_established === false
+          ? esc((r.argument_missing || []).join('；').slice(0, 90) || '结论无法由断言推出')
+          : '结论能由这些断言推出'}</div></div>
       <div class="card"><div class="k">迭代轮次</div><div class="v">${r.iterations ?? '—'}</div>
-        <div class="s">${num(r.elapsed_seconds, 1)} 秒</div></div>
-      <div class="card"><div class="k">假说规模</div><div class="v">${r.n_binary ?? 0}+${r.n_hyperedge ?? 0}</div>
-        <div class="s">二元 + 超边</div></div>
+        <div class="s">耗时 ${num(r.elapsed_seconds, 1)} 秒</div></div>
     </div>`;
 
   // 直接回答问题的结论 —— 放在最前面。原来的界面里根本没有"结论"这一块，
@@ -1553,18 +1653,62 @@ function renderReason(r) {
       <div class="conclusion">${cleanEv(hyp.conclusion)}</div>`;
   }
 
-  // 机制链条：这是"回答为什么"的部分，也是本项目相对裸模型的产出所在
-  const steps = hyp.mechanism_steps || [];
-  if (steps.length) {
-    const deep = deepestLayer(steps);
-    html += `<div class="subhead">机制链条 (${steps.length} 步${
-      deep ? `，下探到${esc(LAYER_CN[deep] || deep)}层` : ''})</div>`;
-    html += mechanismChainHtml(steps);
+  // 断言列表：解释就是一组断言，链条关系由断言顺序自己体现，不再另设"机制链条"。
+  // 审计里被判"与问题无关"（part_of_answer=false）的条目不进支持率分母 —— 这里逐条标出来，
+  // 说明"11 条断言"与"支持率 5/5"为什么对不上。
+  const auditItems = (r.audit || {}).items || [];
+  const judged = new Map();
+  auditItems.forEach((it) => judged.set(String(it.statement || '').trim(), it));
+  const stmtOfBinary = (b) => `(${b.head}) --[${b.relation}]--> (${b.tail})`;
+  const stmtOfHyper = (h) => `(${(h.entities || []).join(', ')}) -> ${h.description}`;
+  const judgeTag = (stmt) => {
+    const it = judged.get(String(stmt || '').trim());
+    if (!it) return '';
+    if (it.part_of_answer === false) {
+      return '<span class="tag tag-warn">未计入支持率（审计判为与问题无关）</span>';
+    }
+    return `<span class="tag tag-green">计入支持率（${it.source === 'internal' ? '内部图谱'
+      : it.source === 'external' ? '外部检索' : '无依据'}）</span>`;
+  };
+  const isCounted = (stmt) => {
+    const it = judged.get(String(stmt || '').trim());
+    return it ? it.part_of_answer !== false : false;
+  };
+
+  const nAssertions = (hyp.binary_relations || []).length + (hyp.hyperedges || []).length;
+  if (nAssertions) {
+    const nCounted = auditItems.filter((it) => it.part_of_answer !== false).length;
+    html += `<div class="subhead">断言 (${nAssertions} 条)${
+      nCounted ? `　红框 ${nCounted} 条计入断言支持率，其余为审计判定的"与问题无关"` : ''}</div>`;
+    (hyp.binary_relations || []).forEach((b, i) => {
+      const stmt = stmtOfBinary(b);
+      html += `<div class="evidence ${isCounted(stmt) ? 'ev-counted' : 'ev-excluded'}">
+        <div class="mech-line">
+          <span class="mech-index">${i + 1}</span>
+          <span class="mech-body">${esc(pretty(b.head))} <b>--[${esc(b.relation)}]--&gt;</b> ${esc(pretty(b.tail))}</span>
+          ${b.confidence ? `<span class="tag">置信度 ${num(b.confidence, 2)}</span>` : ''}
+          ${judgeTag(stmt)}
+        </div>
+        ${b.evidence ? `<div class="src">${cleanEv(b.evidence)}</div>` : ''}
+      </div>`;
+    });
+    (hyp.hyperedges || []).forEach((h, i) => {
+      const stmt = stmtOfHyper(h);
+      html += `<div class="evidence ${isCounted(stmt) ? 'ev-counted' : 'ev-excluded'}">
+        <div class="mech-head">
+          <span class="mech-index">超边 ${i + 1}</span>
+          ${h.confidence ? `<span class="tag">置信度 ${num(h.confidence, 2)}</span>` : ''}
+          ${judgeTag(stmt)}
+        </div>
+        <div class="mech-body mech-body-block">${esc(pretty((h.entities || []).join(', ')))} <b>→</b> ${esc(pretty(h.description))}</div>
+        ${h.evidence ? `<div class="src">${cleanEv(h.evidence)}</div>` : ''}
+      </div>`;
+    });
   }
 
   if (hyp.evidence_gaps?.length) {
     html += `<div class="subhead">证据缺口 (${hyp.evidence_gaps.length})</div>
-      <p class="muted">链条里 KG 与文献都补不上的地方 —— 这既是结论的边界，也是下一步该做的实验。</p>`;
+      <p class="muted">检索轨迹里补不上的地方 —— 这既是结论的边界，也是下一步该做的实验。</p>`;
     html += hyp.evidence_gaps.map((g) =>
       `<div class="evidence gap">${cleanEv(g)}</div>`).join('');
   }
@@ -1588,31 +1732,14 @@ function renderReason(r) {
         <span class="tag ${mr.ok ? 'tag-green' : 'tag-sage'}">${mr.ok ? '检索成功' : '未取得证据'}</span>
         工具调用 <b>${mr.n_tool_calls ?? 0}</b> 次 · 证据 ${mr.evidence_chars ?? 0} 字符
         <div class="src">用到工具：${tools}${mr.error ? ' · 错误：' + esc(String(mr.error)) : ''}</div>
-        <div class="src">这一步查到的材料在生成假说之前注入提示词，因此链条中的「文献」证据是可追溯的，
-          而不是模型记忆；核验者用的是同一套工具，两边开卷程度一致。</div>
+        <div class="src">材料在生成前注入提示词，断言依据因此可追溯；评测智能体用的是同一套工具。</div>
       </div>`;
-    if (mr.evidence_excerpt) {
-      html += `<details class="mech-raw"><summary>查看检索原文（节选）</summary>
-        <pre>${esc(String(mr.evidence_excerpt))}</pre></details>`;
+    if (mr.evidence_text) {
+      html += `<details class="mech-raw"><summary>查看检索到的全部材料（${mr.evidence_chars ?? 0} 字符，含每条工具返回与检索综合）</summary>
+        <pre>${esc(String(mr.evidence_text))}</pre></details>`;
     }
   }
 
-  if (hyp.binary_relations?.length) {
-    html += `<div class="subhead">锚点：二元关系 (${hyp.binary_relations.length})</div>
-      <p class="muted">能从知识图谱里直接匹配到的事实，用来把上面的推断钉在真实实体上。</p>`;
-    html += hyp.binary_relations.map((b) => `<div class="evidence">
-        (${esc(pretty(b.head))}) <b>--[${esc(b.relation)}]--&gt;</b> (${esc(pretty(b.tail))})
-        <span class="tag ${b.is_observed ? 'tag-green' : 'tag-sage'}">${b.is_observed ? '已知' : '推测'}</span>
-        <div class="src">置信度 ${num(b.confidence, 2)}${b.evidence ? ' · ' + esc(String(b.evidence).slice(0, 200)) : ''}</div>
-      </div>`).join('');
-  }
-  if (hyp.hyperedges?.length) {
-    html += `<div class="subhead">锚点：超边 (${hyp.hyperedges.length})</div>`;
-    html += hyp.hyperedges.map((h) => `<div class="evidence">
-        (${esc((h.entities || []).map(pretty).join(', '))}) → ${cleanEv(h.description || '')}
-        <span class="tag ${h.is_observed ? 'tag-green' : 'tag-sage'}">${h.is_observed ? '已知' : '推测'}</span>
-        <div class="src">置信度 ${num(h.confidence, 2)}</div></div>`).join('');
-  }
   if (ex.evidence?.length) {
     html += `<div class="subhead">图谱内匹配证据 (${ex.evidence.length})</div>`;
     html += ex.evidence.slice(0, 8).map((e) => `<div class="evidence">
@@ -1622,43 +1749,23 @@ function renderReason(r) {
         <div class="src">置信度 ${num(e.confidence, 2)}${e.evidence_sentence ? ' · ' + esc(String(e.evidence_sentence).slice(0, 170)) : ''}</div>
       </div>`).join('');
   }
-  if (cv && cv.enabled && cv.items?.length) {
-    html += `<div class="subhead">外部断言核验（ReAct 智能体 + 外部知识库）</div>
-      <div class="cards cards-sm">
-        <div class="card accent"><div class="k">外部断言支持率</div>
-          <div class="v">${pct(cv.external_assertion_support_rate)}</div>
-          <div class="s">${cv.n_supported ?? 0}/${cv.n_assertions ?? 0} 条断言</div></div>
-      </div>`;
-    html += cv.items.map((it) => `<div class="evidence">
-        ${verdictTag(it.judgment, VERDICT_ZH[it.judgment])} <b>${esc(it.statement)}</b>
-        <div class="src">置信 ${num(it.confidence, 2)} · 工具调用 ${it.n_tool_calls ?? 0}
-          ${(it.tools_used || []).length ? ' · ' + esc(it.tools_used.join(', ')) : ''}</div>
-        ${(it.evidence || []).slice(0, 3).map((x) =>
-          `<div class="src">＋ 〔${esc(x.source || '')}〕${esc(String(x.detail || '').slice(0, 200))}</div>`).join('')}
-        ${it.reasoning ? `<div class="src">依据：${esc(it.reasoning)}</div>` : ''}
-      </div>`).join('');
-  }
-  html += `<div class="subhead">系统总结</div>
-    <p style="white-space:pre-wrap;margin:0">${esc(res.summary || res.nl || '—')}</p>`;
-
-  // 内部核验智能体的逐条诊断
-  const diags = r.diagnoses || ex.diagnoses || [];
-  if (diags.length) {
-    html += `<div class="subhead">内部核验诊断（${diags.length} 条）</div>`;
-    html += diags.slice(0, 10).map((d) => {
-      const g = d.diagnosis || {};
-      const issues = Array.isArray(g.issues) ? g.issues : (g.issues ? [g.issues] : []);
-      const missing = Array.isArray(g.missing_evidence) ? g.missing_evidence : [];
+  const items = (r.audit || {}).items || [];
+  if (items.length) {
+    html += `<div class="subhead">轨迹审计（逐条断言，${items.length} 条）</div>`;
+    html += items.slice(0, 20).map((it) => {
+      const tag = !it.supported
+        ? '<span class="tag">无依据</span>'
+        : (it.source === 'internal'
+          ? '<span class="tag tag-green">内部图谱</span>'
+          : '<span class="tag tag-sage">外部检索</span>');
       return `<div class="evidence">
-        <b>${esc(d.statement || '')}</b>
-        <div class="src">匹配=${esc(d.match || '')}</div>
-        ${g.summary ? `<div class="src">${esc(g.summary)}</div>` : ''}
-        ${issues.map((i) => `<div class="src">问题：${esc(String(i))}</div>`).join('')}
-        ${missing.map((i) => `<div class="src">缺失证据：${esc(String(i))}</div>`).join('')}
-        ${g.suggested_fix ? `<div class="src">建议改法：${esc(String(g.suggested_fix))}</div>` : ''}
+        ${tag} <b>${esc(it.statement || '')}</b>
+        ${it.evidence ? `<div class="src">依据：${esc(String(it.evidence).slice(0, 220))}</div>` : ''}
       </div>`;
     }).join('');
   }
+  html += `<div class="subhead">系统总结</div>
+    <p style="white-space:pre-wrap;margin:0">${esc(res.summary || res.nl || '—')}</p>`;
 
   // 贝叶斯惊奇度
   const sp = r.surprise || res.surprise || {};
@@ -1674,25 +1781,15 @@ function renderReason(r) {
           KL=${num(s.mean_kl, 3)} · surprisal率=${pct(s.surprisal_rate)}</div>
         <div class="s">方向: ${esc(dirTxt)}</div></div>`;
     };
-    const cards = block('internal_surprise', '内部证据惊奇度')
-                + block('external_surprise', '外部证据惊奇度');
+    const cards = block('surprise', '贝叶斯惊奇度');
     if (cards) {
       html += `<div class="subhead">贝叶斯惊奇度（归一化 Δμ，越大=信息量越大）</div>
         <div class="cards cards-sm">${cards}</div>
-        <div class="muted">注意：惊奇度高说明该断言改变了模型的信念（信息量大），
-          <b>不等于</b>高价值新发现——证据证伪也会产生高惊奇度。
-          想看「潜在新发现」请看内部支持但外部不支持的断言。</div>`;
+        <div class="muted">先验只看最终断言，后验看完整生成上下文；Δμ 是上下文把信念推动的幅度。
+          惊奇度高说明信息量大，<b>不等于</b>高价值新发现——证据证伪同样产生高惊奇度。</div>`;
     } else if (sp.note || sp.error) {
       html += `<div class="subhead">贝叶斯惊奇度</div>
         <p class="muted">${esc(sp.note || sp.error)}</p>`;
-    } else {
-      // 有一侧没有结果时，说明原因，避免看起来"算了但没显示"
-      const notes = [sp.internal_surprise?.note, sp.external_surprise?.note]
-        .filter(Boolean);
-      if (notes.length) {
-        html += `<div class="subhead">贝叶斯惊奇度</div>
-          <p class="muted">${notes.map((n) => esc(n)).join('；')}</p>`;
-      }
     }
   }
 
@@ -1702,19 +1799,6 @@ function renderReason(r) {
 }
 
 /* ------------------------------ 批量推理 ------------------------------ */
-
-const genQueries = (count) => post('/api/query-set', {
-  kg: state.kg, count, seed: 42, min_degree: 3,
-});
-
-$('#br-gen').addEventListener('click', async () => {
-  try {
-    const d = await genQueries(20);
-    $('#br-queries').value = d.queries.join('\n');
-    $('#br-gen-info').textContent = `已生成 ${d.n} 个候选问题（${d.kg}，seed=${d.seed}）`;
-    toast('已生成候选问题，建议人工筛选后使用', 'ok');
-  } catch (e) { toast('生成失败: ' + e.message, 'err'); }
-});
 
 $('#br-run').addEventListener('click', async () => {
   const queries = lines($('#br-queries').value);
@@ -1726,8 +1810,10 @@ $('#br-run').addEventListener('click', async () => {
       queries, kg: state.kg,
       max_iterations: Number($('#br-iters').value) || 3,
       assertion_threshold: Number($('#br-thresh').value) || 0.6,
-      cross_validate: $('#br-cv').checked,
-      provider: state.provider || null,
+      ...llmPayload(),
+      mechanism_retrieval_external: $('#br-mech-ext').checked,
+      surprise: $('#br-surprise').checked,
+      surprise_samples: Number($('#br-surprise-n').value) || 30,
       compare_hyperedge: $('#br-compare').checked,
       use_hyperedge: true,
     });
@@ -1743,8 +1829,11 @@ function renderBatchReason(r) {
   for (const [key, label] of [['with_hyperedge', '含超边'], ['without_hyperedge', '不含超边']]) {
     const g = s[key];
     if (!g) continue;
-    cards.push([label + ' 内部断言支持率', pct(g.assertion_support_rate_mean), `n=${g.n}`]);
+    cards.push([label + ' 断言支持率', pct(g.assertion_support_rate_mean), `n=${g.n}`]);
     cards.push([label + ' 达标率', pct(g.threshold_rate), '']);
+    const sc = g.source_counts || {};
+    cards.push([label + ' 依据来源', `${sc.internal ?? 0} / ${sc.external ?? 0}`,
+                `内部/外部，无依据 ${sc.none ?? 0}`]);
   }
   $('#br-summary').innerHTML = cards.map(([k, v, sub, accent]) =>
     `<div class="card${accent ? ' accent' : ''}"><div class="k">${esc(k)}</div>
@@ -1752,18 +1841,17 @@ function renderBatchReason(r) {
 
   const rows = r.records || [];
   $('#br-table').innerHTML = `<table><thead><tr>
-      <th class="num">#</th><th>配置</th><th>问题</th><th class="num">内部断言支持率</th>
-      <th class="num">断言数</th><th class="num">置信度</th><th class="num">迭代</th><th class="num">外部支持率</th><th class="num">耗时(s)</th><th>错误</th>
+      <th class="num">#</th><th>配置</th><th>问题</th><th class="num">断言支持率</th>
+      <th class="num">断言数</th><th class="num">迭代轮次</th><th class="num">依据来源</th><th class="num">耗时(s)</th><th>错误</th>
     </tr></thead><tbody>
     ${rows.map((x, i) => `<tr>
       <td class="num">${i + 1}</td>
-      <td><span class="tag ${x.use_hyperedge ? 'tag-green' : ''}">${x.use_hyperedge ? '含超边' : '二元'}</span></td>
+      <td><span class="tag ${x.use_hyperedge ? 'tag-green' : ''}">${x.use_hyperedge ? '含超边' : '不含超边'}</span></td>
       <td>${esc(x.query)}</td>
       <td class="num">${pct(x.assertion_support_rate)}</td>
       <td class="num">${x.n_supported ?? '—'}/${x.n_assertions ?? '—'}</td>
-      <td class="num">${num(x.confidence, 3)}</td>
       <td class="num">${x.iterations ?? '—'}</td>
-      <td class="num">${pct(x.external_assertion_support_rate)}</td>
+      <td class="num">${(x.source_counts || {}).internal ?? 0} / ${(x.source_counts || {}).external ?? 0}</td>
       <td class="num">${num(x.elapsed_seconds, 1)}</td>
       <td>${x.error ? `<span class="tag tag-red">${esc(String(x.error).slice(0, 60))}</span>` : ''}</td>
     </tr>`).join('')}</tbody></table>`;
@@ -1775,102 +1863,37 @@ $('#br-download').addEventListener('click', () => {
   window.open('/api/files/download?rel=' + encodeURIComponent(rel));
 });
 
-/* ------------------------------ 批量假说表 ------------------------------ */
-
-$('#b-run').addEventListener('click', async () => {
-  const quotas = {};
-  const map = {
-    disease: '#b-q-disease', phenotype: '#b-q-phenotype', drug: '#b-q-drug',
-    protein: '#b-q-protein', process: '#b-q-process', gene: '#b-q-gene',
-    anatomy: '#b-q-anatomy', environmental_factor: '#b-q-env',
-  };
-  for (const [k, sel] of Object.entries(map)) {
-    const v = Number($(sel).value);
-    if (v > 0) quotas[k] = v;
-  }
-  const btn = $('#b-run'); btn.disabled = true;
-  clearBox('#b-summary'); clearBox('#b-table'); clearBox('#b-files');
-  try {
-    const job = await post('/api/batch-hypotheses', {
-      kg: state.kg,
-      count: Number($('#b-count').value) || 100,
-      keywords: $('#b-keywords').value.split(/[\s,，]+/).filter(Boolean),
-      scope_text: $('#b-scope').value.trim(),
-      quotas,
-      include_llm: $('#b-llm').checked,
-      llm_count: Number($('#b-llmcount').value) || 0,
-      provider: state.provider || null,
-      validate_external: $('#b-validate').checked,
-      max_validate: Number($('#b-maxval').value) || 0,
-      prefix: $('#b-prefix').value.trim() || 'batch',
-      title: $('#b-title').value.trim() || '批量假说清单',
-    });
-    runJob('batch', job, btn);
-  } catch (e) { btn.disabled = false; toast('提交失败: ' + e.message, 'err'); }
-});
-
-function renderBatchHyp(r) {
-  if (!r) return;
-  state.lastBatchFile = (r.files || {}).json || '';
-  const s = r.summary || {};
-  const cards = [
-    ['假说总数', s.n_hypotheses ?? 0, '', true],
-    ['二元关系', s.n_binary ?? 0, ''],
-    ['超边', s.n_hyperedge ?? 0, ''],
-    ['平均内部置信度', num(s.mean_internal_confidence, 3), ''],
-    ['已外部核验', `${s.n_externally_validated ?? 0}/${s.n_hypotheses ?? 0}`, ''],
-    ['外部断言支持率', pct(s.external_assertion_support_rate), ''],
-    ['平均排序分（启发式，非指标）', num(s.mean_rank_score, 3), ''],
-  ];
-  $('#b-summary').innerHTML = cards.map(([k, v, sub, accent]) =>
-    `<div class="card${accent ? ' accent' : ''}"><div class="k">${esc(k)}</div>
-      <div class="v">${esc(v)}</div><div class="s">${esc(sub)}</div></div>`).join('');
-
-  const labels = {
-    json: '完整 JSON',
-    lab_csv: '实验挑选表 (CSV)', markdown: '可读清单 (MD)',
-  };
-  const links = r.file_links || {};
-  $('#b-files').innerHTML = Object.entries(links).map(([k, rel]) =>
-    `<a class="btn btn-sm" href="/api/files/download?rel=${encodeURIComponent(rel)}">下载 ${esc(labels[k] || k)}</a>`
-  ).join('') + `<span class="muted">输出目录：${esc(r.out_dir || '')}</span>`;
-
-  const rows = (r.records || []).slice(0, 400);
-  $('#b-table').innerHTML = `<table><thead><tr>
-      <th>#</th><th>假说</th><th>类型</th><th>机制锚点</th>
-      <th class="num">内部置信</th><th class="num">外部核验</th><th class="num">排序分※</th>
-    </tr></thead><tbody>
-    ${rows.map((x, i) => {
-      const ev = x.external_validation || {};
-      return `<tr>
-        <td class="num">${i + 1}</td>
-        <td>${esc(x.statement)}</td>
-        <td><span class="tag">${esc(x.hypothesis_type)}</span></td>
-        <td>${esc((x.mechanism_anchors || []).join(', '))}</td>
-        <td class="num">${num(x.internal_confidence, 3)}</td>
-        <td>${ev.judgment ? verdictTag(ev.judgment, VERDICT_ZH[ev.judgment]) : '—'}</td>
-        <td class="num"><b>${num(x.rank_score, 3)}</b></td>
-      </tr>`;
-    }).join('')}</tbody></table>
-    <p class="muted">※ 排序分是启发式抽样/排序分数，**不是论文指标**，也不参与内部/外部断言支持率与达标率的计算。</p>`;
-}
-
 /* ------------------------------ 外部断言核验 ------------------------------ */
 
+// 断言类型二选一：只显示当前类型对应的输入框
+function syncAssertionKind() {
+  const isHyper = $('#v-kind-hyper').checked;
+  $('#v-hyper-fields').style.display = isHyper ? '' : 'none';
+  $('#v-binary-fields').style.display = isHyper ? 'none' : '';
+}
+$$('input[name="v-kind"]').forEach((el) => el.addEventListener('change', syncAssertionKind));
+syncAssertionKind();
+
 $('#v-run').addEventListener('click', async () => {
-  const ents = $('#v-ents').value.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+  const isHyper = $('#v-kind-hyper').checked;
   const body = {
-    kind: ents.length ? 'hyperedge' : 'binary',
+    kind: isHyper ? 'hyperedge' : 'binary',
     head: $('#v-head').value.trim(),
     relation: $('#v-rel').value.trim(),
     tail: $('#v-tail').value.trim(),
-    description: $('#v-desc') ? $('#v-desc').value.trim() : '',
+    description: $('#v-desc').value.trim(),
     max_iterations: Number($('#v-iters').value) || 20,
     enable_web_search: $('#v-web').checked,
   };
-  if (ents.length) { body.entities = ents; body.head = ''; body.tail = ''; }
-  if (!ents.length && (!body.head || !body.tail)) {
-    toast('请填写头尾实体，或提供超边实体列表', 'err'); return;
+  if (isHyper) {
+    const ents = $('#v-ents').value.split(/[,，、]/).map((s) => s.trim()).filter(Boolean);
+    if (ents.length < 3) {
+      toast('超边至少需要 3 个成员实体', 'err'); return;
+    }
+    body.entities = ents;
+    body.head = ''; body.relation = ''; body.tail = '';
+  } else if (!body.head || !body.tail) {
+    toast('请填写头实体与尾实体', 'err'); return;
   }
   const btn = $('#v-run'); btn.disabled = true;
   $('#v-result').innerHTML = '<p class="muted">正在调用外部核验智能体…</p>';
@@ -1933,14 +1956,6 @@ function renderSources() {
 
 /* ------------------------------ 联网检索基线 ------------------------------ */
 
-$('#w-from-graph').addEventListener('click', async () => {
-  try {
-    const d = await genQueries(10);
-    $('#w-queries').value = d.queries.join('\n');
-    toast(`已填入 ${d.n} 个候选问题`, 'ok');
-  } catch (e) { toast('生成失败: ' + e.message, 'err'); }
-});
-
 $('#w-run').addEventListener('click', async () => {
   const queries = lines($('#w-queries').value);
   if (!queries.length) { toast('请输入至少一个问题', 'err'); return; }
@@ -1949,8 +1964,8 @@ $('#w-run').addEventListener('click', async () => {
   try {
     const job = await post('/api/baseline/web', {
       queries,
-      provider: state.provider || null,
-      max_iterations: Number($('#w-iters').value) || 8,
+      ...llmPayload(),
+      max_iterations: Number($('#w-iters').value) || 20,
     });
     runJob('web', job, btn);
   } catch (e) { btn.disabled = false; toast('提交失败: ' + e.message, 'err'); }
@@ -1982,19 +1997,12 @@ function renderWeb(r) {
 
 /* ------------------------------ 四方法对比 ------------------------------ */
 
-$('#c-gen').addEventListener('click', async () => {
-  try {
-    const d = await genQueries(20);
-    $('#c-queries').value = d.queries.join('\n');
-    $('#c-gen-info').textContent = `已生成 ${d.n} 个候选问题（seed=${d.seed}），建议人工筛选`;
-    toast('已生成候选问题', 'ok');
-  } catch (e) { toast('生成失败: ' + e.message, 'err'); }
-});
-
 $('#c-run').addEventListener('click', async () => {
   const queries = lines($('#c-queries').value);
   if (!queries.length) { toast('请输入评测问题', 'err'); return; }
   const methods = [];
+  // 顺序与 scripts/evaluate_comparison.py 的 METHOD_ORDER 一致
+  if ($('#c-none').checked) methods.push('none');
   if ($('#c-web').checked) methods.push('web');
   if ($('#c-rag').checked) methods.push('rag');
   if ($('#c-binary').checked) methods.push('binary');
@@ -2006,16 +2014,13 @@ $('#c-run').addEventListener('click', async () => {
   try {
     const job = await post('/api/comparison', {
       queries, kg: state.kg, methods,
-      provider: state.provider || null,
+      ...llmPayload(),
       iterations: Number($('#c-iters').value) || 3,
       threshold: Number($('#c-thresh').value) || 0.6,
       top_k: Number($('#c-topk').value) || 5,
       rag_source: $('#c-ragsource').value,
       web_iterations: Number($('#c-webiters').value) || 8,
-      verify_iterations: Number($('#c-verifyiters').value) || 20,
-      verify_web: $('#c-verifyweb').checked,
-      internal_verify: $('#c-internal').checked,
-      mechanism_retrieval: $('#c-mech')?.checked || false,
+      mechanism_retrieval_external: $('#c-mech-ext').checked,
       surprise: $('#c-surprise').checked,
       surprise_samples: Number($('#c-surprise-n').value) || 30,
       bootstrap: Number($('#c-bootstrap').value) || 2000,
@@ -2027,16 +2032,18 @@ $('#c-run').addEventListener('click', async () => {
 });
 
 const FIGURE_TITLES = {
-  support_rate_distribution: '断言支持率分布（外部 / 内部）',
+  support_rate_distribution: '断言支持率分布',
   threshold_rate: '达标率（Wilson 95% CI）',
-  novelty_quadrant: '新颖性象限构成',
+  source_share: '依据来源（内部 / 外部 / 无依据）',
   surprise_distribution: '贝叶斯惊奇度分布',
 };
+
+//: 论文级图的统一小标题（renderComparison 与 figGrid 两处共用一份文案）
+const FIGURE_HEADING = '论文级图（矢量 SVG/PDF）';
 
 function renderComparison(r) {
   if (!r) return;
   state.lastComparisonMd = r.table_md || '';
-  state.lastComparisonFiles = r.files || {};
 
   let html = '';
 
@@ -2044,7 +2051,7 @@ function renderComparison(r) {
   const figs = r.figures || {};
   const figNames = Object.keys(figs);
   if (figNames.length) {
-    html += `<div class="subhead">论文级图（矢量 SVG/PDF 可直接进论文）</div><div class="fig-grid">`;
+    html += `<div class="subhead">${FIGURE_HEADING}</div><div class="fig-grid">`;
     for (const name of figNames) {
       const fmts = figs[name] || {};
       // 优先内嵌 SVG：矢量图放大到 4K 投影也不糊；PNG 只留给下载。
@@ -2066,14 +2073,12 @@ function renderComparison(r) {
 
   // 2) 分布统计（含置信区间与显著性）
   const st = r.statistics || {};
-  const extDist = (st.external_assertion_support_rate || {}).distributions || {};
-  const intDist = (st.internal_assertion_support_rate || {}).distributions || {};
-  const comparisons = (st.external_assertion_support_rate || {}).comparisons || [];
-  if (Object.keys(extDist).length) {
+  const supDist = (st.assertion_support_rate || {}).distributions || {};
+  const comparisons = (st.assertion_support_rate || {}).comparisons || [];
+  if (Object.keys(supDist).length) {
     const rows = [];
-    for (const m of (st.method_order || Object.keys(extDist))) {
-      const e = extDist[m] || {};
-      const i = intDist[m] || {};
+    for (const m of (st.method_order || Object.keys(supDist))) {
+      const e = supDist[m] || {};
       const thr = (st.threshold_rate || {})[m] || {};
       const fmtCI = (d) => (d.ci_low == null ? '—'
         : `${num(d.mean, 3)} [${num(d.ci_low, 3)}, ${num(d.ci_high, 3)}]`);
@@ -2081,7 +2086,6 @@ function renderComparison(r) {
         <td><b>${esc(METHOD_LABELS[m] || m)}</b></td>
         <td class="num">${e.mean == null ? 'N/A' : `${num(e.mean, 3)} ± ${num(e.std, 3)}`}</td>
         <td class="num">${e.ci_low == null ? 'N/A' : fmtCI(e)}</td>
-        <td class="num">${i.mean == null ? 'N/A' : `${num(i.mean, 3)} ± ${num(i.std, 3)}`}</td>
         <td class="num">${thr.rate == null ? 'N/A'
           : `${num(thr.rate, 3)} [${num(thr.ci_low, 3)}, ${num(thr.ci_high, 3)}]`}</td>
         <td class="num">${e.n ?? '—'}</td>
@@ -2089,8 +2093,8 @@ function renderComparison(r) {
     }
     html += `<div class="subhead">分布统计（均值 ± 标准差 / 95% 置信区间）</div>
       <div class="table-wrap"><table><thead><tr>
-        <th>方法</th><th class="num">外部断言支持率</th><th class="num">外部 95% CI</th>
-        <th class="num">内部断言支持率</th><th class="num">达标率 [Wilson CI]</th><th class="num">n</th>
+        <th>方法</th><th class="num">断言支持率</th><th class="num">95% CI</th>
+        <th class="num">达标率 [Wilson CI]</th><th class="num">n</th>
       </tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   }
 
@@ -2155,7 +2159,7 @@ function dlBtn(rel, label) {
 function figGrid(figures, titles) {
   const names = Object.keys(figures || {});
   if (!names.length) return '';
-  let html = `<div class="subhead">论文级图（矢量 SVG/PDF 可直接进论文）</div><div class="fig-grid">`;
+  let html = `<div class="subhead">${FIGURE_HEADING}</div><div class="fig-grid">`;
   for (const name of names) {
     const fmts = figures[name] || {};
     // 优先内嵌 SVG：矢量图放大到 4K 投影也不糊；PNG 只留给下载。
@@ -2190,9 +2194,17 @@ function fmtNum(v, digits = 4) { return v == null ? '—' : num(v, digits); }
 $('#sq-run').addEventListener('click', async () => {
   const btn = $('#sq-run'); btn.disabled = true;
   clearBox('#sq-table'); clearBox('#sq-figures');
+  // 勾几份就统计几份；一份时后端保持原来的单图模式
+  const kgs = checkedKgs('#sq-kg-list');
+  if (!kgs.length) {
+    btn.disabled = false;
+    toast('请至少勾选一份图谱', 'err');
+    return;
+  }
   try {
     const job = await post('/api/stats/quality', {
-      kg: state.kg,
+      kg: kgs[0],
+      kgs,
       bins: Number($('#sq-bins').value) || 10,
       figures: $('#sq-figures-on').checked,
     });
@@ -2202,39 +2214,69 @@ $('#sq-run').addEventListener('click', async () => {
 
 function renderQualityStats(r) {
   if (!r) return;
-  const summary = r.summary || {};
-  const counts = r.counts || {};
+  const names = r.kgs || [r.kg];
+  const multi = names.length > 1;
 
-  let html = `<div class="subhead">三维度指标（均值 ± 标准差，含分位数）</div>
-    <div class="muted">条目数：实体 ${counts.entity || 0} · 二元关系 ${counts.binary || 0} · 超边 ${counts.hyperedge || 0}</div>
-    <div class="table-wrap"><table><thead><tr>
+  const rowsOf = (summary) => {
+    let out = '';
+    for (const [t, metrics] of Object.entries(summary || {})) {
+      for (const [m, d] of Object.entries(metrics || {})) {
+        out += `<tr>
+          <td>${esc(ITEM_LABELS[t] || t)}</td>
+          <td>${esc(METRIC_LABELS[m] || m)}</td>
+          <td class="num">${d.n || 0}</td>
+          <td class="num">${d.mean == null ? '—' : `${fmtNum(d.mean)} ± ${fmtNum(d.std)}`}</td>
+          <td class="num">${fmtNum(d.median)}</td>
+          <td class="num">${fmtNum(d.p25)}</td>
+          <td class="num">${fmtNum(d.p75)}</td>
+          <td class="num">${d.min == null ? '—' : `${num(d.min, 3)} / ${num(d.max, 3)}`}</td>
+        </tr>`;
+      }
+    }
+    return out;
+  };
+  const tableHead = `<thead><tr>
       <th>条目类型</th><th>指标</th><th class="num">n</th><th class="num">均值 ± 标准差</th>
       <th class="num">中位数</th><th class="num">P25</th><th class="num">P75</th>
       <th class="num">最小 / 最大</th>
-    </tr></thead><tbody>`;
-  for (const [t, metrics] of Object.entries(summary)) {
-    for (const [m, d] of Object.entries(metrics || {})) {
-      html += `<tr>
-        <td>${esc(ITEM_LABELS[t] || t)}</td>
-        <td>${esc(METRIC_LABELS[m] || m)}</td>
-        <td class="num">${d.n || 0}</td>
-        <td class="num">${d.mean == null ? '—' : `${fmtNum(d.mean)} ± ${fmtNum(d.std)}`}</td>
-        <td class="num">${fmtNum(d.median)}</td>
-        <td class="num">${fmtNum(d.p25)}</td>
-        <td class="num">${fmtNum(d.p75)}</td>
-        <td class="num">${d.min == null ? '—' : `${num(d.min, 3)} / ${num(d.max, 3)}`}</td>
-      </tr>`;
+    </tr></thead>`;
+
+  let html = '';
+  if (multi) {
+    // 多份：先给规模对比，再逐份给三维指标
+    const scale = names.map((n) => {
+      const cc = (r.counts_by_kg || {})[n] || {};
+      return `<tr><td>${esc(n)}</td><td class="num">${cc.entity || 0}</td>
+        <td class="num">${cc.binary || 0}</td><td class="num">${cc.hyperedge || 0}</td></tr>`;
+    }).join('');
+    html += `<div class="subhead">规模对比（${names.length} 份图谱）</div>
+      <div class="table-wrap"><table><thead><tr><th>图谱</th>
+        <th class="num">实体</th><th class="num">二元关系</th><th class="num">超边</th>
+      </tr></thead><tbody>${scale}</tbody></table></div>`;
+    for (const n of names) {
+      html += `<div class="subhead">${esc(n)} · 三维度指标</div>
+        <div class="table-wrap"><table>${tableHead}
+        <tbody>${rowsOf((r.summary_by_kg || {})[n])}</tbody></table></div>`;
     }
+  } else {
+    const counts = r.counts || {};
+    html += `<div class="subhead">三维度指标（均值 ± 标准差，含分位数）</div>
+      <div class="muted">条目数：实体 ${counts.entity || 0} · 二元关系 ${counts.binary || 0} · 超边 ${counts.hyperedge || 0}</div>
+      <div class="table-wrap"><table>${tableHead}<tbody>${rowsOf(r.summary)}</tbody></table></div>`;
   }
-  html += `</tbody></table></div>`;
   html += `<div class="row">${dlBtn((r.files || {}).csv, '明细 CSV')}${dlBtn((r.files || {}).json, '统计 JSON')}</div>`;
   $('#sq-table').innerHTML = html;
 
-  $('#sq-figures').innerHTML = figGrid(r.figures, {
-    confidence: '置信度分布（按条目类型）',
-    clarity: '清晰度分布（按条目类型）',
-    relevance: '相关性分布（按条目类型）',
-  }) + rawJsonBlock(r.distributions, '分箱直方图数据');
+  // 图标题：单份时按条目类型；多份时是"指标 × 条目类型"的多组对比
+  const labels = { overview: '总览：三维指标 + 数量（折线，横轴为各图谱）' };
+  for (const [m, zh] of Object.entries(METRIC_LABELS)) labels[m] = `${zh}分布（按条目类型）`;
+  for (const [m, zh] of Object.entries(METRIC_LABELS)) {
+    for (const [t, tz] of Object.entries(ITEM_LABELS)) {
+      labels[`${m}__${t}`] = `${zh} · ${tz}（多组对比）`;
+    }
+  }
+  $('#sq-figures').innerHTML = figGrid(r.figures, labels)
+    + rawJsonBlock(r.distributions, '分箱直方图数据');
 }
 
 /* 2) 冲突与重复 */
@@ -2247,7 +2289,7 @@ $('#sc-run').addEventListener('click', async () => {
       kg: state.kg,
       hyperedge_threshold: Number($('#sc-thresh').value) || 0.5,
       use_llm: $('#sc-llm').checked,
-      provider: state.provider || null,
+      ...llmPayload(),
     });
     runJob('stats-conflict', job, btn);
   } catch (e) { btn.disabled = false; toast('提交失败: ' + e.message, 'err'); }
@@ -2346,7 +2388,7 @@ $('#sv-run').addEventListener('click', async () => {
       concurrency: Number($('#sv-conc').value) || 3,
       max_iterations: Number($('#sv-iters').value) || 20,
       web_search: $('#sv-web').checked,
-      provider: state.provider || null,
+      ...llmPayload(),
     });
     runJob('stats-verify', job, btn);
   } catch (e) { btn.disabled = false; toast('提交失败: ' + e.message, 'err'); }
@@ -2385,7 +2427,7 @@ function renderVerifyStats(r) {
     if (!Array.isArray(rows) || !rows.length) continue;
     html += `<div class="subhead">${esc(ITEM_LABELS[t] || t)} 逐条明细</div>
       <div class="table-wrap"><table><thead><tr>
-        <th>断言</th><th>判定</th><th class="num">置信</th><th>用到的工具</th><th>理由</th>
+        <th>断言</th><th>判定</th><th class="num">置信度</th><th>用到的工具</th><th>理由</th>
       </tr></thead><tbody>`;
     for (const row of rows) {
       const stmt = row.statement || row.name || row.triple || row.description || '';
@@ -2419,7 +2461,7 @@ $('#bc-run').addEventListener('click', async () => {
       single_agent: single, karma, ours,
       verify: $('#bc-verify').checked,
       sample: Number($('#bc-sample').value) || 100,
-      provider: state.provider || null,
+      ...llmPayload(),
     });
     runJob('baseline-compare', job, btn);
   } catch (e) { btn.disabled = false; toast('提交失败: ' + e.message, 'err'); }
@@ -2468,13 +2510,17 @@ $('#bc-copy').addEventListener('click', async () => {
 const JOB_VIEW_BY_KIND = {
   reason: 'reason',
   reason_batch: 'batch-reason',
-  batch_hypotheses: 'batch',
   web_baseline: 'web',
   comparison: 'comparison',
   stats_quality: 'stats-quality',
   stats_conflict: 'stats-conflict',
   stats_verify: 'stats-verify',
   baseline_compare: 'baseline-compare',
+};
+
+//: 后端任务状态 -> 中文（列表里不再直接印 running / succeeded 这类英文）
+const JOB_STATUS_ZH = {
+  queued: '进行中', running: '进行中', succeeded: '已完成', failed: '失败', cancelled: '已中止',
 };
 
 /**
@@ -2504,7 +2550,8 @@ window.openJobResult = async function (jobId, view) {
 async function refreshJobs() {
   try {
     const d = await api('/api/jobs?limit=200');
-    const running = d.items.filter((j) => j.status === 'running' || j.status === 'pending').length;
+    const isLive = (j) => j.status === 'running' || j.status === 'queued';
+    const running = d.items.filter(isLive).length;
     const shown = d.items.slice(0, 50);
     $('#jobs-count').textContent = d.items.length
       ? `共 ${d.items.length} 个，其中运行中 ${running} 个`
@@ -2514,10 +2561,10 @@ async function refreshJobs() {
       return `
       <div class="item">
         <div class="item-head">
-          <span class="item-title">${esc(j.kind)} <span class="mono">${esc(j.job_id)}</span></span>
+          <span class="item-title">${esc(VIEW_TITLES[view] || j.kind)} <span class="mono">${esc(j.job_id)}</span></span>
           <span class="tag ${j.status === 'succeeded' ? 'tag-green'
             : j.status === 'failed' ? 'tag-red'
-            : j.status === 'running' ? 'tag-warn' : ''}">${esc(j.status)}</span>
+            : j.status === 'running' ? 'tag-warn' : ''}">${esc(JOB_STATUS_ZH[j.status] || j.status)}</span>
         </div>
         <div class="item-sub">${esc(j.message || '')} · 进度 ${(j.progress * 100).toFixed(0)}%
           · 耗时 ${j.elapsed}s ${j.error ? ' · ' + esc(String(j.error).slice(0, 120)) : ''}</div>
@@ -2526,6 +2573,11 @@ async function refreshJobs() {
           <div class="row" style="margin-top:6px">
             <button class="btn-mini"
               onclick="openJobResult(${jsArg(j.job_id)}, ${jsArg(view)})">查看结果</button>
+          </div>` : ''}
+        ${isLive(j) ? `
+          <div class="row" style="margin-top:6px">
+            <button class="btn-mini btn-danger"
+              onclick="cancelJob(${jsArg(j.job_id)}, this)">中止任务</button>
           </div>` : ''}
         ${j.logs?.length ? `<details><summary>日志 (${j.logs.length})</summary>
           <div class="job-logs">${j.logs.slice(-40).map((l) => `<div>${esc(l.msg)}</div>`).join('')}</div>
@@ -2640,7 +2692,6 @@ async function refreshConfig() {
         extraction_judgments: c.external_verification.extraction_judgments,
         hyperedge_policy: c.external_verification.hyperedge_policy,
       }) +
-      sec('批量假说综合排序权重', c.batch_rank_weights) +
       sec('流水线关键阈值', c.pipeline);
     if ($('#view-validate').classList.contains('active')) renderSources();
   } catch (e) {
@@ -2663,6 +2714,9 @@ window.addEventListener('resize', () => {
 });
 
 (async function init() {
+  loadLLMSettings();
+  syncLLMInputs();
+  fillLLMDefaults();
   // 顺序有讲究：
   //   1) 先把上次选的 KG 带进健康检查 —— 下拉的 option 要等它填好，
   //      否则 restoreForm 恢复 #kg-select 时没有对应 option，赋值会失败；
@@ -2673,6 +2727,7 @@ window.addEventListener('resize', () => {
   await refreshHealth(false, saved['kg-select'] || '');
   restoreForm();
   syncFormState();
+  syncAssertionKind();
   await resumeJobs();
   setInterval(() => refreshHealth(true), 30000);
 })();

@@ -18,7 +18,7 @@ from ..data_types import (
     source_chunk_ids as _chunk_ids_of,
 )
 from ..llm_factory import LLMFactory
-from ..config import compute_quality_score
+from ..config import compute_quality_score, canonical_entity_type
 
 logger = logging.getLogger(__name__)
 
@@ -50,12 +50,20 @@ class CorrectionOutput(BaseModel):
             return "rewrite"
         return v
 
-    @field_validator('entity_type', mode='before')
+    @field_validator('entity_type')
     @classmethod
-    def validate_entity_type(cls, v: str) -> str:
-        if v is None:
+    def validate_entity_type(cls, v: Optional[str]) -> Optional[str]:
+        """把修正后的实体类型收敛到合法类型键（未知 → 兜底类别 ``Other``）。
+
+        **这是"越界实体类型"泄漏进 KG 的那个口子**：本字段原先没有校验，LLM 在修正
+        MEDIUM 项时直接吐回 ``TIME_POINT`` / ``MeasurementMethod`` / ``organic_substrate``
+        这类体系外的词，被 ``_correct_item`` 原样写进 `entity_type`。留空（``None``）
+        表示"没改类型"，由调用方保留原值。
+        """
+        v = (v or "").strip()
+        if not v:
             return None
-        return v
+        return canonical_entity_type(v)
 
 
 @dataclass
@@ -360,7 +368,12 @@ class EvaluatorAgent(BaseAgent):
             logger.warning(f"[{self.name}] Correction failed for {item_type}: {e}")
             return None, "failed"
 
-    async def _llm_triple_score(self, prompt: str) -> Tuple[float, float, float]:
+    async def _llm_triple_score(self, prompt: str) -> Optional[Tuple[float, float, float]]:
+        """返回 (confidence, clarity, relevance)；调用或解析失败返回 ``None``。
+
+        失败时**不要**返回 ``(0.0, 0.0, 0.0)``：那会把 0 当成真实评分写进条目、
+        同时把 has_* 标成 True，"评过但是 0 分"和"根本没评上"就再也分不开了。
+        """
         try:
             llm = self._build_llm(temperature=0.0)
             structured_llm = llm.with_structured_output(TripleScore, include_raw=True)
@@ -371,7 +384,7 @@ class EvaluatorAgent(BaseAgent):
             return response.confidence, response.clarity, response.relevance
         except Exception as e:
             logger.warning(f"[{self.name}] LLM triple scoring failed: {e}")
-            return 0.0, 0.0, 0.0
+            return None
 
     async def _evaluate_one(self, item: Any) -> EvalResult:
         self._ensure_properties(item)
@@ -409,26 +422,26 @@ class EvaluatorAgent(BaseAgent):
                     "Return three scores between 0 and 1."
                 )
 
-            new_conf, new_clar, new_rel = await self._llm_triple_score(prompt)
-
-            if isinstance(item, KGEntity):
-                item.quality.confidence = new_conf
-                item.quality.clarity = new_clar
-                item.quality.relevance = new_rel
-                item.quality.has_confidence = True
-                item.quality.has_clarity = True
-                item.quality.has_relevance = True
+            scored = await self._llm_triple_score(prompt)
+            # 只有真拿到分数才写回。调用失败时保持原值，下一轮还能重评。
+            if scored is not None:
+                new_conf, new_clar, new_rel = scored
+                if isinstance(item, KGEntity):
+                    item.quality.confidence = new_conf
+                    item.quality.clarity = new_clar
+                    item.quality.relevance = new_rel
+                    item.quality.has_confidence = True
+                    item.quality.has_clarity = True
+                    item.quality.has_relevance = True
+                else:
+                    item.confidence = new_conf
+                    item.clarity = new_clar
+                    item.relevance = new_rel
+                    item.has_confidence = True
+                    item.has_clarity = True
+                    item.has_relevance = True
                 conf, clarity, relevance = new_conf, new_clar, new_rel
-            else:
-                item.confidence = new_conf
-                item.clarity = new_clar
-                item.relevance = new_rel
-                item.has_confidence = True
-                item.has_clarity = True
-                item.has_relevance = True
-                conf, clarity, relevance = new_conf, new_clar, new_rel
-
-            item.properties["score_source"] = "evaluator"
+                item.properties["score_source"] = "evaluator"
 
         score = self._aggregate(conf, clarity, relevance)
         tier = self._get_tier(score)

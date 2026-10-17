@@ -43,8 +43,8 @@ def main() -> int:
 
     # 核验必须是"智能体自己查"：默认不注入证据；不查就打回一次并如实上报
     v_src = (ROOT / "agent" / "validation" / "external_verifier.py").read_text(encoding="utf-8")
-    c.check("核验器不再走『预取注入』的默认路径（只有对照脚本用它）",
-            "prefetch: bool" not in v_src and "prefetch_unit" in v_src)
+    c.check("核验器不走预取注入（证据由智能体自己检索）",
+            "prefetch" not in v_src)
     c.check("零工具调用会被打回一次，并要求先检索",
             P.DEFAULT_NO_TOOL_CALL_RETRY == 1
             and "Do not answer from memory without tool output." in P.NO_TOOL_CALL_RETRY_PROMPT

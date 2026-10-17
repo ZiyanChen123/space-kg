@@ -131,9 +131,9 @@ def main() -> int:
             all(f"| {zh} | 数量 |" in text for zh in ("实体", "二元关系", "超边")), None)
     c.check("KARMA 实体置信度写 N/A（占位）而不是 0.5",
             "N/A（占位）" in text)
-    c.check("KARMA 超边数量是 0 而质量是 N/A",
-            "| 超边 | 数量 | 4 | 2 | 6 |" in text.replace("  ", " ")
-            or "超边 | 数量" in text, None)
+    c.check("KARMA 没有超边时，数量列写 N/A 而不是 0",
+            "| 超边 | 数量 | 2 | N/A | 3 |" in text,
+            [r for r in rows if r[0] == "超边" and r[1] == "数量"])
     c.check("没有跑抽样验证时不含加权准确率行", "加权准确率" not in text)
 
     # ---- CLI 端到端 ----

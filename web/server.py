@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -14,29 +15,26 @@ import platform
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from agent.logging_utils import setup_logging  # noqa: E402
 from web.jobs import JobContext, get_job_manager  # noqa: E402
 from web.kg_service import get_kg_service  # noqa: E402
 from web.schemas import (  # noqa: E402
     BaselineCompareRequest,
-    BatchHypothesisRequest,
     ComparisonRequest,
     ConflictDedupRequest,
     JobAccepted,
     LlmVerifyRequest,
     QualityStatsRequest,
-    QuerySetRequest,
     ReasoningBatchRequest,
     ReasoningRequest,
     ValidationRequest,
@@ -48,6 +46,18 @@ logger = logging.getLogger(__name__)
 STATIC_DIR = ROOT_DIR / "web" / "static"
 OUTPUT_DIR = ROOT_DIR / "output"
 
+#: 界面日志用的中文名。指标口径只有一份（agent.analysis.kg_stats），但那里只提供
+#: 英文标签（METRIC_LABELS_EN），所以这里补一层纯显示用的名字映射。
+_ITEM_ZH = {"entity": "实体", "binary": "二元关系", "hyperedge": "超边"}
+_METRIC_ZH = {"confidence": "置信度", "clarity": "清晰度", "relevance": "相关性"}
+
+#: 多图谱对比时给小提琴上色用的固定调色板（figures.py 的 METHOD_COLORS 只覆盖四种
+#: 方法名，消融组有十几个，用它会全落成同一个灰色）。
+_GROUP_PALETTE = [
+    "#4c72b0", "#dd8452", "#55a868", "#c44e52", "#8172b3", "#937860",
+    "#da8bc3", "#8c8c8c", "#ccb974", "#64b5cd", "#b07aa1", "#76b7b2",
+]
+
 app = FastAPI(
     title="空间生物学知识超图平台",
     description="多智能体知识超图构建 · 假说生成与外部断言核验 · 对比评测",
@@ -57,74 +67,65 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    # `allow_credentials=True` together with a wildcard origin is rejected by
-    # browsers and serves no purpose here (the API uses no cookies/session), while
-    # it did allow any web page to drive the local API cross-origin. The wildcard
-    # is intentional so the UI also works when published to a LAN address.
+    # `allow_credentials=True` with a wildcard origin is rejected by browsers and
+    # would let any web page drive the local API cross-origin; the API uses no
+    # cookies. The wildcard is intentional so the UI works on a LAN address.
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-# ======================================================================
 # 共享组件
-# ======================================================================
-
-_llm_factories: Dict[str, Any] = {}
+_llm_factories: Dict[tuple, Any] = {}
 
 
-def get_llm_factory(provider: Optional[str] = None):
-    key = (provider or "__default__").strip().lower() or "__default__"
+def get_llm_factory(endpoint=None):
+    """按接入点缓存 LLMFactory；endpoint 为空表示用 config/.env 的配置。"""
+    from agent.llm_factory import LLMFactory
+
+    key = endpoint.cache_key() if endpoint is not None else None
     if key in _llm_factories:
         return _llm_factories[key]
     try:
-        from agent.llm_factory import LLMFactory
-        factory = LLMFactory(provider=provider) if provider else LLMFactory()
+        factory = LLMFactory(endpoint=endpoint)
     except Exception as exc:
-        logger.warning("[Web] LLMFactory 初始化失败 (provider=%s): %s", provider, exc)
+        logger.warning("[Web] LLMFactory 初始化失败 (endpoint=%s): %s", key, exc)
         return None
     _llm_factories[key] = factory
     return factory
 
 
-_provider_cache: Dict[str, Any] = {"t": 0.0, "v": {}}
+def llm_defaults() -> Dict[str, Any]:
+    """界面预填用的接入点：服务器 config/.env 里当前生效的那一套。"""
+    factory = get_llm_factory()
+    if factory is None:
+        return {"base_url": "", "model": "", "has_api_key": False}
+    return {
+        "base_url": getattr(factory, "llm_base_url", "") or "",
+        "model": getattr(factory, "llm_model", "") or "",
+        "has_api_key": bool([k for k in (getattr(factory, "llm_api_keys", []) or []) if k]),
+        "embedding_model": getattr(factory, "embedding_model", "") or "",
+    }
+
+
+_llm_info_cache: Dict[str, Any] = {"t": 0.0, "v": {}}
 
 
 def _provider_info(refresh: bool = False) -> Dict[str, Any]:
-    if not refresh and time.time() - _provider_cache["t"] < 30:
-        return _provider_cache["v"]
-
-    info: Dict[str, Any] = {
-        "llm_available": False,
-        "provider": os.getenv("LLM_PROVIDER", "local"),
-        "model": "",
-        "embedding_available": False,
-        "tavily_available": bool(os.getenv("TAVILY_API_KEY", "").strip()),
-        "bioportal_available": bool(os.getenv("BIOPORTAL_API_KEY", "").strip()),
-        "providers": {},
-    }
-    for name in ("local", "icompify", "siliconflow"):
-        try:
-            f = get_llm_factory(name)
-            if f is None:
-                info["providers"][name] = {"configured": False}
-                continue
-            info["providers"][name] = {
-                "configured": bool(getattr(f, "llm_api_keys", [])),
-                "model": getattr(f, "llm_model", ""),
-                "base_url": getattr(f, "llm_base_url", ""),
-            }
-        except Exception:
-            info["providers"][name] = {"configured": False}
+    if not refresh and time.time() - _llm_info_cache["t"] < 30:
+        return _llm_info_cache["v"]
 
     factory = get_llm_factory()
-    if factory is not None:
-        info["llm_available"] = bool(getattr(factory, "llm_api_keys", []))
-        info["model"] = getattr(factory, "llm_model", "")
-        info["embedding_available"] = bool(getattr(factory, "embedding_api_keys", []))
-
-    _provider_cache.update(t=time.time(), v=info)
+    info: Dict[str, Any] = {
+        "llm_available": factory is not None,
+        **llm_defaults(),
+        "embedding_available": bool(getattr(factory, "embedding_api_keys", []) or [])
+        if factory is not None else False,
+        "tavily_available": bool(os.getenv("TAVILY_API_KEY", "").strip()),
+        "bioportal_available": bool(os.getenv("BIOPORTAL_API_KEY", "").strip()),
+    }
+    _llm_info_cache.update(t=time.time(), v=info)
     return info
 
 
@@ -137,19 +138,7 @@ def _job_accept(job) -> Dict[str, Any]:
     }
 
 
-def _progress_bridge(ctx: JobContext):
-    def _cb(frac: float, msg: str) -> None:
-        try:
-            ctx.set_progress(frac, msg)
-        except Exception:
-            pass
-    return _cb
-
-
-# ======================================================================
 # 基础端点
-# ======================================================================
-
 @app.get("/api/health")
 async def health(refresh: bool = False) -> Dict[str, Any]:
     service = get_kg_service()
@@ -160,23 +149,12 @@ async def health(refresh: bool = False) -> Dict[str, Any]:
         "platform": platform.platform(),
         "root": str(ROOT_DIR),
         "kgs": service.list_available(),
+        "llm": llm_defaults(),
         **_provider_info(refresh=refresh),
     }
 
 
-# ======================================================================
 # 知识图谱端点
-# ======================================================================
-
-@app.get("/api/kgs")
-async def list_kgs(include_per_document: bool = False) -> Dict[str, Any]:
-    service = get_kg_service()
-    return {
-        "items": service.list_available(include_per_document=include_per_document),
-        "default": service.default_name(),
-    }
-
-
 @app.post("/api/kg/load")
 async def load_kg(
     name: str = Query("", description="知识图谱名称"),
@@ -189,22 +167,6 @@ async def load_kg(
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"加载失败: {exc}")
-    return {
-        "name": loaded.name,
-        "n_entities": loaded.n_entities,
-        "n_binary_relations": loaded.n_binary,
-        "n_hyperedges": loaded.n_hyperedges,
-        "stats": loaded.stats,
-    }
-
-
-@app.get("/api/kg/stats")
-async def kg_stats(kg: str = Query("", description="知识图谱名称")) -> Dict[str, Any]:
-    service = get_kg_service()
-    try:
-        loaded = await asyncio.to_thread(service.load, kg)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
     return {
         "name": loaded.name,
         "n_entities": loaded.n_entities,
@@ -298,80 +260,13 @@ async def kg_types(kg: str = "") -> Dict[str, Any]:
     }
 
 
-@app.post("/api/query-set")
-async def api_query_set(req: QuerySetRequest) -> Dict[str, Any]:
-    service = get_kg_service()
-    try:
-        loaded = await asyncio.to_thread(service.load, req.kg)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-    return await asyncio.to_thread(
-        _build_query_set, loaded, req.count, req.seed, req.min_degree
-    )
-
-
-def _build_query_set(loaded, count: int, seed: int, min_degree: int) -> Dict[str, Any]:
-    import random
-
-    rng = random.Random(seed)
-    kg = loaded.interface
-
-    templates = {
-        "DISEASE": "What mechanisms link spaceflight exposure to {name}?",
-        "PHENOTYPE": "How does microgravity contribute to {name}?",
-        "BIOLOGICAL_PROCESS": "Does microgravity alter {name}, and through which pathways?",
-        "ANATOMY": "What are the effects of spaceflight on {name}?",
-        "PROTEIN": "What role does {name} play in microgravity-induced physiological changes?",
-        "GENE": "How is {name} regulated under microgravity conditions?",
-        "CELL": "How does simulated microgravity affect {name}?",
-        "CHEMICAL_OR_DRUG": "What is the evidence for using {name} to counter spaceflight-induced damage?",
-    }
-
-    candidates = []
-    for ent in loaded.data.get("knowledge_nodes", []):
-        name = (ent.get("name") or "").strip()
-        etype = (ent.get("type") or "").upper()
-        if not name or etype not in templates:
-            continue
-        deg = (len(kg.get_relations_from(name)) + len(kg.get_relations_to(name))
-               + len(kg.get_hyperedges_with_entity(name)))
-        if deg < min_degree:
-            continue
-        candidates.append({
-            "entity": name,
-            "type": etype,
-            "degree": deg,
-            "quality": (ent.get("quality") or {}).get("confidence"),
-            "query": templates[etype].format(name=name),
-        })
-
-    candidates.sort(key=lambda c: c["degree"], reverse=True)
-    head = candidates[: max(count * 4, count)]
-    rng.shuffle(head)
-    picked = head[:count]
-
-    return {
-        "kg": loaded.name,
-        "n": len(picked),
-        "count_requested": count,
-        "min_degree": min_degree,
-        "seed": seed,
-        "note": "自动生成的是候选问题，建议人工筛选后再用于正式评测。",
-        "items": picked,
-        "queries": [c["query"] for c in picked],
-    }
-
-
-# ======================================================================
 # 假说生成与推理
-# ======================================================================
-
 def _make_orchestrator(loaded, req, use_hyperedge: bool = True):
     from agent.reasoning import ReasoningOrchestrator
 
-    factory = get_llm_factory(req.provider)
+    factory = get_llm_factory(req.endpoint())
     if factory is None:
-        raise RuntimeError("LLM 不可用：请检查 config/.env 中的 LLM_PROVIDER 与服务地址")
+        raise RuntimeError("LLM 不可用：请检查界面上的 LLM 设置或 config/.env")
 
     kg_data = loaded.data
     if not use_hyperedge:
@@ -383,55 +278,64 @@ def _make_orchestrator(loaded, req, use_hyperedge: bool = True):
     mech = getattr(req, "mechanism_retrieval", False)
     mech_calls = getattr(req, "mechanism_retrieval_tool_calls", 8)
     mech_web = getattr(req, "mechanism_retrieval_web_search", True)
+    mech_ext = getattr(req, "mechanism_retrieval_external", True)
     if "mechanism_retrieval" not in _given:
         mech = None
     if "mechanism_retrieval_tool_calls" not in _given:
         mech_calls = None
     if "mechanism_retrieval_web_search" not in _given:
         mech_web = None
+    if "mechanism_retrieval_external" not in _given:
+        mech_ext = None
 
     return ReasoningOrchestrator(
         llm_factory=factory,
         kg_data=kg_data,
         max_iterations=req.max_iterations,
         assertion_threshold=req.assertion_threshold,
-        external_validation=req.cross_validate,
-        internal_verification=getattr(req, "internal_verify", False),
         surprise=getattr(req, "surprise", False),
         surprise_samples=getattr(req, "surprise_samples", 30),
         mechanism_retrieval=mech,
         mechanism_retrieval_tool_calls=mech_calls,
         mechanism_retrieval_web_search=mech_web,
+        mechanism_retrieval_external=mech_ext,
     )
+
+
+def _first_entity(row: Dict[str, Any]) -> str:
+    """明细行的显示名：取知识单元里的第一个实体。"""
+    unit = str(row.get("unit") or "")
+    return unit.split(")")[0].lstrip("(")[:60] or unit[:60]
 
 
 def _summarize_reason_result(loaded, query: str, result: Dict[str, Any]) -> Dict[str, Any]:
     ex = result.get("execution_result", {}) or {}
-    cv = result.get("external_validation") or {}
-    internal = ex.get("internal_verification") or {}
+    audit = result.get("audit") or {}
     return {
         "kg": loaded.name,
         "query": query,
         "result": result,
-        "assertion_support_rate": ex.get("assertion_support_rate", 0.0),
-        "n_assertions": ex.get("n_assertions", 0),
-        "n_supported": ex.get("n_supported", 0),
-        "internal_verification": internal,
-        "diagnoses": ex.get("diagnoses", []),
+        "assertion_support_rate": audit.get("support_rate"),
+        # 严格口径：分母含全部断言（不剔除"与问题无关"的），用于对照条件口径
+        "assertion_support_rate_all": audit.get("support_rate_all"),
+        "n_assertions": audit.get("n_total", 0),
+        # 产出断言总数：前端要同时显示「属于答案 5/11」，避免 11 与 1+4 看着对不上
+        "n_assertions_all": audit.get("n_total_all", 0),
+        "n_supported": audit.get("n_supported", 0),
+        "n_supported_all": audit.get("n_supported_all", 0),
+        "source_counts": audit.get("source_counts"),
+        "argument_established": result.get("argument_established"),
+        "argument_missing": result.get("argument_missing") or [],
+        "audit": audit,
         "surprise": result.get("surprise") or {"enabled": False},
-        "confidence": ex.get("confidence", 0.0),
+        "anchor_coverage_rate": ex.get("anchor_coverage_rate", 0.0),
         "iterations": (result.get("stats") or {}).get("iterations", 0),
         "elapsed_seconds": (result.get("stats") or {}).get("elapsed_seconds", 0.0),
         "n_binary": len((result.get("hypothesis") or {}).get("binary_relations", [])),
         "n_hyperedge": len((result.get("hypothesis") or {}).get("hyperedges", [])),
         "nl_summary": result.get("summary") or result.get("nl", ""),
-        "external_validation": cv,
         "mechanism_retrieval": result.get("mechanism_retrieval") or {"enabled": False},
-        # 生成侧开卷度（生成时是否看到过外部证据）——决定外部支持率能否当作独立检验
         "generation_external_access": bool(result.get("generation_external_access")),
-        "external_assertion_support_rate": cv.get("external_assertion_support_rate"),
-        "external_n_supported": cv.get("n_supported"),
-        "external_n_assertions": cv.get("n_assertions"),
     }
 
 
@@ -447,30 +351,26 @@ async def api_reason(req: ReasoningRequest) -> Dict[str, Any]:
                 f"二元关系 {loaded.n_binary}，超边 {loaded.n_hyperedges}")
 
         orch = _make_orchestrator(loaded, req)
-        if req.cross_validate:
-            # 让请求里的 max_validate_items 真正生效
-            orch.validation_agent.max_items = req.max_validate_items
-            ctx.log(f"外部断言核验：已启用（每条假说最多核验 "
-                    f"{req.max_validate_items} 条断言）")
 
-        ctx.set_progress(0.15, "意图识别 → 假说生成 → 图谱执行 → 迭代…")
+        ctx.set_progress(0.15, "意图识别 → 邻域检索 → 回答生成 → 轨迹审计 → 迭代…")
         # 直接 await。不要包 asyncio.to_thread(lambda: asyncio.run(...))：
         # 那会在新线程里新建事件循环，破坏 LLMFactory 单例里 asyncio.Lock 的
         # 循环绑定，后续请求会抛 "bound to a different event loop"。
-        result = await orch.reason(req.query)
+        result = await orch.reason(
+            req.query,
+            # 一次推理几分钟起步，把阶段进度透给界面（0.15–0.95 归推理阶段）
+            on_progress=lambda f, m: ctx.set_progress(0.15 + 0.80 * f, m),
+        )
         ctx.set_progress(0.95, "整理结果…")
 
         payload = _summarize_reason_result(loaded, req.query, result)
-        internal = payload.get("internal_verification") or {}
-        ctx.log(f"内部断言支持率 {payload['assertion_support_rate']:.1%}"
-                f"（{payload['n_supported']}/{payload['n_assertions']}），"
-                f"迭代 {payload['iterations']} 轮"
-                + (f"；内部核验智能体复核 {internal.get('n_checked_by_agent', 0)} 条"
-                   f"（精确命中自动支持 {internal.get('n_auto_exact', 0)} 条）"
-                   if internal.get("enabled") else ""))
-        if req.cross_validate and payload["external_assertion_support_rate"] is not None:
-            ctx.log(f"外部断言核验：支持率={payload['external_assertion_support_rate']:.1%}"
-                    f"（{payload['external_n_supported']}/{payload['external_n_assertions']}）")
+        rate = payload.get("assertion_support_rate")
+        src = payload.get("source_counts") or {}
+        ctx.log(f"断言支持率 {rate:.1%}（{payload['n_supported']}/{payload['n_assertions']}）"
+                if rate is not None else "断言支持率：无可审计断言")
+        ctx.log(f"依据来源：内部图谱 {src.get('internal', 0)} 条 · "
+                f"外部检索 {src.get('external', 0)} 条 · 无依据 {src.get('none', 0)} 条"
+                f"；迭代 {payload['iterations']} 轮")
         return payload
 
     job = manager.submit("reason", _work, params=req.model_dump())
@@ -510,8 +410,7 @@ async def api_reason_batch(req: ReasoningBatchRequest) -> Dict[str, Any]:
                         "kg": loaded.name, "query": query,
                         "error": f"{type(exc).__name__}: {exc}",
                         "assertion_support_rate": None,
-                        "confidence": None, "iterations": None,
-                        "external_assertion_support_rate": None,
+                        "iterations": None,
                     }
                 rec["use_hyperedge"] = use_hyper
                 rec["query_index"] = qi
@@ -531,15 +430,17 @@ async def api_reason_batch(req: ReasoningBatchRequest) -> Dict[str, Any]:
                 "n": len(rows),
                 "n_succeeded": len(scored),
                 "assertion_support_rate_mean": agg(rows, "assertion_support_rate"),
-                "confidence_mean": agg(rows, "confidence"),
                 "threshold_rate": (
                     round(sum(1 for r in scored
                               if (r.get("assertion_support_rate") or 0) >= req.assertion_threshold)
                           / len(scored), 4) if scored else None
                 ),
-                "external_assertion_support_rate_mean": agg(
-                    rows, "external_assertion_support_rate"
-                ),
+                "n_supported_total": sum(int(r.get("n_supported") or 0) for r in rows),
+                "n_assertions_total": sum(int(r.get("n_assertions") or 0) for r in rows),
+                "source_counts": {
+                    k: sum(int((r.get("source_counts") or {}).get(k) or 0) for r in rows)
+                    for k in ("internal", "external", "none")
+                },
             }
 
         out_dir = OUTPUT_DIR / "reason_batches" / ctx.job.job_id
@@ -555,10 +456,7 @@ async def api_reason_batch(req: ReasoningBatchRequest) -> Dict[str, Any]:
     return _job_accept(job)
 
 
-# ======================================================================
 # 外部断言核验
-# ======================================================================
-
 @app.post("/api/validate")
 async def api_validate(req: ValidationRequest) -> Dict[str, Any]:
     """用 ReAct 外部核验智能体核验一条断言能否获得外部知识库支持。"""
@@ -604,67 +502,7 @@ async def api_validate(req: ValidationRequest) -> Dict[str, Any]:
     }
 
 
-@app.post("/api/batch-hypotheses", response_model=JobAccepted)
-async def api_batch_hypotheses(req: BatchHypothesisRequest) -> Dict[str, Any]:
-    manager = get_job_manager()
-    service = get_kg_service()
-
-    async def _work(ctx: JobContext) -> Dict[str, Any]:
-        ctx.set_progress(0.01, "正在加载知识图谱…")
-        loaded = await asyncio.to_thread(service.load, req.kg)
-
-        from agent.hypothesis_batch import BatchHypothesisPipeline
-
-        # 外部断言核验需要 LLM 骨干；include_llm 只控制开放式假说生成通路
-        need_llm = req.include_llm or req.validate_external
-        factory = get_llm_factory(req.provider) if need_llm else None
-        if req.validate_external and factory is None:
-            ctx.log("警告：LLM 不可用，外部断言核验将跳过（排序分中该项按 0 计）")
-        out_dir = OUTPUT_DIR / "web_batches" / ctx.job.job_id
-        out_dir.mkdir(parents=True, exist_ok=True)
-
-        pipeline = BatchHypothesisPipeline(
-            kg=loaded.interface,
-            llm_factory=factory,
-        )
-        ctx.log(f"范围：关键词={req.keywords}，配额={req.quotas}，描述='{req.scope_text}'")
-
-        result = await pipeline.run(
-            target_count=req.count,
-            quotas=req.quotas or None,
-            keywords=req.keywords or None,
-            scope_text=req.scope_text,
-            include_llm=req.include_llm,
-            llm_count=req.llm_count,
-            validate_external=req.validate_external,
-            max_validate=req.max_validate,
-            out_dir=out_dir,
-            prefix=req.prefix,
-            title=req.title,
-            progress=False,
-            progress_cb=_progress_bridge(ctx),
-        )
-        ctx.log(f"共生成 {result.get('n', 0)} 条假说")
-        result["out_dir"] = str(out_dir)
-        result["kg"] = loaded.name
-
-        rel = {}
-        for k, v in (result.get("files") or {}).items():
-            try:
-                rel[k] = str(Path(v).relative_to(OUTPUT_DIR)).replace("\\", "/")
-            except Exception:
-                rel[k] = str(v)
-        result["file_links"] = rel
-        return result
-
-    job = manager.submit("batch_hypotheses", _work, params=req.model_dump())
-    return _job_accept(job)
-
-
-# ======================================================================
 # 联网检索基线
-# ======================================================================
-
 @app.post("/api/baseline/web", response_model=JobAccepted)
 async def api_baseline_web(req: WebBaselineRequest) -> Dict[str, Any]:
     manager = get_job_manager()
@@ -672,13 +510,12 @@ async def api_baseline_web(req: WebBaselineRequest) -> Dict[str, Any]:
     async def _work(ctx: JobContext) -> Dict[str, Any]:
         from agent.baselines import WebSearchAgent
 
-        factory = get_llm_factory(req.provider)
+        factory = get_llm_factory(req.endpoint())
         if factory is None:
             raise RuntimeError("LLM 不可用：联网检索基线需要 LLM 骨干")
 
         agent = WebSearchAgent(
             llm_factory=factory,
-            model=req.model,
             max_iterations=req.max_iterations,
         )
         results = []
@@ -711,10 +548,7 @@ async def api_baseline_web(req: WebBaselineRequest) -> Dict[str, Any]:
     return _job_accept(job)
 
 
-# ======================================================================
 # 四方法对比（论文表 6）
-# ======================================================================
-
 @app.post("/api/comparison", response_model=JobAccepted)
 async def api_comparison(req: ComparisonRequest) -> Dict[str, Any]:
     manager = get_job_manager()
@@ -729,7 +563,7 @@ async def api_comparison(req: ComparisonRequest) -> Dict[str, Any]:
         out_dir = OUTPUT_DIR / "comparison" / ctx.job.job_id
         out_dir.mkdir(parents=True, exist_ok=True)
 
-        methods = [m for m in req.methods if m in ("web", "rag", "binary", "hyper")]
+        methods = [m for m in req.methods if m in ec.METHOD_ORDER]
         if not methods:
             raise RuntimeError("至少需要选择一种评测方法")
 
@@ -737,16 +571,14 @@ async def api_comparison(req: ComparisonRequest) -> Dict[str, Any]:
             queries=None, kg=str(loaded.path),
             methods=methods,
             from_results=None, output=str(out_dir / "comparison.json"),
-            provider=req.provider, iterations=req.iterations, threshold=req.threshold,
+            endpoint=req.endpoint(), iterations=req.iterations, threshold=req.threshold,
             top_k=req.top_k, rag_source=req.rag_source,
             web_iterations=req.web_iterations,
             concurrency=req.concurrency,
-            verify_iterations=req.verify_iterations,
-            no_verify_web=not req.verify_web,
-            no_internal_verify=not req.internal_verify,
             mechanism_retrieval=req.mechanism_retrieval,
             mechanism_retrieval_tool_calls=req.mechanism_retrieval_tool_calls,
             no_mechanism_web=not req.mechanism_retrieval_web_search,
+            no_mechanism_external=not req.mechanism_retrieval_external,
             surprise=req.surprise,
             surprise_samples=req.surprise_samples,
             bootstrap=req.bootstrap,
@@ -756,34 +588,27 @@ async def api_comparison(req: ComparisonRequest) -> Dict[str, Any]:
 
         queries = req.queries
         raw: Dict[str, List[Dict[str, Any]]] = {}
+        collectors = {
+            "none": ec.collect_none,
+            "web": ec.collect_web,
+            "rag": ec.collect_rag,
+            "hybrid": ec.collect_hybrid,
+            "binary": functools.partial(ec.collect_kg, use_hyperedge=False),
+            "hyper": functools.partial(ec.collect_kg, use_hyperedge=True),
+        }
         for i, m in enumerate(methods):
             ctx.set_progress(0.02 + 0.60 * i / len(methods),
                              f"采集方法：{ec.METHOD_LABELS.get(m, m)}")
-            if m == "web":
-                raw[m] = await ec.collect_web(queries, args)
-            elif m == "rag":
-                raw[m] = await ec.collect_rag(queries, args)
-            elif m == "binary":
-                raw[m] = await ec.collect_kg(queries, args, use_hyperedge=False)
-            elif m == "hyper":
-                raw[m] = await ec.collect_kg(queries, args, use_hyperedge=True)
+            raw[m] = await collectors[m](queries, args)
             ctx.log(f"  {m}: 采集 {len(raw[m])} 条")
 
         ctx.set_progress(0.68, "正在进行外部断言核验…")
         summary: Dict[str, Any] = {}
-        from agent.llm_factory import LLMFactory
-
-        factory = LLMFactory(provider=req.provider) if req.provider else LLMFactory()
+        factory = get_llm_factory(req.endpoint())
 
         for m, records in raw.items():
             entry: Dict[str, Any] = {"n": len(records)}
             entry["n_assertions"] = sum(len(r.get("assertions") or []) for r in records)
-            entry["external"] = await ec.external_support_stats(
-                records, factory,
-                concurrency=req.concurrency,
-                max_iterations=req.verify_iterations,
-                enable_web_search=req.verify_web,
-            )
             if m in ec.KG_METHODS:
                 entry["structural"] = ec.structural_stats(records, req.threshold)
             if req.surprise:
@@ -793,11 +618,6 @@ async def api_comparison(req: ComparisonRequest) -> Dict[str, Any]:
                     concurrency=req.concurrency,
                 )
             summary[m] = entry
-
-        # 逐断言的新颖性象限（内部支持 ∧ 外部不支持 = 潜在新发现）
-        for m in ec.KG_METHODS:
-            if m in summary and summary[m].get("external"):
-                summary[m]["novelty_quadrant"] = ec.novelty_quadrant_counts(raw.get(m, []))
 
         ctx.set_progress(0.85, "正在做分布统计与显著性检验…")
         stats = ec.build_statistics(summary, req.threshold, bootstrap=req.bootstrap)
@@ -851,15 +671,9 @@ async def api_comparison(req: ComparisonRequest) -> Dict[str, Any]:
     return _job_accept(job)
 
 
-# ======================================================================
 # 统计与质检（质量分布 / 冲突与重复 / LLM 抽样验证）
-#
-# 这三块后端能力（scripts/stats_quality.py、stats_conflict.py、stats_dedup.py、
-# stats_llm_verify.py）本来就有，只是 web 层一直没接。这里只做**薄包装**：
-# 统一走 job、统一把产物落到 output/stats/<job_id>/、统一返回相对路径给前端下载，
-# 统计口径一律取 agent.analysis.kg_stats，不在 web 层重算一份。
-# ======================================================================
-
+# 这三块后端能力已由 scripts/ 下的脚本提供，web 层只做薄包装：统一走 job、产物落到
+# output/stats/<job_id>/、返回相对路径给前端下载，统计口径一律取 agent.analysis.kg_stats。
 def _rel_to_output(path) -> str:
     """把绝对路径转成前端可直接传给 /api/files/* 的相对路径。"""
     try:
@@ -885,76 +699,165 @@ async def api_stats_quality(req: QualityStatsRequest) -> Dict[str, Any]:
         from agent.analysis import figures as fig_mod
         from agent.analysis import kg_stats
 
-        loaded = await asyncio.to_thread(service.load, req.kg)
-        kg = loaded.data
-        ctx.log(f"已加载 {loaded.name}："
-                f"{len(kg.get('knowledge_nodes') or [])} 实体 / "
-                f"{len(kg.get('binary_relations') or [])} 二元关系 / "
-                f"{len(kg.get('hyperedges') or [])} 超边")
+        # kgs 给了几个就画几组（组标签 = 图谱名）；只给一个则是单图模式
+        want = [k for k in (req.kgs or []) if k] or [req.kg]
+        loaded_list = []
+        for name in want:
+            lo = await asyncio.to_thread(service.load, name)
+            loaded_list.append(lo)
+            ctx.log(f"已加载 {lo.name}："
+                    f"{len(lo.data.get('knowledge_nodes') or [])} 实体 / "
+                    f"{len(lo.data.get('binary_relations') or [])} 二元关系 / "
+                    f"{len(lo.data.get('hyperedges') or [])} 超边")
+        multi = len(loaded_list) > 1
 
         ctx.set_progress(0.25, "正在统计三维度指标…")
-        counts = kg_stats.structural_counts(kg)
-        summary = kg_stats.quality_summary(kg)
-        distributions = kg_stats.quality_distributions(kg, bins=req.bins)
+        per_kg = {}
+        for lo in loaded_list:
+            per_kg[lo.name] = {
+                "counts": kg_stats.structural_counts(lo.data),
+                "summary": kg_stats.quality_summary(lo.data),
+                "distributions": kg_stats.quality_distributions(lo.data, bins=req.bins),
+            }
+        counts = per_kg[loaded_list[0].name]["counts"]
+        summary = per_kg[loaded_list[0].name]["summary"]
+        distributions = per_kg[loaded_list[0].name]["distributions"]
+        # 选多份时，最上面的表按"图谱"分组；选一份时维持原样（按条目类型）
+        counts_by_kg = {n: v["counts"] for n, v in per_kg.items()} if multi else {}
+        summary_by_kg = {n: v["summary"] for n, v in per_kg.items()} if multi else {}
 
         out_dir = OUTPUT_DIR / "stats" / ctx.job.job_id
         out_dir.mkdir(parents=True, exist_ok=True)
 
         # 明细 CSV（每个指标 × 条目类型一行），方便直接进论文附录
         csv_path = out_dir / "quality_summary.csv"
-        csv_lines = ["item_type,metric,n,mean,std,min,median,p25,p75,max"]
-        for item_type in kg_stats.ITEM_TYPES:
-            for metric in kg_stats.QUALITY_METRICS:
-                d = summary[item_type][metric]
-                csv_lines.append(",".join([
-                    item_type, metric, str(d["n"]),
-                    "" if d["mean"] is None else f"{d['mean']:.4f}",
-                    "" if d["std"] is None else f"{d['std']:.4f}",
-                    "" if d["min"] is None else f"{d['min']:.4f}",
-                    "" if d["median"] is None else f"{d['median']:.4f}",
-                    "" if d["p25"] is None else f"{d['p25']:.4f}",
-                    "" if d["p75"] is None else f"{d['p75']:.4f}",
-                    "" if d["max"] is None else f"{d['max']:.4f}",
-                ]))
+        csv_lines = ["kg,item_type,metric,n,mean,std,min,median,p25,p75,max"]
+        for lo in loaded_list:
+            s = per_kg[lo.name]["summary"]
+            for item_type in kg_stats.ITEM_TYPES:
+                for metric in kg_stats.QUALITY_METRICS:
+                    d = s[item_type][metric]
+                    csv_lines.append(",".join([
+                        lo.name, item_type, metric, str(d["n"]),
+                        "" if d["mean"] is None else f"{d['mean']:.4f}",
+                        "" if d["std"] is None else f"{d['std']:.4f}",
+                        "" if d["min"] is None else f"{d['min']:.4f}",
+                        "" if d["median"] is None else f"{d['median']:.4f}",
+                        "" if d["p25"] is None else f"{d['p25']:.4f}",
+                        "" if d["p75"] is None else f"{d['p75']:.4f}",
+                        "" if d["max"] is None else f"{d['max']:.4f}",
+                    ]))
         csv_path.write_text("\n".join(csv_lines) + "\n", encoding="utf-8")
 
         figures: Dict[str, Dict[str, str]] = {}
         if req.figures:
             ctx.set_progress(0.6, "正在生成小提琴图…")
-            data = kg_stats.quality_figure_input(kg)
-            for i, metric in enumerate(kg_stats.QUALITY_METRICS):
-                if not any(data[metric].values()):
-                    ctx.log(f"{metric}: 无数据，跳过")
-                    continue
-                ctx.set_progress(0.6 + 0.35 * i / len(kg_stats.QUALITY_METRICS),
-                                 f"正在画 {metric}…")
+            if not multi:
+                # 单图模式：一张图里按条目类型分组
+                data = kg_stats.quality_figure_input(loaded_list[0].data)
+                for i, metric in enumerate(kg_stats.QUALITY_METRICS):
+                    if not any(data[metric].values()):
+                        ctx.log(f"{_METRIC_ZH.get(metric, metric)}: 无数据，跳过")
+                        continue
+                    ctx.set_progress(0.6 + 0.35 * i / len(kg_stats.QUALITY_METRICS),
+                                     f"正在画 {_METRIC_ZH.get(metric, metric)}…")
+                    paths = await asyncio.to_thread(
+                        fig_mod.violin_by_method,
+                        data[metric],
+                        kg_stats.METRIC_LABELS_EN[metric],
+                        f"{kg_stats.METRIC_LABELS_EN[metric]} by item type — {loaded_list[0].name}",
+                        out_dir,
+                        f"quality_{metric}",
+                        # 用关键字传参：位置参数一多，加减一个就会静默错位。
+                        label_map=kg_stats.ITEM_LABELS_EN,
+                        show_points=False,   # 观测上千条，散点只会糊成一片
+                    )
+                    if paths:
+                        figures[metric] = paths
+            else:
+                # 多组对比：一张图 = 一个指标 × 一个条目类型，横轴是各图谱
+                palette = {lo.name: _GROUP_PALETTE[i % len(_GROUP_PALETTE)]
+                           for i, lo in enumerate(loaded_list)}
+                # 标签与标题一律用英文：集群的 matplotlib 没装中文字体，中文会渲染成方框
+                # （figures.py 的 FONT_FAMILY 是 None）。组名去掉 kg_global_ 前缀更好读。
+                label_map = {lo.name: lo.name.replace("kg_global_", "") for lo in loaded_list}
+                total = len(kg_stats.QUALITY_METRICS) * len(kg_stats.ITEM_TYPES)
+                done = 0
+                for metric in kg_stats.QUALITY_METRICS:
+                    for item_type in kg_stats.ITEM_TYPES:
+                        done += 1
+                        per = {lo.name: kg_stats.quality_values(lo.data, item_type, metric)
+                               for lo in loaded_list}
+                        if not any(per.values()):
+                            continue
+                        zh_m = _METRIC_ZH.get(metric, metric)
+                        zh_t = _ITEM_ZH.get(item_type, item_type)
+                        ctx.set_progress(0.6 + 0.35 * done / max(1, total),
+                                         f"正在画 {zh_m} × {zh_t}（{len(per)} 组）…")
+                        paths = await asyncio.to_thread(
+                            fig_mod.violin_by_method,
+                            per,
+                            kg_stats.METRIC_LABELS_EN[metric],
+                            f"{kg_stats.METRIC_LABELS_EN[metric]} — {item_type} — "
+                            f"{len(per)} groups compared",
+                            out_dir,
+                            f"quality_{metric}_{item_type}",
+                            label_map=label_map,
+                            color_map=palette,
+                            show_points=False,
+                        )
+                        if paths:
+                            figures[f"{metric}__{item_type}"] = paths
+
+                # 总览图：三维指标 + 数量压进 4 个面板，横轴是各图谱，每个面板三条线是
+                # 三种条目（均值 ± 标准差）。9 张小提琴适合看分布，这一张适合比趋势与数量。
+                ctx.set_progress(0.93, "正在画总览折线图…")
+                short = {lo.name: lo.name.replace("kg_global_", "") for lo in loaded_list}
+                order = [short[lo.name] for lo in loaded_list]
+                overview: Dict[str, Dict[str, Dict[str, Dict[str, float]]]] = {}
+                for metric in kg_stats.QUALITY_METRICS:
+                    overview[metric] = {
+                        short[lo.name]: {t: per_kg[lo.name]["summary"][t][metric]
+                                         for t in kg_stats.ITEM_TYPES}
+                        for lo in loaded_list
+                    }
+                overview["count"] = {
+                    short[lo.name]: {t: {"mean": float(per_kg[lo.name]["counts"][t]), "std": 0.0}
+                                     for t in kg_stats.ITEM_TYPES}
+                    for lo in loaded_list
+                }
                 paths = await asyncio.to_thread(
-                    fig_mod.violin_by_method,
-                    data[metric],
-                    kg_stats.METRIC_LABELS_EN[metric],
-                    f"{kg_stats.METRIC_LABELS_EN[metric]} by item type — {loaded.name}",
+                    fig_mod.metrics_overview,
+                    order,
+                    overview,
+                    kg_stats.ITEM_LABELS_EN,
+                    {**kg_stats.METRIC_LABELS_EN, "count": "Item count"},
                     out_dir,
-                    f"quality_{metric}",
-                    # 用关键字传参：位置参数一多，加减一个就会静默错位。
-                    label_map=kg_stats.ITEM_LABELS_EN,
-                    show_points=False,   # 观测上千条，散点只会糊成一片
+                    "overview_metrics",
+                    title=f"{len(loaded_list)} KGs compared",
                 )
                 if paths:
-                    figures[metric] = paths
+                    figures["overview"] = paths
 
         json_path = out_dir / "quality_stats.json"
         with open(json_path, "w", encoding="utf-8") as f:
-            json.dump({"kg": loaded.name, "counts": counts, "summary": summary,
+            json.dump({"kg": loaded_list[0].name,
+                       "kgs": [lo.name for lo in loaded_list],
+                       "counts": counts, "summary": summary,
+                       "counts_by_kg": counts_by_kg, "summary_by_kg": summary_by_kg,
                        "distributions": distributions, "figures": figures,
                        "config": req.model_dump()},
                       f, ensure_ascii=False, indent=2, default=str)
 
         ctx.set_progress(1.0, "完成")
-        ctx.log(f"已生成 {len(figures)} 张小提琴图")
+        ctx.log(f"已生成 {len(figures)} 张图（{len(loaded_list)} 份图谱）")
         return {
-            "kg": loaded.name,
+            "kg": loaded_list[0].name,
+            "kgs": [lo.name for lo in loaded_list],
             "counts": counts,
             "summary": summary,
+            "counts_by_kg": counts_by_kg,
+            "summary_by_kg": summary_by_kg,
             "distributions": distributions,
             "figures": _figure_links(figures),
             "files": {"json": _rel_to_output(json_path), "csv": _rel_to_output(csv_path)},
@@ -983,7 +886,7 @@ async def api_stats_conflict(req: ConflictDedupRequest) -> Dict[str, Any]:
         ctx.log(f"已加载 {loaded.name}：{counts['entity']} 实体 / "
                 f"{counts['binary']} 二元关系 / {counts['hyperedge']} 超边")
 
-        # ---- 1. 运行期拦截率（来自 metadata.conflict_stats，无需 LLM）----
+        # 1. 运行期拦截率（来自 metadata.conflict_stats，无需 LLM）
         ctx.set_progress(0.1, "读取运行期冲突拦截统计…")
         conflict_stats = (kg.get("metadata") or {}).get("conflict_stats") or {}
         runtime = {
@@ -995,11 +898,11 @@ async def api_stats_conflict(req: ConflictDedupRequest) -> Dict[str, Any]:
             "hyperedge_interception_rate": conflict_stats.get("hyperedge_interception_rate"),
         }
 
-        # ---- 2. 重复性检测（去重映射，无需 LLM）----
+        # 2. 重复性检测（去重映射，无需 LLM）
         ctx.set_progress(0.3, "正在做重复性检测…")
         dedup = await asyncio.to_thread(sd.stats_dedup, kg, None, loaded.path)
 
-        # ---- 3. 事后冲突扫描（可选 LLM 判定）----
+        # 3. 事后冲突扫描（可选 LLM 判定）
         ctx.set_progress(0.5, "正在扫描候选冲突组…")
         conflict: Dict[str, Any] = {}
         try:
@@ -1056,46 +959,79 @@ async def api_stats_conflict(req: ConflictDedupRequest) -> Dict[str, Any]:
 async def api_stats_verify(req: LlmVerifyRequest) -> Dict[str, Any]:
     """LLM 抽样验证抽取准确性（论文表 5）。
 
-    判定链路与"内部/外部断言支持率"共用同一个 :class:`ExternalAssertionVerifier`：
-    抽样验证与外部支持率都是"在外部证据上判一条断言是否成立"，
-    只是输入来自随机抽样而不是推理生成的断言。
+    判定链路与外部断言核验共用同一个 :class:`ExternalAssertionVerifier`：两者都是
+    「在外部证据上判一条断言是否成立」，只是输入来自随机抽样而非推理生成的断言。
     """
     manager = get_job_manager()
     service = get_kg_service()
 
     async def _work(ctx: JobContext) -> Dict[str, Any]:
-        import scripts.stats_llm_verify as sv  # type: ignore
+        from agent.validation.grounding_verifier import (  # noqa: PLC0415
+            GroundingConfig, run_grounding, summarize,
+        )
 
         loaded = await asyncio.to_thread(service.load, req.kg)
         types = [t for t in req.types if t in ("entity", "binary", "hyperedge")]
         if not types:
             raise RuntimeError("至少要选一种条目类型")
-        ctx.log(f"已加载 {loaded.name}；抽验类型：{', '.join(types)}，"
+        # 只核验二元关系与超边：实体是命名问题，不属「忠实度」
+        kinds = [t for t in types if t in ("binary", "hyperedge")]
+        if not kinds:
+            raise RuntimeError("来源忠实度核验只支持 二元关系 / 超边")
+        ctx.log(f"已加载 {loaded.name}；核验类型：{', '.join(_ITEM_ZH.get(t, t) for t in kinds)}，"
                 f"每类 {req.sample} 条，种子 {req.seed}")
 
         out_dir = OUTPUT_DIR / "stats" / ctx.job.job_id
         out_dir.mkdir(parents=True, exist_ok=True)
         json_path = out_dir / "llm_verify.json"
 
-        ctx.set_progress(0.1, "正在抽样并核验…")
-        stats = await sv.stats_llm_verify(
-            loaded.data,
-            sample_size=req.sample,
-            seed=req.seed,
-            types=types,
-            verbose=False,
-            provider=req.provider,
-            concurrency=req.concurrency,
-            max_iterations=req.max_iterations,
-            enable_web_search=req.web_search,
+        suffix = (loaded.data.get("metadata") or {}).get("cache_suffix") or "(无)"
+        ctx.log(f"来源分块后缀：{suffix}；判定口径：来源忠实度（贴原文分块、不带工具）")
+
+        ctx.set_progress(0.1, "正在按来源分块逐条核验…")
+        cfg = GroundingConfig(sample=req.sample, seed=req.seed, types=tuple(kinds),
+                              concurrency=req.concurrency)
+        # 分块后缀不能靠猜：同一篇文档有多个配置的分块缓存，挑错会把整批条目对错
+        # 原文块（实测 Q8 忠实率被低估 17 个点）。这里显式取 KG 里登记的后缀。
+        res = await run_grounding(
+            loaded.data, req.endpoint(), cfg,
+            chunk_suffix=(loaded.data.get("metadata") or {}).get("cache_suffix") or None,
         )
+
+        if res.get("no_chunk") and res["no_chunk"] >= len(res.get("records") or []):
+            ctx.log("⚠ 该图谱没有可用的来源分块缓存（data/processed/chunks 缺该后缀），"
+                    "所有条目都会记为 not_in_passage（无原文依据）——请先确认分块缓存已同步。")
+
+        stats: Dict[str, Any] = {}
+        for t in kinds:
+            rows_t = [r for r in res["records"] if r["kind"] == t]
+            s = summarize(rows_t)
+            stats[t] = {**s["counts"], "by_verdict": s["by_verdict"],
+                        "by_error_type": s["by_error_type"], "span_verified": s["span_verified"]}
+        # 明细映射成前端既有字段名，界面无需改动即可显示
+        details: Dict[str, List[Dict[str, Any]]] = {}
+        for t in kinds:
+            details[t] = [{
+                "name": _first_entity(r), "statement": r["unit"], "kind": r["kind"],
+                "judgment": r["verdict"], "reasoning": r["reason"],
+                "evidence": [{"source": f"{r['chunk_source']} #{r['chunk_index']}",
+                              "detail": r["span"] or "(未引用片段)"}],
+                "error_type": r["error_type"], "span_verified": r["span_verified"],
+                "n_sources": r["n_sources"], "error": r["error"],
+                "no_tool_call": False, "n_tool_calls": 0,
+            } for r in res["records"] if r["kind"] == t]
+        stats["detailed_results"] = details
+        stats["summary"] = {"by_error_type": res["by_error_type"],
+                            "span_verified": res["span_verified"],
+                            "no_chunk": res.get("no_chunk", 0),
+                            "badge": "来源忠实度"}
 
         with open(json_path, "w", encoding="utf-8") as f:
             json.dump(stats, f, ensure_ascii=False, indent=2, default=str)
 
         for t in types:
             d = stats.get(t) or {}
-            ctx.log(f"[{t}] n={d.get('sample_size')} 正确={d.get('correct')} "
+            ctx.log(f"[{_ITEM_ZH.get(t, t)}] n={d.get('sample_size')} 正确={d.get('correct')} "
                     f"部分={d.get('partial')} 错误={d.get('incorrect')} "
                     f"未知={d.get('unknown')} 加权正确率={d.get('weighted_correctness')}")
 
@@ -1111,18 +1047,14 @@ async def api_stats_verify(req: LlmVerifyRequest) -> Dict[str, Any]:
     return _job_accept(job)
 
 
-# ======================================================================
-# 基线对比（论文 Table 7：单智能体基线 / KARMA / 本系统）
-# ======================================================================
-
+# 基线对比（论文表 7：单智能体基线 / KARMA / 本系统）
 @app.post("/api/baseline/compare", response_model=JobAccepted)
 async def api_baseline_compare(req: BaselineCompareRequest) -> Dict[str, Any]:
     """把三种方法的产物汇成一张基线对比表。
 
-    三种产物的字段布局并不统一（实体质量分有的平铺、有的嵌套；KARMA 没有超边、
-    且实体质量分是硬编码的占位 0.5），统一处理放在
-    ``scripts/baseline_comparison.py``；这里只负责解析路径、跑任务、
-    把产物落到 output/ 并把相对路径回给前端。
+    三种产物的字段布局并不统一（实体质量分有的平铺、有的嵌套；KARMA 没有超边，
+    实体质量分是硬编码占位 0.5），统一处理放在 ``scripts/baseline_comparison.py``；
+    这里只解析路径、跑任务、把产物落到 output/ 并把相对路径回给前端。
     """
     manager = get_job_manager()
     service = get_kg_service()
@@ -1164,7 +1096,7 @@ async def api_baseline_compare(req: BaselineCompareRequest) -> Dict[str, Any]:
 
         if req.verify:
             verify_args = argparse.Namespace(
-                sample=req.sample, seed=req.seed, provider=req.provider,
+                sample=req.sample, seed=req.seed, endpoint=req.endpoint(),
                 concurrency=req.concurrency, max_iterations=req.max_iterations,
                 web_search=req.web_search,
             )
@@ -1173,7 +1105,7 @@ async def api_baseline_compare(req: BaselineCompareRequest) -> Dict[str, Any]:
                 await bc.add_accuracy(b, verify_args)
 
         files = await asyncio.to_thread(
-            bc.write_table, blocks, out_dir, "Table 7. 与基线方法的抽取质量对比")
+            bc.write_table, blocks, out_dir, "表 7. 与基线方法的抽取质量对比")
         ctx.set_progress(1.0, "完成")
         ctx.log("基线对比表已生成")
 
@@ -1189,10 +1121,7 @@ async def api_baseline_compare(req: BaselineCompareRequest) -> Dict[str, Any]:
     return _job_accept(job)
 
 
-# ======================================================================
 # 任务管理
-# ======================================================================
-
 @app.get("/api/jobs")
 async def api_jobs(limit: int = Query(40, ge=1, le=200)) -> Dict[str, Any]:
     return {"items": get_job_manager().list_jobs(limit=limit)}
@@ -1200,10 +1129,10 @@ async def api_jobs(limit: int = Query(40, ge=1, le=200)) -> Dict[str, Any]:
 
 @app.post("/api/jobs/clear")
 async def api_jobs_clear() -> Dict[str, Any]:
-    """清空**已结束**的任务记录。
+    """清空已结束的任务记录。
 
-    刻意不做"取消全部正在运行的任务"：那个按钮一旦误点会连带杀掉正在跑的抽取，
-    而且和清空列表是两件事，混在一起很容易点错。
+    刻意不做「取消全部正在运行的任务」：误点会连带杀掉正在跑的抽取，而且它与清空
+    列表是两件事，混在一起很容易点错。
     """
     return get_job_manager().clear_finished()
 
@@ -1224,42 +1153,7 @@ async def api_job_cancel(job_id: str) -> Dict[str, Any]:
     return {"cancelled": True}
 
 
-@app.get("/api/jobs/{job_id}/stream")
-async def api_job_stream(job_id: str, request: Request) -> StreamingResponse:
-    manager = get_job_manager()
-    job = manager.get(job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="任务不存在")
-
-    async def _gen():
-        last = None
-        while True:
-            if await request.is_disconnected():
-                break
-            payload = {
-                "status": job.status.value,
-                "progress": round(job.progress, 4),
-                "message": job.message,
-                "error": job.error,
-            }
-            blob = json.dumps(payload, ensure_ascii=False)
-            if blob != last:
-                last = blob
-                yield f"data: {blob}\n\n"
-            if job.status.value in ("succeeded", "failed", "cancelled"):
-                yield ("event: done\ndata: "
-                       + json.dumps({"status": job.status.value}, ensure_ascii=False)
-                       + "\n\n")
-                break
-            await asyncio.sleep(0.5)
-
-    return StreamingResponse(_gen(), media_type="text/event-stream")
-
-
-# ======================================================================
 # 产物文件
-# ======================================================================
-
 def _safe_resolve(rel: str) -> Path:
     """把相对路径解析到 OUTPUT_DIR 内，阻止路径穿越。
 
@@ -1372,7 +1266,7 @@ async def api_config() -> Dict[str, Any]:
         )
         out["external_verification"] = {
             "method": "ReAct agent + external knowledge-base tools",
-            "metric": "external_assertion_support_rate",
+            "metric": "断言支持率（表 6）/ 抽取正确率（表 5）",
             "judgments": ["supported", "unsupported"],
             "extraction_judgments": ["correct", "partial", "incorrect"],
             "hyperedge_policy": "整体核验，不拆成实体对",
@@ -1391,7 +1285,6 @@ async def api_config() -> Dict[str, Any]:
             "external_kg": "外部知识图谱",
         }
         _SCOPE = {
-            "spoke": "基因 / 蛋白 / 药物 / 疾病 / 解剖 / 症状 / 通路",
             "hetionet": "药物–疾病 / 基因–疾病（Hetionet 元边）",
             "monarch": "基因–疾病–表型（Biolink Model）",
             "opentargets": "药物–靶点–疾病",
@@ -1414,12 +1307,6 @@ async def api_config() -> Dict[str, Any]:
         out["external_sources"] = {"error": str(exc)}
 
     try:
-        from agent.hypothesis_batch.pipeline import RANK_WEIGHTS
-        out["batch_rank_weights"] = RANK_WEIGHTS
-    except Exception as exc:
-        out["batch_rank_weights"] = {"error": str(exc)}
-
-    try:
         from agent.config import PipelineConfig
         cfg = PipelineConfig()
         out["pipeline"] = {
@@ -1436,18 +1323,8 @@ async def api_config() -> Dict[str, Any]:
 
     return out
 
-@app.get("/api/query-set/generate")
-async def api_query_set_get(kg: str = "", count: int = 30, seed: int = 42,
-                            min_degree: int = 2) -> Dict[str, Any]:
-    return await api_query_set(
-        QuerySetRequest(kg=kg, count=count, seed=seed, min_degree=min_degree)
-    )
 
-
-# ======================================================================
 # 前端静态资源
-# ======================================================================
-
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -1470,11 +1347,9 @@ async def index() -> HTMLResponse:
     html = index_file.read_text(encoding="utf-8")
 
     # 给 /static/xxx 加上 ?v=<内容版本>。
-    # 动机（踩过的坑）：HTML 与 app.js / style.css 是各自独立的 URL，各自缓存。
-    # 只靠 etag/last-modified 时，浏览器会按"启发式新鲜度"直接用本地旧副本 ——
-    # 结果就是"页面结构是新的，但 app.js / style.css 还是旧的"：按钮存在却不响应、
-    # 新加的 CSS 不生效、新加的 pretty() 从来没被调用。带上内容版本号后，
-    # 只要文件变了 URL 就变，任何缓存层都拦不住。
+    # HTML 与 app.js / style.css 是各自独立的 URL、各自缓存；只靠 etag/last-modified 时
+    # 浏览器会按启发式新鲜度直接用本地旧副本（页面结构是新的，脚本却还是旧的）。
+    # 版本号随内容变化，任何缓存层都拦不住。
     def _bump(m) -> str:
         rel = m.group(1)
         return f'{m.group(0)[:-1]}?v={_asset_version(STATIC_DIR / rel)}"'
@@ -1487,11 +1362,7 @@ async def index() -> HTMLResponse:
 
 @app.middleware("http")
 async def _no_store_for_shell(request: Request, call_next):
-    """整个控制台都别缓存：它是本地运维用的，不是 CDN 内容。
-
-    没有这个头时，静态资源只有 etag/last-modified，浏览器可以在一段时间内
-    完全不问服务器就用旧副本 —— 改完前端刷新看不到变化就是这么来的。
-    """
+    """控制台整体禁用缓存（本地运维页面，不是 CDN 内容）。"""
     response = await call_next(request)
     if request.url.path == "/" or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-store, must-revalidate"
@@ -1500,10 +1371,7 @@ async def _no_store_for_shell(request: Request, call_next):
     return response
 
 
-# ======================================================================
 # 全局异常兜底
-# ======================================================================
-
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
     logger.error("[Web] 未处理异常 %s: %s", request.url.path, exc, exc_info=True)
@@ -1513,15 +1381,4 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     )
 
 
-def create_app() -> FastAPI:
-    return app
-
-
-def run(host: str = "127.0.0.1", port: int = 8000, log_level: str = "info") -> None:
-    import uvicorn
-
-    setup_logging(verbose=False)
-    uvicorn.run(app, host=host, port=port, log_level=log_level)
-
-
-__all__ = ["app", "create_app", "run"]
+__all__ = ["app"]

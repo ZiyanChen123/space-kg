@@ -41,7 +41,6 @@ class RootCauseAnalysisAgent:
             observations=", ".join(hypothesis.observations),
             hypothesis_nl=hypothesis.to_nl(),
             assertion_support_rate=execution_result.assertion_support_rate,
-            confidence=execution_result.confidence,
             matched_entities=", ".join(execution_result.matched_entities),
             unexplained_entities=", ".join(
                 set(hypothesis.observations) - set(execution_result.matched_entities)
@@ -95,7 +94,7 @@ class RootCauseAnalysisAgent:
 
     @staticmethod
     def _format_assertion_diagnosis(execution_result: ExecutionResult) -> List[Dict[str, Any]]:
-        """把内部核验智能体的诊断整理成 RCA 可用的紧凑结构。"""
+        """把评测智能体（轨迹审计）的诊断整理成 RCA 可用的紧凑结构。"""
         out: List[Dict[str, Any]] = []
         for d in (getattr(execution_result, "diagnoses", None) or [])[:12]:
             diag = d.get("diagnosis") or {}
@@ -235,7 +234,7 @@ class RootCauseAnalysisAgent:
     @staticmethod
     def format_feedback(analysis: Dict, execution_result: ExecutionResult) -> str:
         parts = [
-            f"internal assertion support rate: {execution_result.assertion_support_rate:.2%} "
+            f"graph anchor coverage: {execution_result.assertion_support_rate:.2%} "
             f"({execution_result.n_supported}/{execution_result.n_assertions} assertions "
             f"supported by the graph)",
         ]

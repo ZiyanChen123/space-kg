@@ -1,6 +1,6 @@
 """来源字段规范化（nested source_files）的读写、兼容与合并规则。
 
-覆盖用户报告的真实故障：`kg_global_P1.json` 里实体带扁平的
+覆盖真实故障：`kg_global_P1.json` 里实体带扁平的
 `source_file` / `source_files` / `source_chunk_ids` / `source_chunks`，
 文件与分块索引无法配对，因而无法回溯原文。
 """

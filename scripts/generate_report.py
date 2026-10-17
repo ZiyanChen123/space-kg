@@ -12,7 +12,7 @@ from typing import Dict
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 # scripts/ 内部是平级 import：直接执行时脚本目录已在 sys.path[0]，
-# 被 `import scripts.generate_report` 引入时这里补上（此前本文件无法被 import）。
+# 被 `import scripts.generate_report` 引入时这里补上。
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from agent.analysis.kg_stats import load_kg  # noqa: E402
@@ -103,8 +103,8 @@ def print_full_report(report: Dict):
         print(f"  {key:<12} {comp['entity'][key]:<10.3f} {comp['binary'][key]:<10.3f} {comp['hyperedge'][key]:<10.3f}")
 
     if conflict_scan and conflict_scan.get("candidate_groups", 0) > 0:
-        # stats_conflict() 从不返回 overall_conflict_rate，原先读它永远得到 0%。
-        # 这里用返回结果里的成员数与 KG 规模换算：候选成员数 / (二元关系 + 超边)。
+        # stats_conflict() 不返回 overall_conflict_rate，用返回结果里的成员数与 KG
+        # 规模换算：候选成员数 / (二元关系 + 超边)。
         scan_kg = conflict_scan.get("kg_stats") or {}
         total_units = scan_kg.get("total_binary", 0) + scan_kg.get("total_hyperedges", 0)
         overall_rate = conflict_scan.get("total_members", 0) / max(1, total_units)
@@ -117,8 +117,8 @@ def print_full_report(report: Dict):
                 print(f"    {typ}: {count} groups")
 
     if llm_conflict:
-        # 对齐 stats_conflict.generate_table4 的真实返回 key（旧代码读的
-        # reasonable_rate / duplicate_rate / conflict_rate / mixed_rate 从未被写过）。
+        # 键名以 stats_conflict.generate_table4 的真实返回为准：
+        # runtime_conflict_interception / residual_duplicate_rate / residual_conflict_rate。
         runtime = llm_conflict.get("runtime_conflict_interception") or {}
         dup = llm_conflict.get("residual_duplicate_rate") or {}
         conf = llm_conflict.get("residual_conflict_rate") or {}
@@ -222,7 +222,6 @@ def main():
         print(f"\nDone: {ok}/{len(files)} succeeded")
         return 0 if ok == len(files) else 1
 
-    # single-file mode
     kg_path = ROOT_DIR / args.kg
     if not kg_path.exists():
         print(f"KG file not found: {kg_path}")

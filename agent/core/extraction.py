@@ -188,10 +188,9 @@ async def extract_entities_from_chunk(
 
     prompt = build_entity_prompt(chunk_text, feedback_context, diagnosis)
 
-    # No retry loop here on purpose: EntityExtractionAgent.extract_one already
-    # retries max_retries_per_chunk times with backoff, and _RetryingChat adds
-    # transport-level retries. The nested loop made the worst case 3 x 3 x 4
-    # calls for a single chunk.
+    # No retry loop here on purpose: EntityExtractionAgent.extract_one already retries
+    # max_retries_per_chunk times with backoff, and _RetryingChat adds transport-level
+    # retries; a nested loop would multiply the worst-case call count.
     try:
         result = await asyncio.wait_for(
             structured_llm.ainvoke([
@@ -432,10 +431,10 @@ class EntityExtractionAgent(BaseAgent):
                     existing_entities.append(e)
             all_entities = self._dedup(all_entities)
             io.entities = existing_entities + all_entities
-            io.normalized_entities = existing_entities + all_entities   # 同步更新
+            io.normalized_entities = existing_entities + all_entities
         else:
             io.entities = self._dedup(all_entities)
-            io.normalized_entities = io.entities   # 保持同步
+            io.normalized_entities = io.entities
 
         if enable_correction and all_entities:
             corrected_entities = []
@@ -462,6 +461,9 @@ class EntityExtractionAgent(BaseAgent):
                     stats["low"] += 1
 
             all_entities = corrected_entities
+            # 故意不把 corrected_entities 写回 io：写回会替换原实体，并且走 else 分支的
+            # 低分实体会被直接丢掉，而它们可能仍被二元关系/超边引用（悬空引用）。
+            # 消融实验要求迭代臂各篇行为一致，因此保持原状。
             io.metadata["entity_correction_stats"] = stats
 
         if failed_chunks:

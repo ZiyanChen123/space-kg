@@ -1,9 +1,4 @@
-"""
-去重阶段统计
-- 单篇内部去重（从 output 目录累加 metadata.dedup_stats）
-- 全局最终去重（从 kg 的 deduplication_map 统计）
-- 合并组大小分布
-"""
+"""去重阶段统计：单篇内部去重、全局最终去重、合并组大小分布。"""
 
 import json
 import sys
@@ -13,8 +8,8 @@ from typing import Dict, Optional
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
-# scripts/ 内部是平级 import：直接执行 `python scripts/xxx.py` 时脚本目录
-# 本来就在 sys.path[0]；被 `import scripts.xxx` 引入时这里补上，两种入口都能解析。
+# 平级 import：直接执行 `python scripts/xxx.py` 时脚本目录已在 sys.path[0]，
+# 被 `import scripts.xxx` 引入时这里补上，两种入口都能解析。
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from agent.analysis.kg_stats import (  # noqa: E402
@@ -25,10 +20,9 @@ from agent.analysis.kg_stats import (  # noqa: E402
 
 
 def find_result_files(kg_path: Path) -> list:
-    """
-    根据 KG 文件路径，自动查找对应的 output 目录下的 *_result.json 文件
+    """根据 KG 文件路径，自动查找对应 output 目录下的 *_result.json。
 
-    本函数是全项目唯一实现；``scripts/stats_pipeline.py`` 从这里 import。
+    本函数是全项目唯一实现，``scripts/stats_pipeline.py`` 从这里 import。
     """
     kg_name = kg_path.stem
     if kg_name.startswith("kg_global_"):
@@ -51,21 +45,16 @@ def find_result_files(kg_path: Path) -> list:
 
 
 def stats_dedup(kg: Dict, log_path: Path = None, kg_path: Optional[Path] = None) -> Dict:
-    """
-    去重统计：同时统计单篇内部去重（从 output 累加）和全局最终去重（从 kg）
+    """去重统计：单篇内部去重（从 output 累加）+ 全局最终去重（从 kg）。
 
-    注意：``log_path`` **保留但当前未使用**（历史遗留参数）。web 层按位置传了
-    三个实参 ``stats_dedup(kg, None, loaded.path)``，删参数会破坏调用方，
-    因此签名保持不变；单篇内部去重改为从 ``kg_path`` 对应的 output 目录读取，
-    不再需要日志文件。
+    ``log_path`` 保留但未使用：web 层按位置传了三个实参，删参数会破坏调用方。
+    单篇内部去重改为从 ``kg_path`` 对应的 output 目录读取。
     """
     counts = structural_counts(kg)
     entities = iter_items(kg, "entity")
     dedup_map = kg.get("deduplication_map", {})
 
-    # ============================================================
     # 1. 单篇内部去重统计（从 output 目录累加 metadata.dedup_stats）
-    # ============================================================
     per_paper_dedup = {"entity_merged": 0, "binary_merged": 0, "hyperedge_merged": 0}
     per_paper_files = 0
 
@@ -85,9 +74,7 @@ def stats_dedup(kg: Dict, log_path: Path = None, kg_path: Optional[Path] = None)
             except Exception:
                 pass
 
-    # ============================================================
     # 2. 全局最终去重统计（从 kg 的 deduplication_map）
-    # ============================================================
     # 解析 dedup_map：键为旧ID，值为新ID
     # 如果键以 "hyper_" 开头，视为超边合并；否则为实体合并
     entity_merge_map = {}
@@ -101,14 +88,13 @@ def stats_dedup(kg: Dict, log_path: Path = None, kg_path: Optional[Path] = None)
     entity_dedup_count = len(entity_merge_map)
     hyperedge_dedup_count = len(hyperedge_merge_map)
 
-    # 二元关系去重：从 metadata.conflict_stats 中提取（如果有）
+    # 二元关系去重：从 metadata.dedup_stats 提取
     binary_dedup_count = 0
     meta = kg.get("metadata", {})
     if meta.get("dedup_stats"):
         binary_dedup_count = meta.get("dedup_stats", {}).get("binary_merged", 0)
     else:
-        # 如果 dedup_map 中有非 hyper_ 前缀的键，但无法区分实体和二元关系
-        # 我们保守估计，只统计明确的 hyper_ 前缀
+        # dedup_map 无法区分实体与二元关系，这里保守取 0
         binary_dedup_count = 0
 
     # 合并组大小分布（仅实体，从 dedup_map 推断）
@@ -119,13 +105,11 @@ def stats_dedup(kg: Dict, log_path: Path = None, kg_path: Optional[Path] = None)
 
     merge_sizes = [len(v) + 1 for v in merge_groups.values()]
 
-    # 原始名称统计
     original_names_count = 0
     for e in entities:
         original_names_count += len(e.get("original_names", []))
 
     return {
-        # ---- 单篇内部去重 ----
         "per_paper": {
             "entity_merged": per_paper_dedup["entity_merged"],
             "binary_merged": per_paper_dedup["binary_merged"],
@@ -133,7 +117,6 @@ def stats_dedup(kg: Dict, log_path: Path = None, kg_path: Optional[Path] = None)
             "total": sum(per_paper_dedup.values()),
             "files": per_paper_files,
         },
-        # ---- 全局最终去重 ----
         "global": {
             "entity_merged": entity_dedup_count,
             "binary_merged": binary_dedup_count,
@@ -166,14 +149,12 @@ def print_stats(stats: Dict):
     print(f"  Total hyperedges: {stats['total_hyperedges']:,}")
     print(f"  Dedup map entries: {global_stats.get('dedup_map_size', 0)}")
 
-    # ---- 单篇内部去重 ----
     print(f"\n[单篇内部去重 (Per-Paper Dedup, from {per_paper.get('files', 0)} files)]")
     print(f"  Entity merges:    {per_paper.get('entity_merged', 0)}")
     print(f"  Binary merges:    {per_paper.get('binary_merged', 0)}")
     print(f"  Hyperedge merges: {per_paper.get('hyperedge_merged', 0)}")
     print(f"  Total merges:     {per_paper.get('total', 0)}")
 
-    # ---- 全局最终去重 ----
     print("\n[全局最终去重 (Global Final Dedup, after merging all papers)]")
     print(f"  Entity merges:    {global_stats.get('entity_merged', 0)}")
     print(f"  Binary merges:    {global_stats.get('binary_merged', 0)}")

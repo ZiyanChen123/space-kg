@@ -1,17 +1,10 @@
-"""
-sources.py — 外部生物医学知识图谱 / 本体数据源适配器
+"""sources.py — 外部生物医学知识图谱 / 本体数据源适配器
 
-每个适配器只做两件事：
-1. ``resolve(name)``  —— 把自由文本实体名解析为外部标准标识符
-2. ``relation_evidence(head, relation, tail)`` —— 检索结构化关系证据
+每个适配器只做两件事：``resolve(name)`` 把自由文本实体名解析为外部标准标识符；
+``relation_evidence(head, relation, tail)`` 检索结构化关系证据。
 
-设计原则
---------
-- **不做类型过滤**：外部图谱的节点/边 schema 与本地 12 类实体定义不同，
-  按类型硬过滤会静默丢掉有效实体。所有搜索结果一律返回，按
-  「名称完全匹配 + 类型提示匹配」打分排序。
-- **优雅降级**：外部服务不可用或查询失败时返回空结果，绝不抛异常。
-- 所有查询结果由核验智能体根据证据判断，适配器只负责把原始记录整理成可读形式。
+设计原则：**不做类型过滤**（外部 schema 与本地实体定义不同，硬过滤会静默丢实体）；
+**优雅降级**（查询失败返回空结果，绝不抛异常）；适配器只整理原始记录，判定由核验智能体作出。
 """
 
 from __future__ import annotations
@@ -21,11 +14,11 @@ import os
 import re
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import unquote, quote
+from typing import Any, Dict, List, Optional
+from urllib.parse import unquote
 
 from .client import ExternalKGClient, get_shared_client
-from .kg_schemas import endpoints_of, load_hetionet_schema, load_spoke_schema
+from .kg_schemas import endpoints_of, load_hetionet_schema
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +55,9 @@ KIND_OTHER = "other"
 
 
 def _score_match(label: str, matched_kind: str, kind_hint: str, query_name: str) -> float:
-    """统一的匹配度打分。
+    """统一的匹配度打分：基础 0.3，名称完全匹配 +0.4，kind_hint 一致 +0.3，上限 0.95。
 
-    基础分 0.3；名称完全匹配 +0.4；kind_hint 一致 +0.3；上限 0.95。
-    不做任何过滤，让调用方按 confidence 排序自行决定取舍。
+    不做任何过滤，让调用方按 confidence 排序自行取舍。
     """
     score = 0.3
     if label and label.strip().lower() == (query_name or "").strip().lower():
@@ -115,12 +107,8 @@ class BaseSource:
 # ======================================================================
 
 class BioPortalSource(BaseSource):
-    """
-    BioPortal REST API。
-
-    - ``resolve``：``/search`` 端点，返回标准本体 ID（UMLS/MeSH/DOID/CHEBI/GO...）
-    - ``relation_evidence``：对层级型关系（is_a / part_of）查询
-      ``/ontologies/{acronym}/classes/{id}/ancestors`` 判断包含关系。
+    """BioPortal REST API：``/search`` 解析标准本体 ID（UMLS/MeSH/DOID/CHEBI/GO…）；
+    层级型关系（is_a / part_of）用 ``/ontologies/{acronym}/classes/{id}/ancestors`` 判断包含。
     """
 
     name = "bioportal"
@@ -197,7 +185,6 @@ class BioPortalSource(BaseSource):
 
             kind = self._ACRONYM_TO_KIND.get(acronym, KIND_OTHER)
             confidence = _score_match(pref, kind, kind_hint, name)
-            # 同义词命中额外提升
             for syn in (item.get("synonym") or []):
                 if isinstance(syn, str) and syn.strip().lower() == name.lower():
                     confidence = min(0.95, confidence + 0.1)
@@ -295,8 +282,7 @@ class BioPortalSource(BaseSource):
                         "head_id": head_id,
                         "tail_id": tail_id,
                         "label": f"{head} is_a {tail} (ontology hierarchy)",
-                        # 本体层级是事实性关系（祖先关系由接口直接给出），
-                        # 原先附的 0.9 是我们自己编的分数，已删除。
+                        # 本体层级是事实性关系（祖先由接口直接给出），不自造置信度。
                         "confidence": None,
                         "detail": {"acronym": acronym, "ancestor": anc_id,
                                    "edge_type": "is_a"},
@@ -309,12 +295,8 @@ class BioPortalSource(BaseSource):
 # ======================================================================
 
 class OpenTargetsSource(BaseSource):
-    """
-    Open Targets Platform GraphQL API (v4)。
-
-    - ``resolve``：``search`` 查询，覆盖 disease / drug / target
-    - ``relation_evidence``：``drugAndClinicalCandidates`` 判断 drug→disease，
-      ``associatedDiseases`` 判断 target→disease
+    """Open Targets Platform GraphQL API (v4)：``search`` 覆盖 disease/drug/target；
+    ``drugAndClinicalCandidates`` 判 drug→disease，``associatedDiseases`` 判 target→disease。
     """
 
     name = "opentargets"
@@ -413,11 +395,9 @@ class OpenTargetsSource(BaseSource):
     ) -> List[Dict[str, Any]]:
         """按**实体类型**路由到 Open Targets 的对应查询，不按关系关键词路由。
 
-        原先用一张自造的关系关键词表（treats/causes/associate）决定"该查药物–疾病
-        还是基因–疾病"。那既不可靠（关键词没覆盖到的关系就查不到），也把我们的词表
-        变成了判断依据。Open Targets 的 schema 本身只提供三类关系，而每类的端点类型
-        是确定的（drug–disease、target–disease），所以按 resolve 出来的实体类型路由
-        才是按 schema 路由；断言的关系词是否与返回的关系语义一致，交给核验智能体。
+        Open Targets 的 schema 只提供三类关系，每类的端点类型是确定的（drug–disease、
+        target–disease），所以按 resolve 出的实体类型路由才是按 schema 路由；断言的关系词
+        是否与返回的语义一致，交给核验智能体。
         """
         if not self.available():
             return []
@@ -435,8 +415,7 @@ class OpenTargetsSource(BaseSource):
                         "source": self.name, "type": "known_indication",
                         "head_id": drug_id, "tail_id": disease_id,
                         "label": f"{drug_name} → {tail} (Open Targets known drug)",
-                        # 不写自造置信度（原为 treats/assoc 两种情形各写 0.9 / 0.75）：
-                        # 这是 Open Targets 的"已知适应证"记录，附带的临床阶段才是事实信息。
+                        # 不写自造置信度：这是 Open Targets 的"已知适应证"记录，临床阶段才是事实。
                         "confidence": None,
                         "detail": {"phase": row.get("phase"), "status": row.get("status"),
                                    "edge_type": "drug_treats_disease",
@@ -462,7 +441,7 @@ class OpenTargetsSource(BaseSource):
                                    "asserted_relation": relation or ""},
                     }]
 
-        # 基因 → 疾病（同样按实体类型路由，不按关系关键词）
+        # 基因 → 疾病
         gene_hits = self.resolve(head, KIND_GENE)
         dis_hits = self.resolve(tail, KIND_DISEASE)
         if gene_hits and dis_hits:
@@ -470,7 +449,7 @@ class OpenTargetsSource(BaseSource):
             query Assoc($ensembl: String!, $efo: String!) {
               target(ensemblId: $ensembl) {
                 approvedSymbol
-                associatedDiseases(Bs: [String!], page: {index: 0, size: 50}) {
+                associatedDiseases(Bs: [$efo], page: {index: 0, size: 50}) {
                   rows { disease { id name } score }
                 }
               }
@@ -492,8 +471,7 @@ class OpenTargetsSource(BaseSource):
                             "head_id": gene_hits[0].identifier,
                             "tail_id": dis_hits[0].identifier,
                             "label": f"{head} is significantly associated with {tail} in Open Targets (score={score:.3f})",
-                            # 只报 Open Targets 自己的 score（原样），
-                            # 不再做 min(0.85, 0.40+score) 这种自造线性映射。
+                            # 只报 Open Targets 自己的 score（原样），不做自造线性映射。
                             "confidence": None,
                             "detail": {"score": score,
                                        "edge_type": "target_disease_association",
@@ -577,10 +555,8 @@ class DGIdbSource(BaseSource):
     def interactions_for_drug(self, drug_name: str, limit: int = 200) -> List[Dict[str, Any]]:
         """取某药的基因交互记录。
 
-        字段集与 DGIdb 的 schema 对齐（GraphQL introspection 确认
-        ``InteractionClaimType`` 有 ``type`` / ``directionality`` / ``definition``）：
-        以前只取 ``type``，directionality 明明由对方提供却被丢掉，
-        然后我们用自己的关键词表去猜方向 —— 现在直接取对方的字段。
+        字段集与 DGIdb 的 schema 对齐（introspection 确认 ``InteractionClaimType`` 有
+        ``type`` / ``directionality`` / ``definition``）：方向直接取对方提供的字段。
         """
         safe = drug_name.replace('"', "").replace("\\", "")
         query = """
@@ -645,15 +621,11 @@ class DGIdbSource(BaseSource):
             "label": (f"{pair.get('drug')} —[{types}"
                       + (f" / {', '.join(directions)}" if directions else "")
                       + f"]→ {pair.get('gene')} (DGIdb)"),
-            # 不给置信度：DGIdb 只提供交互类型词与它自己的 directionality 枚举。
-            # 断言里的关系词与这些类型是否语义一致，由核验智能体判断 ——
-            # 以前我们用一张自造关键词表判"方向对齐"并折算成 0.90/0.60/0.65，
-            # 那既不是 DGIdb 的结论，也不是任何校准过的分数。
+            # 不给置信度：DGIdb 只提供交互类型词与它自己的 directionality 枚举，断言里的
+            # 关系词是否与之语义一致，由核验智能体判断。
             "confidence": None,
             "detail": {
                 "interaction_types": pair.get("types") or [],
-                # DGIdb 自带的字段（introspection 确认 InteractionClaimType 有
-                # type / directionality / definition）
                 "directionality": directions,
                 "type_definitions": definitions,
                 "asserted_relation": relation or "",
@@ -740,8 +712,7 @@ class STRINGSource(BaseSource):
                         "head_id": head_hits[0].identifier,
                         "tail_id": tail_hits[0].identifier,
                         "label": f"{head_symbol} – {tail_symbol} STRING functional association (score={score:.3f})",
-                        # 只报告 STRING 自己的 combined_score（原样），
-                        # 不再按 0.7/0.4 分档折算成我们自造的 0.85/0.65/0.4。
+                        # 只报告 STRING 自己的 combined_score（原样），不分档折算。
                         "confidence": None,
                         "detail": {"combined_score": score,
                                    "edge_type": "functional_association",
@@ -792,8 +763,7 @@ class EuropePMCSource(BaseSource):
             "head_id": head,
             "tail_id": tail,
             "label": f"\"{head}\" and \"{tail}\" co-occur in {hits} Europe PMC documents",
-            # 只报原始篇数。原先按 100/30/10/3/1 分档折算成 0.80~0.35 的置信度 ——
-            # 那是我们自造的映射，共现篇数根本不是"关系成立的置信度"。
+            # 只报原始篇数：共现篇数不是"关系成立的置信度"，不自造分档映射。
             "confidence": None,
             "detail": {"hit_count": hits, "query": query,
                        "note": "co-occurrence only means the two concepts were discussed together; it does not prove the relation holds"},
@@ -811,7 +781,7 @@ class HetionetSource(BaseSource):
     kind = "external_kg"
     DEFAULT_URL = "https://neo4j.het.io/db/data/transaction/commit"
 
-    # 查询时尝试的节点标签（不再按 kind_hint 过滤到某一标签）
+    # 查询时尝试的节点标签（不按 kind_hint 过滤）
     _ALL_LABELS = ("Gene", "Protein", "Compound", "Disease", "Anatomy",
                    "Pathway", "Symptom", "SideEffect", "PharmacologicClass")
     _LABEL_TO_KIND = {
@@ -891,11 +861,9 @@ class HetionetSource(BaseSource):
     ) -> List[Dict[str, Any]]:
         """有向查询 + 边类型校验，**不附任何自造置信度**。
 
-        原先写成 ``MATCH (a)-[e]-(b)``：无向匹配意味着断言"甲抑制乙"可以命中
-        反方向的边；而且返回时直接在证据上盖一个 0.75 的置信度。
-        现在分两次有向查询，把方向写进证据文本（``A --[UPREGULATES_CuG]--> B``
-        与 ``A <--[DOWNREGULATES_CdG]-- B`` 是两回事），并校验边类型属于
-        Hetionet schema（未知类型丢弃并记日志）。
+        分两次有向查询，把方向写进证据文本（``A --[UPREGULATES_CuG]--> B`` 与
+        ``A <--[DOWNREGULATES_CdG]-- B`` 是两回事），并校验边类型属于 Hetionet schema
+        （未知类型丢弃并记日志）。
         """
         if not self.available():
             return []
@@ -938,8 +906,7 @@ class HetionetSource(BaseSource):
                     "head_id": head,
                     "tail_id": tail,
                     "label": f"{label_text} (Hetionet)",
-                    # 不写自造置信度：Hetionet 不提供边的置信分数。
-                    # 证据是否支持断言，交由核验智能体依据类型名与方向判断。
+                    # 不写自造置信度：Hetionet 不提供边的置信分数，交核验智能体判断。
                     "confidence": None,
                     "detail": {
                         "rel_type": rel_type,
@@ -970,298 +937,12 @@ class HetionetSource(BaseSource):
 
 
 # ======================================================================
-# 7. SPOKE — UCSF 精准医学知识图谱
-# ======================================================================
-
-class SPOKESource(BaseSource):
-    """
-    SPOKE (Scalable Precision Medicine Open Knowledge Engine)。
-
-    官方 REST API：https://spoke.rbvi.ucsf.edu/api/v1/
-
-    已验证端点：
-    - ``/search/{type}/{query}``               —— 全文搜索（跨类型）
-    - ``/neighborhood/{type}/name/{value}``    —— 节点邻居图
-    - ``/node/{type}/{attr}/{value}``          —— 节点详情
-    - ``/types``                               —— 类型清单
-
-    返回格式为 Cytoscape.js 风格：
-      节点: {"data": {"id": int, "neo4j_type": str, "properties": {...}}}
-      边:   {"data": {"id": int, "source": int, "target": int, "neo4j_type": str}}
-    """
-
-    name = "spoke"
-    kind = "external_kg"
-    BASE = "https://spoke.rbvi.ucsf.edu/api/v1"
-
-    _KIND_TO_NODE_TYPE = {
-        KIND_GENE: "Gene",
-        KIND_PROTEIN: "Protein",
-        KIND_DRUG: "Compound",
-        KIND_DISEASE: "Disease",
-        KIND_PATHWAY: "Pathway",
-        KIND_ANATOMY: "Anatomy",
-    }
-    _NODE_TYPE_TO_KIND = {
-        "Gene": KIND_GENE,
-        "Protein": KIND_PROTEIN,
-        "Compound": KIND_DRUG,
-        "Disease": KIND_DISEASE,
-        "Pathway": KIND_PATHWAY,
-        "Anatomy": KIND_ANATOMY,
-        "BiologicalProcess": KIND_PATHWAY,
-        "MolecularFunction": KIND_PATHWAY,
-        "CellularComponent": KIND_OTHER,
-        "Symptom": KIND_OTHER,
-        "SideEffect": KIND_OTHER,
-        "PharmacologicClass": KIND_DRUG,
-        "Food": KIND_OTHER,
-        "DietarySupplement": KIND_DRUG,
-    }
-
-    # 默认搜索时尝试的节点类型
-    _DEFAULT_SEARCH_TYPES = ("Gene", "Protein", "Compound", "Disease",
-                             "Pathway", "Anatomy", "Symptom", "SideEffect",
-                             "BiologicalProcess", "CellularComponent")
-
-    def _search(self, node_type: str, query: str) -> List[Dict[str, Any]]:
-        """GET /search/{type}/{query}"""
-        url = f"{self.BASE}/search/{quote(node_type)}/{quote(query)}"
-        data = self.client.get_json(self.name, url)
-        return data if isinstance(data, list) else []
-
-    def _get_neighborhood(
-        self, node_type: str, attribute: str, value: str, depth: int = 1
-    ) -> Optional[List[Dict[str, Any]]]:
-        """GET /neighborhood/{type}/{attr}/{value}"""
-        url = (f"{self.BASE}/neighborhood/"
-               f"{quote(node_type)}/{quote(attribute)}/{quote(value)}")
-        data = self.client.get_json(self.name, url, params={"depth": depth})
-        return data if isinstance(data, list) else None
-
-    @staticmethod
-    def _split_graph(items: List[Dict[str, Any]]
-                     ) -> Tuple[Dict[int, Dict[str, Any]], List[Dict[str, Any]]]:
-        """把 SPOKE 返回的混合列表拆成 (节点字典 by id, 边列表)。"""
-        nodes: Dict[int, Dict[str, Any]] = {}
-        edges: List[Dict[str, Any]] = []
-        for item in items or []:
-            d = item.get("data", item) if isinstance(item, dict) else {}
-            if "source" in d and "target" in d:
-                edges.append(d)
-            else:
-                nid = d.get("id")
-                if isinstance(nid, int):
-                    nodes[nid] = d
-        return nodes, edges
-
-    @staticmethod
-    def _node_name(node: Optional[Dict[str, Any]]) -> str:
-        if not node:
-            return ""
-        props = node.get("properties") or {}
-        return str(props.get("name") or props.get("prefLabel") or "").strip()
-
-    def resolve(self, name: str, kind_hint: str = "") -> List[ResolvedEntity]:
-        name = self._norm(name)
-        if not name or not self.available():
-            return []
-
-        # kind_hint 只影响搜索顺序，不限制结果
-        if kind_hint and kind_hint in self._KIND_TO_NODE_TYPE:
-            primary = self._KIND_TO_NODE_TYPE[kind_hint]
-            search_types = (primary,) + tuple(
-                t for t in self._DEFAULT_SEARCH_TYPES if t != primary
-            )
-        else:
-            search_types = self._DEFAULT_SEARCH_TYPES
-
-        out: List[ResolvedEntity] = []
-        seen: set = set()
-
-        for ntype in search_types:
-            try:
-                hits = self._search(ntype, name)
-            except Exception as exc:
-                logger.debug("[SPOKE] search %s/%s 失败: %s", ntype, name, exc)
-                continue
-
-            for item in hits[:8]:
-                label = (item.get("name") or "").strip()
-                if not label:
-                    continue
-                returned_type = item.get("node_type") or ntype
-                key = (label.lower(), returned_type)
-                if key in seen:
-                    continue
-                seen.add(key)
-
-                kind = self._NODE_TYPE_TO_KIND.get(returned_type, KIND_OTHER)
-                confidence = _score_match(label, kind, kind_hint, name)
-
-                out.append(ResolvedEntity(
-                    source=self.name,
-                    query_name=name,
-                    identifier=str(item.get("identifier") or ""),
-                    label=label,
-                    entity_kind=kind,
-                    confidence=confidence,
-                    extra={
-                        "spoke_node_type": returned_type,
-                        "search_score": item.get("score"),
-                        "description": (item.get("description") or "")[:200],
-                    },
-                ))
-
-        out.sort(key=lambda r: r.confidence, reverse=True)
-        return out[:10]
-
-    def relation_evidence(
-        self, head: str, relation: str, tail: str,
-        head_kind: str = "", tail_kind: str = "",
-    ) -> List[Dict[str, Any]]:
-        """有向判定 + 边类型校验，**不附自造置信度**（原先写死 0.8）。
-
-        SPOKE 的边记录带 ``source``/``target`` 节点 id，可以确定"谁指向谁"：
-        以前只判"尾实体是不是两端之一"，等于把方向丢掉。现在按 id 判定方向，
-        证据文本写成显式箭头，并校验边类型在 SPOKE 自身的 ``/types`` 清单里。
-        """
-        if not self.available():
-            return []
-
-        head, tail = self._norm(head), self._norm(tail)
-        if not head or not tail:
-            return []
-
-        head_hits = self.resolve(head, head_kind)
-        if not head_hits:
-            return []
-        head_hit = head_hits[0]
-        ntype = head_hit.extra.get("spoke_node_type", "Gene")
-
-        try:
-            neighborhood = self._get_neighborhood(ntype, "name", head_hit.label, depth=1)
-        except Exception as exc:
-            logger.debug("[SPOKE] neighborhood %s/%s 失败: %s", ntype, head_hit.label, exc)
-            return []
-        if not neighborhood:
-            return []
-
-        nodes, edges = self._split_graph(neighborhood)
-        tail_lower = tail.lower()
-        head_id = head_hit.identifier
-        schema = self._schema()
-
-        out: List[Dict[str, Any]] = []
-        seen_rel: set = set()
-        for e in edges:
-            src = nodes.get(e.get("source"))
-            tgt = nodes.get(e.get("target"))
-            src_name = self._node_name(src).lower()
-            tgt_name = self._node_name(tgt).lower()
-            # 只有当 head 是 source、tail 是 target（或反之）时这条边才与断言相关；
-            # 两种情形方向不同，证据文本必须分开写。
-            if src_name == head.lower() and tgt_name == tail_lower:
-                direction = "head→tail"
-                arrow_text = f"{head} --[{{rel}}]--> {tail}"
-            elif src_name == tail_lower and tgt_name == head.lower():
-                direction = "tail→head"
-                arrow_text = f"{head} <--[{{rel}}]-- {tail}"
-            else:
-                continue
-            rel_type = str(e.get("neo4j_type") or e.get("name") or "unknown")
-            if (rel_type, direction) in seen_rel:
-                continue
-            if schema.exhaustive and not schema.has_edge_type(rel_type):
-                logger.warning("[SPOKE] 边类型 %r 不在 schema 清单内，丢弃该条证据", rel_type)
-                continue
-            seen_rel.add((rel_type, direction))
-            out.append({
-                "source": self.name,
-                "type": "spoke_edge",
-                "head_id": head_id,
-                "tail_id": tail,
-                "label": arrow_text.format(rel=rel_type) + " (SPOKE)",
-                "confidence": None,   # SPOKE 不提供边置信分数，不代它编一个
-                "detail": {
-                    "rel_type": rel_type,
-                    "direction": direction,
-                    "spoke_node_type": ntype,
-                    "schema_endpoints": list(endpoints_of(rel_type) or []) or None,
-                },
-            })
-        return out[:5]
-
-    def _schema(self):
-        """运行时枚举 schema（带缓存），失败回落快照。"""
-        if getattr(self, "_schema_cache", None) is None:
-            self._schema_cache = load_spoke_schema(self.client)
-        return self._schema_cache
-
-    def shared_neighbors(self, a: str, b: str, limit: int = 10) -> List[str]:
-        """超边核验时用的结构证据：两个实体在 SPOKE 中的共同邻居。"""
-        a_hits = self.resolve(a)
-        if not a_hits:
-            return []
-        a_hit = a_hits[0]
-        a_ntype = a_hit.extra.get("spoke_node_type", "Gene")
-
-        try:
-            a_nb = self._get_neighborhood(a_ntype, "name", a_hit.label, depth=1)
-        except Exception:
-            return []
-        if not a_nb:
-            return []
-        a_nodes, a_edges = self._split_graph(a_nb)
-
-        a_lower = a.lower()
-        a_neighbors: Dict[str, str] = {}
-        for e in a_edges:
-            for nid in (e.get("source"), e.get("target")):
-                nm = self._node_name(a_nodes.get(nid))
-                if nm and nm.lower() != a_lower:
-                    a_neighbors.setdefault(nm.lower(), nm)
-
-        if not a_neighbors:
-            return []
-
-        b_hits = self.resolve(b)
-        if not b_hits:
-            return list(a_neighbors.values())[:limit]
-        b_hit = b_hits[0]
-        b_ntype = b_hit.extra.get("spoke_node_type", "Gene")
-
-        try:
-            b_nb = self._get_neighborhood(b_ntype, "name", b_hit.label, depth=1)
-        except Exception:
-            return list(a_neighbors.values())[:limit]
-        if not b_nb:
-            return list(a_neighbors.values())[:limit]
-        b_nodes, b_edges = self._split_graph(b_nb)
-
-        b_lower = b.lower()
-        b_set: set = set()
-        for e in b_edges:
-            for nid in (e.get("source"), e.get("target")):
-                nm = self._node_name(b_nodes.get(nid))
-                if nm and nm.lower() != b_lower:
-                    b_set.add(nm.lower())
-
-        shared = [orig for key, orig in a_neighbors.items() if key in b_set]
-        return shared[:limit]
-
-
-# ======================================================================
 # 8. Monarch Initiative — 基因–疾病–表型
 # ======================================================================
 
 class MonarchSource(BaseSource):
-    """
-    Monarch Initiative v3 API。
-
-    - ``/search``       —— 按名称搜索实体
-    - ``/entity/{id}``  —— 实体详情
-    - ``/association``  —— 关联查询（需指定 category）
+    """Monarch Initiative v3 API：``/search`` 搜实体、``/entity/{id}`` 取详情、
+    ``/association`` 查关联（需指定 category）。
     """
 
     name = "monarch"
@@ -1366,8 +1047,7 @@ class MonarchSource(BaseSource):
             "tail_id": disease_id,
             "label": (f"{head} is associated with {tail} in Monarch "
                       f"(predicate={first.get('predicate', '')})"),
-            # 不写自造置信度（原为 0.8）：Monarch 给的是 Biolink 标准谓词，
-            # 谓词本身就说明了关系类型，语义是否与断言一致交由核验智能体判断。
+            # 不写自造置信度：Monarch 给的是 Biolink 标准谓词，语义交核验智能体判断。
             "confidence": None,
             "detail": {
                 "predicate": first.get("predicate"),
@@ -1377,9 +1057,6 @@ class MonarchSource(BaseSource):
                 "asserted_relation": relation or "",
             },
         }]
-
-    def shared_neighbors(self, a: str, b: str, limit: int = 10) -> List[str]:
-        return []
 
 
 # ======================================================================
@@ -1392,9 +1069,8 @@ DEFAULT_SOURCE_CLASSES = (
     DGIdbSource,
     STRINGSource,
     EuropePMCSource,
-    HetionetSource,     # Hetionet
-    SPOKESource,        # UCSF SPOKE
-    MonarchSource,      # Monarch Initiative
+    HetionetSource,
+    MonarchSource,
 )
 
 
@@ -1414,7 +1090,7 @@ __all__ = [
     "ResolvedEntity", "BaseSource",
     "BioPortalSource", "OpenTargetsSource", "DGIdbSource",
     "STRINGSource", "EuropePMCSource", "HetionetSource",
-    "SPOKESource", "MonarchSource", "build_default_sources",
+    "MonarchSource", "build_default_sources",
     "KIND_DISEASE", "KIND_DRUG", "KIND_GENE", "KIND_PROTEIN",
     "KIND_PATHWAY", "KIND_ANATOMY", "KIND_OTHER",
 ]

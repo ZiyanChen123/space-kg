@@ -18,12 +18,17 @@ from .web_tools import build_web_tools
 logger = logging.getLogger(__name__)
 
 
-SYSTEM_PROMPT = """You answer scientific questions with a web search tool.
+SYSTEM_PROMPT = """You answer scientific questions with a web search tool and a page
+reader.
 
 Work in a ReAct loop:
 1. Identify the key concepts of the question and the evidence needed.
-2. Search with web_search, as often as needed, broad first and then narrow.
-3. Draw the conclusion from the retrieved evidence.
+2. Search with web_search, as often as needed, broad first and then narrow. It returns
+   titles, URLs and short snippets, not page bodies.
+3. When a snippet carries the fact you need, call web_fetch on that URL to read the page
+   body. Use it whenever the evidence has to be read in full, not only when the snippet
+   looks promising.
+4. Draw the conclusion from the retrieved evidence.
 
 Answer requirements:
 - Answer in Chinese. State the conclusion first (yes / no / insufficient evidence), then
@@ -61,15 +66,11 @@ class WebAgentResult:
 def _extract_final_json(text: str) -> Dict[str, Any]:
     """从最终回答里抽出末尾的 JSON 结论。
 
-    三层兜底：
-      1. 快速正则：找不含内层 {} 的 {"answer": ...}
-      2. reasoning.json_utils.extract_json_object：支持嵌套对象
-      3. 从右往左的 rfind 兜底
+    依次尝试快速正则、嵌套 JSON 解析、从右往左 rfind 兜底。
     """
     if not text:
         return {}
 
-    # 1) 快速路径
     candidates = re.findall(r"\{[^{}]*\"answer\"[^{}]*\}", text, re.S)
     for cand in reversed(candidates):
         try:
@@ -79,7 +80,6 @@ def _extract_final_json(text: str) -> Dict[str, Any]:
         except Exception:
             continue
 
-    # 2) 健壮提取（嵌套 JSON）
     try:
         from ..reasoning.json_utils import extract_json_object
         data = extract_json_object(text)
@@ -88,7 +88,6 @@ def _extract_final_json(text: str) -> Dict[str, Any]:
     except Exception:
         pass
 
-    # 3) 从右往左找
     start = text.rfind("{")
     while start != -1:
         chunk = text[start:]
@@ -108,10 +107,11 @@ class WebSearchAgent:
         llm_factory: Optional[LLMFactory] = None,
         model: Optional[str] = None,
         temperature: float = 0.0,
-        max_iterations: int = 8,
-        provider: Optional[str] = None,
+        # 20 = Qwen-Agent 的 MAX_LLM_CALL_PER_RUN（每轮最多 20 次 LLM 调用），联网基线按它对齐
+        max_iterations: int = 20,
+        endpoint: Optional[Any] = None,
     ):
-        self.llm_factory = llm_factory or LLMFactory(provider=provider)
+        self.llm_factory = llm_factory or LLMFactory(endpoint=endpoint)
         self.model = model
         self.temperature = temperature
         self.max_iterations = max_iterations
@@ -161,7 +161,8 @@ class WebSearchAgent:
     async def _answer_langgraph(self, query: str, result: WebAgentResult, graph) -> WebAgentResult:
         state = await graph.ainvoke(
             {"messages": [HumanMessage(content=query)]},
-            config={"recursion_limit": max(8, self.max_iterations * 3)},
+            # 一次工具调用占两个超级步（agent 步 + 工具步），要给 20 轮留够
+            config={"recursion_limit": max(64, self.max_iterations * 4)},
         )
         messages = state.get("messages", [])
         result.raw_messages = len(messages)
@@ -179,12 +180,15 @@ class WebSearchAgent:
                         })
                         result.n_tool_calls += 1
                 elif msg.content:
-                    steps.append({"type": "thought", "content": str(msg.content)[:800]})
+                    steps.append({"type": "thought", "content": str(msg.content)})
             elif isinstance(msg, ToolMessage):
+                # 轨迹要喂给轨迹审计，字段按它读的形状给：tool / args / output。
                 steps.append({
                     "type": "observation",
                     "tool": getattr(msg, "name", ""),
-                    "content": str(msg.content)[:800],
+                    "args": {},
+                    "output": str(msg.content or ""),
+                    "content": str(msg.content or ""),
                 })
         result.steps = steps
 
@@ -231,7 +235,7 @@ Question: {query}
 """
             msg = await llm.ainvoke([HumanMessage(content=prompt)])
             text = str(msg.content or "")
-            steps.append({"type": "thought", "content": text[:800]})
+            steps.append({"type": "thought", "content": text})
 
             if "Final Answer:" in text:
                 final_text = text.split("Final Answer:", 1)[1].strip()
@@ -264,7 +268,8 @@ Question: {query}
 
             result.n_tool_calls += 1
             steps.append({"type": "tool_call", "tool": tool_name, "args": args})
-            steps.append({"type": "observation", "tool": tool_name, "content": str(observation)[:800]})
+            steps.append({"type": "observation", "tool": tool_name, "args": args,
+                          "output": str(observation), "content": str(observation)})
             scratchpad += f"\nObservation: {observation}\n"
 
         result.steps = steps

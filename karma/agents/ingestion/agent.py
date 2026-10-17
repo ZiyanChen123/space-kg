@@ -212,9 +212,7 @@ ERROR HANDLING:
         Normalize text content for consistent processing.
 
         Paragraph breaks (blank lines) are preserved: the Reader Agent segments on
-        ``'\\n\\n'``, so collapsing all whitespace here reduced every document to a
-        single segment, which the summarizer then compressed into one <=100-word
-        summary that was the only text entity/relation extraction ever saw.
+        ``'\\n\\n'``.
         """
         # Normalize paragraph breaks (collapse 3+ newlines, drop trailing spaces)
         text = re.sub(r'[ \t]+\n', '\n', text)

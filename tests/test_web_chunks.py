@@ -60,6 +60,14 @@ def main() -> int:
         (chunk_dir / f"{stem}_chunks.json").write_text(json.dumps(
             {"chunks": [{"index": i, "content": t} for i, t in chunks]}), encoding="utf-8")
 
+    # 文章标题来自摄取缓存（不带消融缓存后缀、各组共享）。这里给 a 放一个夹具，
+    # b 故意不放 —— 用来同时验证"有标题显示标题"和"没标题就留空、不冒充"。
+    ingested_dir = tmp / "processed" / "ingested"
+    ingested_dir.mkdir(parents=True)
+    (ingested_dir / "a_ingested.json").write_text(
+        json.dumps({"metadata": {"title": "Microgravity and Venous Thrombosis"}}),
+        encoding="utf-8")
+
     # ChunkStore 的默认目录来自模块常量，测试里改掉
     import agent.reasoning.chunk_store as cs
     cs.DEFAULT_CHUNK_DIR = chunk_dir
@@ -70,15 +78,36 @@ def main() -> int:
     import web.kg_service as kgs
     import web.server as srv
 
+    kgs.INGESTED_DIR = ingested_dir      # 标题索引指向夹具目录
+    kgs._TITLE_CACHE.clear()
+
     service = kgs.KGService(kg_dir=kg_dir)
     srv.get_kg_service = lambda: service   # 让路由使用测试实例
     client = TestClient(srv.app)
 
+    # 备份快照不该出现在图谱选择器里（回滚用的副本该留就留，只是不列出来）
+    (kg_dir / "kg_global_test.pre_dedupfix.json").write_text("{}", encoding="utf-8")
+    (kg_dir / "kg_global_test.before_rebuild.json").write_text("{}", encoding="utf-8")
+    listed = [x["name"] for x in service.list_available()]
+    c.check("图谱列表只列真实图谱，不列备份快照",
+            listed == ["kg_global_test"], listed)
+
+    # 选择器按名字自然排序（Q8 不再钉在最前），但默认加载的那张仍是本系统 Q8
+    for extra in ("kg_global_P1", "kg_global_P9", "kg_global_P10", "kg_global_Q2", "kg_global_Q8"):
+        (kg_dir / f"{extra}.json").write_text("{}", encoding="utf-8")
+    names = [x["name"] for x in service.list_available()]
+    c.check("图谱按名字自然排序（P9 在 P10 前——纯字典序会反过来）",
+            names == ["kg_global_P1", "kg_global_P9", "kg_global_P10",
+                      "kg_global_Q2", "kg_global_Q8", "kg_global_test"], names)
+    c.check("默认加载的仍是本系统 Q8（排序变了但默认图不变）",
+            service.default_name() == "kg_global_Q8", service.default_name())
+
     r = client.get("/api/kg/entity", params={"kg": "kg_global_test", "name": "thrombosis"})
     c.check("GET /api/kg/entity 200", r.status_code == 200, r.text[:300])
     d = r.json()
-    c.check("实体详情带嵌套 source_files",
-            d["entity"]["source_files"] == [{"file": "data/raw/md/a.md", "chunk_ids": [3, 4]}],
+    c.check("实体详情带嵌套 source_files，并带上文章标题",
+            d["entity"]["source_files"] == [{"file": "data/raw/md/a.md", "chunk_ids": [3, 4],
+                                             "title": "Microgravity and Venous Thrombosis"}],
             d["entity"].get("source_files"))
     c.check("出/入边都带 source_files",
             all("source_files" in x for x in d["out_relations"] + d["in_relations"]),
@@ -89,6 +118,9 @@ def main() -> int:
     c.check("chunk 文本是原文",
             "femoral vein" in d["chunks"]["chunks"][0]["text"],
             d["chunks"]["chunks"][0]["text"])
+    c.check("内联 chunk 也带文章标题（前端块头显示用）",
+            d["chunks"]["chunks"][0].get("title") == "Microgravity and Venous Thrombosis",
+            d["chunks"]["chunks"][0])
 
     r = client.get("/api/kg/chunks", params={"kg": "kg_global_test", "kind": "entity",
                                              "name": "thrombosis"})
@@ -96,6 +128,9 @@ def main() -> int:
     c.check("chunks 配对到正确文档",
             all(x["source_file"] == "data/raw/md/a.md" for x in r.json()["chunks"]),
             r.json()["chunks"])
+    c.check("chunks 接口也带文章标题",
+            r.json()["chunks"][0].get("title") == "Microgravity and Venous Thrombosis",
+            r.json()["chunks"][0])
 
     r = client.get("/api/kg/chunks", params={"kg": "kg_global_test", "kind": "binary",
                                              "head": "microgravity", "relation": "causes",
@@ -105,6 +140,8 @@ def main() -> int:
     c.check("二元关系回溯到 b.md#9",
             j.get("found") and j["chunks"][0]["source_file"] == "data/raw/md/b.md"
             and j["chunks"][0]["chunk_index"] == 9, j)
+    c.check("没有摄取缓存的文档标题留空（不冒充、也不报错）",
+            j["chunks"][0].get("title") == "", j["chunks"][0])
 
     r = client.get("/api/kg/chunks", params={"kg": "kg_global_test", "kind": "hyperedge",
                                              "entities": "microgravity|bone loss|thrombosis",

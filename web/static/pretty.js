@@ -162,13 +162,12 @@
 
   global.pretty = pretty;
   global.prettyShort = prettyShort;
-  global.prettyMath = renderMath;
   global.jsArg = jsArg;
 
   // 供 node 直接 require 做单测（浏览器里被上面的 global 赋值覆盖，无副作用）
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
-      pretty: pretty, prettyShort: prettyShort, prettyMath: renderMath, jsArg: jsArg,
+      pretty: pretty, prettyShort: prettyShort, jsArg: jsArg,
     };
   }
 })(typeof window !== 'undefined' ? window : globalThis);

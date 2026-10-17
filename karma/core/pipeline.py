@@ -6,6 +6,8 @@ to process documents and extract knowledge.
 """
 
 import logging
+import os
+import pickle
 import time
 from typing import List, Union, Optional, Dict
 from pathlib import Path
@@ -112,6 +114,34 @@ class KARMAPipeline:
             integrate_threshold=self.integration_threshold
         )
 
+    def _cached_stage(self, stage: str, source: Union[str, Path], fn):
+        """按篇名缓存阶段输出，命中就跳过该阶段的 LLM 调用。
+
+        KARMA 各阶段产物是 dataclass，用 pickle 免去手写 to_dict/from_dict。
+        后缀取 KARMA_CACHE_SUFFIX（= 输出目录名，如 abl_karma）；KARMA_FORCE=1 时忽略缓存。
+        """
+        raw = str(source)
+        stem = Path(raw).stem if len(raw) < 200 and "\n" not in raw else f"inline_{abs(hash(raw)) % 10**10}"
+        suffix = os.environ.get("KARMA_CACHE_SUFFIX", "abl_karma")
+        cache_dir = Path("data/processed") / f"karma_{stage}"
+        path = cache_dir / f"{stem}_{suffix}.pkl"
+        if path.exists() and os.environ.get("KARMA_FORCE") != "1":
+            try:
+                with open(path, "rb") as f:
+                    data = pickle.load(f)
+                self._log(f"[cache] {stage}: 复用 {path.name}")
+                return data
+            except Exception as e:
+                self._log(f"[cache] {stage} 读取失败，重算: {e}")
+        out = fn()
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            with open(path, "wb") as f:
+                pickle.dump(out, f)
+        except Exception as e:
+            self._log(f"[cache] {stage} 写入失败（不影响本次结果）: {e}")
+        return out
+
     def process_document(
         self,
         source: Union[str, Path],
@@ -143,7 +173,7 @@ class KARMAPipeline:
             self._log("[1/8] Running Ingestion Agent...")
             step_start = time.time()
 
-            metadata, normalized_content = self.ingestion_agent.process(raw_text)
+            metadata, normalized_content = self._cached_stage("ingestion", source, lambda: self.ingestion_agent.process(raw_text))
             intermediate.metadata = metadata
 
             step_time = time.time() - step_start
@@ -154,9 +184,8 @@ class KARMAPipeline:
             self._log("[2/8] Running Reader Agent...")
             step_start = time.time()
 
-            all_segments, relevant_segments = self.reader_agent.process(
-                normalized_content, relevance_threshold
-            )
+            all_segments, relevant_segments = self._cached_stage("reader", source,
+                lambda: self.reader_agent.process(normalized_content, relevance_threshold))
             intermediate.segments = all_segments
             intermediate.relevant_segments = relevant_segments
 
@@ -169,7 +198,8 @@ class KARMAPipeline:
             self._log("[3/8] Running Summarizer Agent...")
             step_start = time.time()
 
-            summaries = self.summarizer_agent.process(relevant_segments)
+            summaries = self._cached_stage("summarizer", source,
+                lambda: self.summarizer_agent.process(relevant_segments))
             intermediate.summaries = summaries
 
             step_time = time.time() - step_start

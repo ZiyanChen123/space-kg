@@ -22,7 +22,7 @@ class ModelConfig:
     base_url: Optional[str] = None
     temperature: float = 0.1
     max_tokens: Optional[int] = None
-    timeout: int = 60
+    timeout: int = 1800
 
 
 @dataclass

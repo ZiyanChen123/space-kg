@@ -1,9 +1,5 @@
-"""
-各阶段统计汇总
-- 每个阶段处理了多少chunks/entities/relations
-- 各阶段耗时
-- 总 Token 消耗（从 output 单篇结果累加）
-- 冲突拦截率 R_CR（从 output 单篇结果累加 metadata.conflict_stats）
+"""各阶段统计汇总：chunks/entities/relations 数量、各阶段耗时、总 Token 消耗，
+以及冲突拦截率 R_CR（从 output 单篇结果累加 metadata.conflict_stats）。
 """
 
 import json
@@ -47,7 +43,6 @@ def stats_pipeline(kg: Dict, kg_path: Optional[Path] = None) -> Dict:
     metadata = kg.get("metadata", {})
     counts = structural_counts(kg)
 
-    # 初始化变量
     total_tokens = 0
     total_time = 0.0
     merged_agent_log = []
@@ -60,7 +55,7 @@ def stats_pipeline(kg: Dict, kg_path: Optional[Path] = None) -> Dict:
         "hyperedge_discarded": 0,
     }
 
-    # ---------- 如果 agent_log 为空，尝试从 output 目录累加 ----------
+    # agent_log 为空：从 output 目录的单篇结果累加
     if not agent_log and kg_path:
         result_files = find_result_files(kg_path)
         if result_files:
@@ -71,29 +66,24 @@ def stats_pipeline(kg: Dict, kg_path: Optional[Path] = None) -> Dict:
                     with open(rf, 'r', encoding='utf-8') as f:
                         data = json.load(f)
 
-                    # 累加 token
-                    # 注意：单篇结果文件的顶层没有 total_tokens，需要从 agent_log 累加
+                    # 单篇结果文件顶层没有 total_tokens，只能从 agent_log 累加
                     for entry in data.get("agent_log", []):
                         t = entry.get("tokens", {}).get("total", 0)
                         if t == 0:
                             t = entry.get("tokens", {}).get("prompt", 0) + entry.get("tokens", {}).get("completion", 0)
                         total_tokens += t
 
-                    # 累加时间
                     total_time += data.get("statistics", {}).get("processing_time_seconds", 0)
 
-                    # 合并 agent_log
                     log = data.get("agent_log", [])
                     merged_agent_log.extend(log)
 
-                    # 提取 agent 序列（去重保序）
                     for entry in log:
                         agent = entry.get("agent", "")
                         if agent and agent not in seen_agents:
                             seen_agents.add(agent)
                             agent_sequence.append(agent)
 
-                    # 累加 conflict_stats
                     cs = data.get("metadata", {}).get("conflict_stats", {})
                     conflict_stats["binary_candidates"] += cs.get("binary_candidates", 0)
                     conflict_stats["binary_discarded"] += cs.get("binary_discarded", 0)
@@ -101,17 +91,15 @@ def stats_pipeline(kg: Dict, kg_path: Optional[Path] = None) -> Dict:
                     conflict_stats["hyperedge_discarded"] += cs.get("hyperedge_discarded", 0)
 
                 except Exception as e:
-                    print(f"  ⚠️ 读取 {rf.name} 失败: {e}")
+                    print(f"  [!] 读取 {rf.name} 失败: {e}")
 
-            # 如果顶层有 total_tokens，优先使用（这里我们使用累加值）
+            # 顶层有 total_tokens 时以它为准
             kg_total = kg.get("total_tokens", 0)
             if kg_total:
                 total_tokens = kg_total
 
-            # 拦截率：统一口径（interception_rates）
             conflict_stats.update(interception_rates(conflict_stats))
 
-            # 构建返回
             return {
                 "source_file": kg.get("source_file", "global_kg"),
                 "pipeline_run": stats.get("pipeline_run", len(result_files)),
@@ -123,12 +111,11 @@ def stats_pipeline(kg: Dict, kg_path: Optional[Path] = None) -> Dict:
                 "total_hyperedges": counts["hyperedge"],
                 "processing_time": total_time,
                 "total_tokens": total_tokens,
-                "tokens_by_agent": {},  # 暂不实现
+                "tokens_by_agent": {},  # 此分支不提供分 agent 的 token
                 "conflict_stats": conflict_stats,
             }
 
-    # ---------- 原有逻辑（单篇文件有 agent_log） ----------
-    # 从 agent_log 提取 agent 序列（去重保序）
+    # KG 自带 agent_log：直接从中统计
     agent_sequence = []
     seen = set()
     for log in agent_log:
@@ -137,7 +124,6 @@ def stats_pipeline(kg: Dict, kg_path: Optional[Path] = None) -> Dict:
             seen.add(agent)
             agent_sequence.append(agent)
 
-    # 从 agent_log 中提取每个 Agent 的 token 消耗并累加
     tokens_by_agent = {}
     total_tokens = 0
     for log in agent_log:
@@ -151,7 +137,7 @@ def stats_pipeline(kg: Dict, kg_path: Optional[Path] = None) -> Dict:
                 tokens_by_agent[agent] = tokens_by_agent.get(agent, 0) + t
                 total_tokens += t
 
-    # 如果 kg 顶层有 total_tokens，优先使用
+    # 顶层有 total_tokens 时以它为准
     kg_total_tokens = kg.get("total_tokens", 0)
     if kg_total_tokens:
         total_tokens = kg_total_tokens
@@ -200,7 +186,6 @@ def print_stats(stats: Dict):
     print(f"  Time: {stats['processing_time']:.1f}s ({stats['processing_time']/60:.1f}min)")
     print(f"  Total tokens: {stats['total_tokens']:,}")
 
-    # 冲突拦截率
     cs = stats.get("conflict_stats", {})
     if cs:
         print("\n[Conflict Interception R_CR]")

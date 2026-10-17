@@ -24,10 +24,9 @@
       <button class="nav-item active" data-view="overview"><span class="ic">◆</span>总览</button>
       <button class="nav-item" data-view="browse"><span class="ic">⬡</span>知识图谱</button>
 
-      <div class="nav-group">假说</div>
+      <div class="nav-group">问答与推理</div>
       <button class="nav-item" data-view="reason"><span class="ic">✦</span>单问题推理</button>
       <button class="nav-item" data-view="batch-reason"><span class="ic">⇉</span>批量推理</button>
-      <button class="nav-item" data-view="batch"><span class="ic">▦</span>批量假说表</button>
 
       <div class="nav-group">验证与评测</div>
       <button class="nav-item" data-view="validate"><span class="ic">⇄</span>外部断言核验</button>
@@ -57,18 +56,32 @@
     <header class="topbar">
       <h1 id="view-title">总览</h1>
       <div class="controls">
-        <label for="provider-select">LLM 后端</label>
-        <select id="provider-select" style="width:auto">
-          <option value="">默认（.env）</option>
-          <option value="siliconflow">siliconflow</option>
-          <option value="local">local (LM Studio)</option>
-          <option value="icompify">icompify</option>
-        </select>
+        <button id="llm-toggle" class="btn btn-sm" type="button">LLM 设置</button>
         <label for="kg-select">知识图谱</label>
         <select id="kg-select" style="width:auto;min-width:170px"></select>
         <button id="kg-load" class="btn btn-sm">加载</button>
       </div>
     </header>
+
+    <div id="llm-panel" class="llm-panel" hidden>
+      <div class="llm-row">
+        <label for="llm-base-url">Base URL</label>
+        <input id="llm-base-url" type="text" placeholder="http://gpu01:11434/v1" />
+        <label for="llm-model">Model</label>
+        <input id="llm-model" type="text" placeholder="qwen3.5:9b" />
+      </div>
+      <div class="llm-row">
+        <label for="llm-api-key">API Key</label>
+        <input id="llm-api-key" type="password" placeholder="本地 Ollama 可留空" />
+        <button id="llm-save" class="btn btn-sm" type="button">保存</button>
+        <button id="llm-reset" class="btn btn-sm" type="button">恢复服务器默认</button>
+        <span id="llm-status" class="hint"></span>
+      </div>
+      <div class="hint">
+        留空的项用服务器 <code>config/.env</code> 的值。设置存在浏览器本地，随每次请求发送；
+        知识图谱抽取（命令行 pipeline）仍读 <code>config/.env</code>。
+      </div>
+    </div>
 
     <!-- ---------------------------- 总览 ---------------------------- -->
     <section id="view-overview" class="view active">
@@ -77,7 +90,6 @@
       <div class="panel">
         <div class="panel-head">
           <h2>可用功能</h2>
-          <span class="hint">后端能做的，这里都能做</span>
         </div>
         <div class="capabilities" id="cap-grid"></div>
       </div>
@@ -101,8 +113,8 @@
           <div class="panel-head"><h2>实体检索</h2></div>
           <div class="form">
             <div class="row">
-              <input id="ent-q" placeholder="按名称或描述搜索，如 bone loss" />
-              <button id="ent-search" class="btn">搜索</button>
+              <input id="ent-q" placeholder="按名称或描述检索，如 bone loss" />
+              <button id="ent-search" class="btn">检索</button>
             </div>
             <div class="row">
               <select id="ent-type" style="width:auto;min-width:150px">
@@ -179,8 +191,8 @@
     <section id="view-reason" class="view">
       <div class="panel">
         <div class="panel-head">
-          <h2>假说生成与迭代推理</h2>
-          <span class="hint">意图识别 → 超图邻域检索 → （可选）机制证据检索 → 假说生成 → 图谱执行 → 根因分析 → 迭代</span>
+          <h2>单问题推理</h2>
+          <span class="hint">意图识别 → 超图邻域检索 → 机制证据检索 → 回答生成 → 图谱执行 → 轨迹审计 → 根因分析 → 迭代</span>
         </div>
         <div class="form">
           <div class="field">
@@ -188,30 +200,20 @@
             <textarea id="r-query" rows="3"
               placeholder="例如：Does microgravity cause bone loss?"></textarea>
           </div>
-          <div class="grid-3">
+          <div class="grid-2">
             <div class="field"><label>最大迭代轮次</label>
               <input id="r-iters" type="number" value="3" min="1" max="10" /></div>
-            <div class="field"><label>内部断言支持率阈值</label>
+            <div class="field"><label>断言支持率达标阈值</label>
               <input id="r-thresh" type="number" value="0.6" min="0" max="1" step="0.05" /></div>
-            <div class="field"><label>外部核验断言上限</label>
-              <input id="r-maxval" type="number" value="60" min="1" max="500" /></div>
           </div>
           <div class="checks">
-            <label class="check"><input id="r-cv" type="checkbox" /> 外部断言核验</label>
-            <label class="check"><input id="r-internal" type="checkbox" /> 内部核验智能体（KG + 原文）</label>
             <label class="check"><input id="r-surprise" type="checkbox" /> 贝叶斯惊奇度</label>
-            <label class="check"><input id="r-mech" type="checkbox" checked /> 生成前机制证据检索</label>
-            <label class="check"><input id="r-mech-web" type="checkbox" checked /> 机制检索启用联网</label>
+            <label class="check"><input id="r-mech-ext" type="checkbox" checked /> 检索允许外部工具（文献 / 联网 / 外部图谱）</label>
           </div>
-          <div class="grid-2">
-            <div class="field"><label>惊奇度采样次数 n</label>
-              <input id="r-surprise-n" type="number" value="30" min="1" max="30" /></div>
-            <div class="field"><label>机制检索工具调用次数</label>
-              <input id="r-mech-calls" type="number" value="8" min="3" max="20" /></div>
-          </div>
-          <p class="desc">机制证据检索：写假说之前先检索一轮分子机制材料（自有图谱 / 文献 / 联网），
-            把证据注入生成提示词。贝叶斯惊奇度的证据来自核验结果，需要先勾选「内部核验智能体」
-            或「外部断言核验」，成本为每断言 2n 次采样。</p>
+          <div class="field narrow"><label>惊奇度采样次数 n（先验/后验各 n 次，每断言共 2n 次调用）</label>
+            <input id="r-surprise-n" type="number" value="30" min="1" max="30" /></div>
+          <p class="desc">回答前固定先做一轮机制证据检索：材料先注入生成提示词，同时留下工具轨迹，
+            断言的依据由这条轨迹判定。取消「检索允许外部工具」后只用本图谱与原文，可用于对照外部知识的贡献。</p>
           <div class="row">
             <button id="r-run" class="btn btn-primary">开始推理</button>
             <button id="r-example" class="btn btn-ghost btn-sm">填入示例问题</button>
@@ -238,22 +240,22 @@
             <textarea id="br-queries" rows="6" class="mono-input"
               placeholder="Does microgravity cause bone loss?&#10;How does spaceflight affect the immune system?"></textarea>
           </div>
-          <div class="row">
-            <button id="br-gen" class="btn btn-ghost btn-sm">从图谱自动生成问题</button>
-            <span class="muted" id="br-gen-info"></span>
-          </div>
-          <div class="grid-3">
+          <div class="grid-2">
             <div class="field"><label>最大迭代轮次</label>
               <input id="br-iters" type="number" value="3" min="1" max="10" /></div>
-            <div class="field"><label>内部断言支持率阈值</label>
+            <div class="field"><label>断言支持率达标阈值</label>
               <input id="br-thresh" type="number" value="0.6" min="0" max="1" step="0.05" /></div>
-            <div class="field"><label>外部核验上限</label>
-              <input id="br-maxval" type="number" value="60" min="1" max="500" /></div>
           </div>
           <div class="checks">
-            <label class="check"><input id="br-cv" type="checkbox" /> 外部断言核验</label>
+            <label class="check"><input id="br-mech-ext" type="checkbox" checked /> 检索允许外部工具</label>
+            <label class="check"><input id="br-surprise" type="checkbox" /> 贝叶斯惊奇度</label>
             <label class="check"><input id="br-compare" type="checkbox" checked /> 含超边 / 不含超边 对比</label>
           </div>
+          <div class="field narrow"><label>惊奇度采样次数 n（先验/后验各 n 次，每断言共 2n 次调用）</label>
+            <input id="br-surprise-n" type="number" value="30" min="1" max="30" /></div>
+          <p class="desc">每个问题都走完整推理链路：机制证据检索（可关掉外部工具）→ 回答生成 →
+            轨迹审计 → 迭代精炼。惊奇度按每个问题各断言平均后汇总，每断言 2n 次采样，
+            批量时按问题数成倍增长。</p>
           <div class="row">
             <button id="br-run" class="btn btn-primary">开始批量推理</button>
           </div>
@@ -270,85 +272,33 @@
       </div>
     </section>
 
-    <!-- ---------------------------- 批量假说表 ---------------------------- -->
-    <section id="view-batch" class="view">
-      <div class="panel">
-        <div class="panel-head">
-          <h2>批量假说表生成</h2>
-          <span class="hint">划定模糊范围 → 批量产出 100~200 条 → 导出候选挑选表 / 清单（实验方案不在表里，需人工判断）</span>
-        </div>
-        <div class="form">
-          <div class="grid-3">
-            <div class="field"><label>假说条数</label>
-              <input id="b-count" type="number" value="100" min="1" max="2000" /></div>
-            <div class="field"><label>输出文件名前缀</label>
-              <input id="b-prefix" value="batch" /></div>
-            <div class="field"><label>清单标题</label>
-              <input id="b-title" value="批量假说清单" /></div>
-          </div>
-          <div class="field"><label>主题关键词（空格分隔）</label>
-            <input id="b-keywords" placeholder="microgravity bone" /></div>
-          <div class="field"><label>自由文本范围描述</label>
-            <input id="b-scope" placeholder="例如：微重力对骨代谢与免疫系统的影响" /></div>
-          <div class="grid-4">
-            <div class="field"><label>疾病 配额</label><input id="b-q-disease" type="number" value="25" min="0" /></div>
-            <div class="field"><label>表型 配额</label><input id="b-q-phenotype" type="number" value="20" min="0" /></div>
-            <div class="field"><label>药物 配额</label><input id="b-q-drug" type="number" value="15" min="0" /></div>
-            <div class="field"><label>蛋白 配额</label><input id="b-q-protein" type="number" value="15" min="0" /></div>
-          </div>
-          <div class="grid-4">
-            <div class="field"><label>生物过程 配额</label><input id="b-q-process" type="number" value="15" min="0" /></div>
-            <div class="field"><label>基因 配额</label><input id="b-q-gene" type="number" value="10" min="0" /></div>
-            <div class="field"><label>解剖 配额</label><input id="b-q-anatomy" type="number" value="10" min="0" /></div>
-            <div class="field"><label>环境因素 配额</label><input id="b-q-env" type="number" value="10" min="0" /></div>
-          </div>
-          <div class="grid-2">
-            <div class="field"><label>最多外部核验条数</label>
-              <input id="b-maxval" type="number" value="100" min="0" /></div>
-            <div class="field"><label>LLM 假说条数</label>
-              <input id="b-llmcount" type="number" value="20" min="0" max="200" /></div>
-          </div>
-          <div class="checks">
-            <label class="check"><input id="b-validate" type="checkbox" checked /> 外部断言核验</label>
-            <label class="check"><input id="b-llm" type="checkbox" /> 追加 LLM 开放式假说</label>
-          </div>
-          <div class="row">
-            <button id="b-run" class="btn btn-primary">开始生成</button>
-          </div>
-        </div>
-      </div>
-      <div class="panel" id="b-result-panel" style="display:none">
-        <div class="panel-head"><h2>生成结果</h2></div>
-        <div id="b-progress"></div>
-        <div id="b-summary" class="cards cards-sm"></div>
-        <div class="row" id="b-files"></div>
-        <div class="divider"></div>
-        <div id="b-table" class="table-wrap"></div>
-      </div>
-    </section>
-
     <!-- ---------------------------- 外部断言核验 ---------------------------- -->
     <section id="view-validate" class="view">
       <div class="panel">
         <div class="panel-head">
           <h2>单条断言外部核验</h2>
-          <span class="hint">ReAct 智能体调用外部知识库工具逐条判定；超边整体核验，不拆对</span>
+          <span class="hint">ReAct 智能体调用外部知识库工具逐条判定；超边整体核验，不拆成实体对</span>
         </div>
         <div class="form">
-          <div class="grid-3">
+          <div class="field">
+            <label>断言类型</label>
+            <div class="checks">
+              <label class="check"><input type="radio" name="v-kind" id="v-kind-binary" checked /> 二元关系</label>
+              <label class="check"><input type="radio" name="v-kind" id="v-kind-hyper" /> 超边（3 个及以上成员实体，整体核验）</label>
+            </div>
+          </div>
+          <div id="v-binary-fields" class="grid-3">
             <div class="field"><label>头实体</label><input id="v-head" placeholder="metformin" /></div>
             <div class="field"><label>关系</label><input id="v-rel" placeholder="inhibits" /></div>
             <div class="field"><label>尾实体</label><input id="v-tail" placeholder="NDUFS7" /></div>
           </div>
-          <div class="field">
-            <label>（可选）超边实体，逗号分隔 —— 填写后按超边**整体**核验</label>
-            <input id="v-ents" placeholder="metformin, osteoporosis, bone mineral density" />
+          <div id="v-hyper-fields" class="grid-2" style="display:none">
+            <div class="field"><label>成员实体（逗号分隔，至少 3 个）</label>
+              <input id="v-ents" placeholder="metformin, osteoporosis, bone mineral density" /></div>
+            <div class="field"><label>超边描述</label>
+              <input id="v-desc" placeholder="药物-疾病-表型三元协同关联" /></div>
           </div>
-          <div class="field">
-            <label>（可选）超边描述</label>
-            <input id="v-desc" placeholder="药物-疾病-表型三元协同关联" />
-          </div>
-          <div class="field narrow"><label>核验 ReAct 最大轮次</label>
+          <div class="field narrow"><label>最大迭代轮次</label>
             <input id="v-iters" type="number" value="20" min="1" max="40" /></div>
           <div class="checks">
             <label class="check"><input id="v-web" type="checkbox" checked /> 启用通用联网检索</label>
@@ -372,7 +322,7 @@
       <div class="panel">
         <div class="panel-head">
           <h2>联网检索基线（ReAct）</h2>
-          <span class="hint">通用大模型 + 联网检索（只有 web_search），作为表 6 的对比基线</span>
+          <span class="hint">通用大模型 + 联网检索，作为表 6 的对比基线</span>
         </div>
         <div class="form">
           <div class="field">
@@ -380,12 +330,11 @@
             <textarea id="w-queries" rows="5" class="mono-input"
               placeholder="Does microgravity cause bone loss?&#10;What drugs can treat osteoporosis in space?"></textarea>
           </div>
-          <div class="field narrow"><label>ReAct 最大迭代</label>
-            <input id="w-iters" type="number" value="8" min="1" max="20" /></div>
-          <p class="desc">该基线只调用联网搜索，不接文献库与知识图谱。</p>
+          <div class="field narrow"><label>最大迭代轮次</label>
+            <input id="w-iters" type="number" value="20" min="1" max="20" /></div>
+          <p class="desc">该基线只调用联网检索，不接文献库与知识图谱。</p>
           <div class="row">
             <button id="w-run" class="btn btn-primary">开始检索</button>
-            <button id="w-from-graph" class="btn btn-ghost btn-sm">从图谱取问题</button>
           </div>
         </div>
       </div>
@@ -410,57 +359,51 @@
             <textarea id="c-queries" rows="6" class="mono-input"
               placeholder="Does microgravity cause bone loss?"></textarea>
           </div>
-          <div class="row">
-            <button id="c-gen" class="btn btn-ghost btn-sm">从图谱生成候选问题</button>
-            <span class="muted" id="c-gen-info"></span>
-          </div>
           <div class="grid-4">
-            <div class="field"><label>KG 迭代轮次</label>
+            <div class="field"><label>迭代轮次</label>
               <input id="c-iters" type="number" value="3" min="1" max="10" /></div>
-            <div class="field"><label>内部断言支持率阈值</label>
+            <div class="field"><label>断言支持率达标阈值</label>
               <input id="c-thresh" type="number" value="0.6" min="0" max="1" step="0.05" /></div>
-            <div class="field"><label>RAG 检索条数</label>
+            <div class="field"><label>向量检索条数</label>
               <input id="c-topk" type="number" value="5" min="1" max="50" /></div>
-            <div class="field"><label>RAG 语料来源</label>
+            <div class="field"><label>向量检索语料来源</label>
               <select id="c-ragsource">
                 <option value="auto">auto（摘要优先，缺失回退分块）</option>
                 <option value="summary">summary（仅摘要）</option>
                 <option value="chunk">chunk（仅原始分块）</option>
               </select></div>
           </div>
-          <div class="grid-3">
-            <div class="field"><label>ReAct 最大迭代</label>
+          <div class="grid-2">
+            <div class="field"><label>最大迭代轮次</label>
               <input id="c-webiters" type="number" value="8" min="1" max="20" /></div>
-            <div class="field"><label>外部核验 ReAct 轮次</label>
-              <input id="c-verifyiters" type="number" value="20" min="1" max="40" /></div>
-            <div class="field"><label>外部核验并发</label>
+            <div class="field"><label>逐问题并发</label>
               <input id="c-conc" type="number" value="3" min="1" max="10" /></div>
           </div>
           <div class="field"><label>评测方法</label>
             <div class="checks">
-              <label class="check"><input id="c-web" type="checkbox" checked /> 联网</label>
-              <label class="check"><input id="c-rag" type="checkbox" checked /> 向量</label>
-              <label class="check"><input id="c-binary" type="checkbox" checked /> 二元</label>
-              <label class="check"><input id="c-hyper" type="checkbox" checked /> 超图</label>
+              <label class="check"><input id="c-none" type="checkbox" /> 无检索（闭卷）</label>
+                    <label class="check"><input id="c-web" type="checkbox" checked /> 联网检索</label>
+              <label class="check"><input id="c-rag" type="checkbox" checked /> 向量检索</label>
+              
+              <label class="check"><input id="c-binary" type="checkbox" checked /> 纯二元关系</label>
+              <label class="check"><input id="c-hyper" type="checkbox" checked /> 完整超图</label>
             </div>
           </div>
           <div class="grid-2">
-            <div class="field"><label>惊奇度采样次数 n</label>
+            <div class="field"><label>惊奇度采样次数 n（先验/后验各 n 次，每断言共 2n 次调用）</label>
               <input id="c-surprise-n" type="number" value="30" min="1" max="30" /></div>
             <div class="field"><label>Bootstrap 重采样次数</label>
               <input id="c-bootstrap" type="number" value="2000" min="100" max="20000" step="100" /></div>
           </div>
           <div class="checks">
-            <label class="check"><input id="c-verifyweb" type="checkbox" checked /> 核验时启用通用联网检索</label>
-            <label class="check"><input id="c-internal" type="checkbox" checked /> 内部核验智能体（知识超图 + 原文分块）</label>
-            <label class="check"><input id="c-mech" type="checkbox" checked /> 生成前机制证据检索</label>
-            <label class="check"><input id="c-surprise" type="checkbox" /> 贝叶斯惊奇度（内部/外部各一个）</label>
+            <label class="check"><input id="c-mech-ext" type="checkbox" checked /> 检索允许外部工具</label>
+            <label class="check"><input id="c-surprise" type="checkbox" /> 贝叶斯惊奇度</label>
             <label class="check"><input id="c-figures" type="checkbox" checked /> 生成论文级图（SVG/PDF/PNG）</label>
           </div>
-          <p class="desc">四种方法均输出结构化断言。外部断言支持率由 ReAct 智能体调用外部知识库工具逐条核验；
-            内部断言支持率由内部核验智能体在知识超图与原文分块上逐条判定。表 6 同时给出均值 ± 标准差、
-            95% 置信区间与配对检验结果。机制证据检索打开时 KG 方法（二元/超图）像联网基线一样先查资料再写假说，
-            两者开卷程度一致；该状态记在结果的 <code>generation_external_access</code> 里。</p>
+          <p class="desc">四种方法均输出结构化断言，由<b>同一个</b>评测智能体判断哪些断言有据、
+            依据来自内部图谱还是外部检索（来源分类只对两种图谱方法有意义）。表 6 给出均值 ± 标准差、
+            95% 置信区间与配对检验结果。KG 方法作答前固定先查资料，与联网基线开卷程度一致；
+            取消勾选「检索允许外部工具」即变成只用自有图谱的闭合口径。</p>
           <div class="row">
             <button id="c-run" class="btn btn-primary">开始对比评测</button>
           </div>
@@ -480,7 +423,7 @@
     <section id="view-baseline-compare" class="view">
       <div class="panel">
         <div class="panel-head">
-          <h2>与基线方法的抽取质量对比（论文 Table 7）</h2>
+          <h2>与基线方法的抽取质量对比（论文表 7）</h2>
           <span class="hint">单智能体基线 / KARMA / 本系统，同一文献子集、同一骨干模型</span>
         </div>
         <div class="form">
@@ -499,7 +442,7 @@
           <div class="checks">
             <label class="check"><input id="bc-verify" type="checkbox" /> 跑 LLM 抽样验证来填「加权准确率」（慢）</label>
           </div>
-          <p class="desc">数量与三维质量秒出；只有勾了抽样验证才会调 LLM。</p>
+          <p class="desc">数量与三维质量不调 LLM，立即返回；勾选抽样验证才会调用 LLM。</p>
           <div class="row">
             <button id="bc-run" class="btn btn-primary">生成对比表</button>
           </div>
@@ -520,9 +463,13 @@
       <div class="panel">
         <div class="panel-head">
           <h2>置信度 / 清晰度 / 相关性 分布</h2>
-          <span class="hint">小提琴图 + 内嵌箱线 + 观测散点，按条目类型分组</span>
+          <span class="hint">小提琴图 + 内嵌箱线，按条目类型分组</span>
         </div>
         <div class="form">
+          <div class="field">
+            <label>要统计的知识图谱（可多选；勾多份就按图谱分组画在一张图里对比）</label>
+            <div class="checks" id="sq-kg-list"><span class="muted">加载中…</span></div>
+          </div>
           <div class="field narrow"><label>直方图分箱数</label>
             <input id="sq-bins" type="number" value="10" min="5" max="20" /></div>
           <div class="checks">
@@ -535,11 +482,7 @@
         </div>
       </div>
       <div class="panel" id="sq-result-panel" style="display:none">
-        <div class="panel-head"><h2>结果</h2>
-          <div class="spacer"></div>
-          <button id="sq-csv" class="btn btn-sm">下载明细 CSV</button>
-          <button id="sq-json" class="btn btn-sm">下载 JSON</button>
-        </div>
+        <div class="panel-head"><h2>结果</h2></div>
         <div id="sq-progress"></div>
         <div id="sq-figures"></div>
         <div id="sq-table"></div>
@@ -551,7 +494,7 @@
       <div class="panel">
         <div class="panel-head">
           <h2>事后冲突检测 + 重复性检测</h2>
-          <span class="hint">运行期拦截率 · 去重合并 · 残留冲突率 / 残留重复率</span>
+          <span class="hint">关掉 LLM 时只做规则扫描，得不到第 ③ 段残留率</span>
         </div>
         <div class="form">
           <div class="field narrow"><label>超边候选实体重合度阈值</label>
@@ -566,10 +509,7 @@
         </div>
       </div>
       <div class="panel" id="sc-result-panel" style="display:none">
-        <div class="panel-head"><h2>结果</h2>
-          <div class="spacer"></div>
-          <button id="sc-json" class="btn btn-sm">下载 JSON</button>
-        </div>
+        <div class="panel-head"><h2>结果</h2></div>
         <div id="sc-progress"></div>
         <div id="sc-body"></div>
       </div>
@@ -580,7 +520,7 @@
       <div class="panel">
         <div class="panel-head">
           <h2>LLM 抽样验证抽取准确性（论文表 5）</h2>
-          <span class="hint">与内部/外部断言支持率共用同一套核验器与工具层</span>
+          <span class="hint">与外部断言核验共用同一套核验器与工具层</span>
         </div>
         <div class="form">
           <div class="grid-4">
@@ -590,7 +530,7 @@
               <input id="sv-seed" type="number" value="42" min="0" /></div>
             <div class="field"><label>核验并发</label>
               <input id="sv-conc" type="number" value="3" min="1" max="10" /></div>
-            <div class="field"><label>外部核验 ReAct 轮次</label>
+            <div class="field"><label>最大迭代轮次</label>
               <input id="sv-iters" type="number" value="20" min="1" max="40" /></div>
           </div>
           <div class="field"><label>抽验类型</label>
@@ -610,10 +550,7 @@
         </div>
       </div>
       <div class="panel" id="sv-result-panel" style="display:none">
-        <div class="panel-head"><h2>结果</h2>
-          <div class="spacer"></div>
-          <button id="sv-json" class="btn btn-sm">下载 JSON</button>
-        </div>
+        <div class="panel-head"><h2>结果</h2></div>
         <div id="sv-progress"></div>
         <div id="sv-body"></div>
       </div>

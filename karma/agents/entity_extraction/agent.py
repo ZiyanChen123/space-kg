@@ -6,11 +6,11 @@ from summarized text using LLM-based named entity recognition.
 """
 
 import logging
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 import re
 
 from karma.core.base_agent import BaseAgent
-from karma.core.data_structures import KGEntity
+from karma.core.data_structures import KGEntity, union_segments as _union_segments
 
 logger = logging.getLogger(__name__)
 
@@ -102,9 +102,7 @@ Text: "Aspirin inhibits COX-2 enzyme activity, reducing prostaglandin E2 in skel
 Output:
 [
   {"mention": "Aspirin", "type": "CHEMICAL_OR_DRUG", "normalized_id": "MESH:D001241", "aliases": ["acetylsalicylic acid"]},
-  {"mention": "COX-2", "type": "PROTEIN", "normalized_id": "NCBI:5743", "aliases": ["cyclooxygenase-2", "PTGS2"]},
-  {"mention": "prostaglandin E2", "type": "CHEMICAL_OR_DRUG", "normalized_id": "CHEBI:15551", "aliases": ["PGE2"]},
-  {"mention": "skeletal muscle", "type": "ANATOMY", "normalized_id": "UBERON:0001134", "aliases": []}
+  {"mention": "COX-2", "type": "PROTEIN", "normalized_id": "NCBI:5743", "aliases": ["cyclooxygenase-2", "PTGS2"]}
 ]"""
 
         super().__init__(client, model_name, system_prompt)
@@ -121,7 +119,12 @@ Output:
         """
         all_entities = []
 
-        usable = [s for s in summaries if s and s not in ("[OMITTED - Low Relevance]", "[LOW CONTENT]")]
+        # 传 (段下标, 文本) 而不是裸文本：抽取阶段是唯一还知道"这段是第几段"的地方，
+        # 过了这里就被跨段去重合掉了，忠实度核验再也拿不到原始文本。
+        usable = [
+            (i, s) for i, s in enumerate(summaries)
+            if s and s not in ("[OMITTED - Low Relevance]", "[LOW CONTENT]")
+        ]
         for entities in self._map_concurrent(self._extract_entities_from_text, usable):
             all_entities.extend(entities)
 
@@ -130,16 +133,21 @@ Output:
 
         return unique_entities
 
-    def _extract_entities_from_text(self, text: str) -> List[KGEntity]:
-        """
-        Extract entities from a single text.
+    @staticmethod
+    def _split_segment_item(item):
+        """(段下标, 文本) → (下标, 文本)；裸 str → (None, 文本)。"""
+        if isinstance(item, (tuple, list)) and len(item) == 2 and isinstance(item[0], int):
+            return int(item[0]), item[1]
+        return None, item
 
-        Args:
-            text: Text to extract entities from
+    def _extract_entities_from_text(self, item) -> List[KGEntity]:
+        """从单段文本抽实体。
 
-        Returns:
-            List of KGEntity objects
+        ``item`` 是 ``(段下标, 文本)``；为兼容旧调用（``extract_entities`` 直接传
+        str），裸字符串也接受，此时不打段落标记。
         """
+        seg_idx, text = self._split_segment_item(item)
+        seg = [seg_idx] if seg_idx is not None else []
         prompt = f"""
         Extract biomedical entities from the text below.
         Include diseases, phenotypes, anatomy, cells, organisms, genes, proteins,
@@ -164,6 +172,11 @@ Output:
 
             # Parse JSON response (accepts a bare array, or a wrapper object)
             entities_data = self._as_list(self._parse_json_response(response), "entities", "results", "data")
+            if not entities_data:
+                logger.warning(
+                    f"实体抽取未解析出任何条目（响应 {len(response or '')} 字符）: "
+                    f"{(response or '')[:200]!r}"
+                )
 
             entity_list = []
             for ent_data in entities_data:
@@ -173,7 +186,8 @@ Output:
                         entity_type=ent_data.get("type", "Unknown"),
                         name=ent_data.get("mention", ""),
                         normalized_id=ent_data.get("normalized_id", "N/A"),
-                        aliases=ent_data.get("aliases", [])
+                        aliases=ent_data.get("aliases", []),
+                        source_segments=list(seg),
                     )
                     entity_list.append(entity)
 
@@ -182,9 +196,11 @@ Output:
         except Exception as e:
             logger.warning(f"Entity extraction failed for text: {str(e)}")
             # Fallback: use simple regex-based extraction
-            return self._fallback_entity_extraction(text)
+            return self._fallback_entity_extraction(text, seg)
 
-    def _fallback_entity_extraction(self, text: str) -> List[KGEntity]:
+    def _fallback_entity_extraction(
+        self, text: str, source_segments: Optional[List[int]] = None
+    ) -> List[KGEntity]:
         """
         Fallback entity extraction using pattern matching.
 
@@ -195,8 +211,9 @@ Output:
             List of KGEntity objects
         """
         entities = []
+        seg = list(source_segments or [])
 
-        # Common biomedical entity patterns (映射到 12 类)
+        # Common biomedical entity patterns
         patterns = {
             'GENE': [
                 r'\b[A-Z][A-Z0-9]{2,}[a-z]?\b',
@@ -229,7 +246,8 @@ Output:
                             entity_id=mention,
                             entity_type=entity_type,
                             name=mention,
-                            normalized_id="N/A"
+                            normalized_id="N/A",
+                            source_segments=list(seg),
                         )
                         entities.append(entity)
 
@@ -270,6 +288,9 @@ Output:
                 # Prefer non-N/A normalized IDs
                 if entity.normalized_id != "N/A" and existing.normalized_id == "N/A":
                     existing.normalized_id = entity.normalized_id
+
+                # 同一实体可能在多段出现 → 来源段落取并集（去重不能丢溯源）
+                _union_segments(existing, entity)
 
             else:
                 unique_entities[key] = entity

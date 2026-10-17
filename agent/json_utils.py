@@ -12,6 +12,29 @@ import re
 from typing import Any, Dict, Optional
 
 
+#: 本地小模型（qwen3 系）常把思维链一起吐到同一条消息里：`<think…>…</think>`、
+#: `<thinking>…</thinking>` 或 DeepSeek 风格的 `<｜think▁>…<｜end▁of▁thinking｜>`。
+#: 这些块里带花括号的推理文本会让"首个 { 到最后一个 }"的兜底截到错误范围。
+_THINK_PAIR_RE = re.compile(
+    r"<think(?:ing)?\b[^>]*>.*?</think(?:ing)?\s*>"
+    r"|<[|｜][^>]*think[^>]*>.*?<[|｜]\s*end[^>]*>",
+    re.DOTALL | re.IGNORECASE,
+)
+#: 只有开标记（说明输出被截断在推理阶段）的思维链：从开标记起到结尾整段丢弃。
+#: 契约：未闭合即"模型没走出推理段"，其后出现的 JSON 是推理里的草稿，不是答案。
+_THINK_OPEN_TAIL_RE = re.compile(
+    r"<think(?:ing)?\b[^>]*>.*$|<[|｜][^>]*think[^>]*>.*$",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def strip_reasoning_blocks(text: str) -> str:
+    """去掉思维链块（含被截断的未闭合块）；只删已知标记，正常文本不受影响。"""
+    t = text or ""
+    t = _THINK_PAIR_RE.sub("", t)
+    return _THINK_OPEN_TAIL_RE.sub("", t).strip()
+
+
 def strip_code_fence(text: str) -> str:
     """Remove a surrounding ```json ... ``` (or ``` ... ```) fence."""
     m = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL | re.IGNORECASE)
@@ -20,8 +43,37 @@ def strip_code_fence(text: str) -> str:
     return text.strip()
 
 
-# Kept as a private alias for callers that imported the old name.
-_strip_code_fence = strip_code_fence
+def slice_json_span(text: str) -> str:
+    """取首个 ``{``/``[`` 到最后一个 ``}``/``]`` 的区间。
+
+    只在截出来的片段本身是合法 JSON 时才收窄 —— JSON 后面若还跟着散文，散文里的
+    括号会让"最后一个 }"落在正文里，直接采用会把本来完整的对象切坏。
+    """
+    t = (text or "").strip()
+    if not t:
+        return t
+    starts = [i for i in (t.find("{"), t.find("[")) if i != -1]
+    if not starts:
+        return t
+    start = min(starts)
+    end = max(t.rfind("}"), t.rfind("]"))
+    if end <= start:
+        return t
+    candidate = t[start: end + 1]
+    try:
+        json.loads(candidate)
+    except ValueError:
+        return t
+    return candidate
+
+
+def repair_json_text(text: str) -> str:
+    """结构化输出修复三件套：去 think 块 → 剥 markdown 围栏 → 截首尾括号区间。
+
+    纯函数、无新依赖，供本地小模型（不做 response_format 约束、会把推理和围栏一起
+    输出）的解析路径复用。
+    """
+    return slice_json_span(strip_code_fence(strip_reasoning_blocks(text)))
 
 
 def _find_outermost_object(text: str, start: int = 0) -> Optional[str]:
@@ -88,7 +140,8 @@ def extract_json_object(content: str) -> Dict[str, Any]:
     if not content:
         return {}
 
-    content = strip_code_fence(content)
+    # 思维链里的花括号会让下面"首个 { 到最后一个 }"的兜底截错范围，先整体去掉。
+    content = strip_code_fence(strip_reasoning_blocks(content))
 
     # 1) outermost balanced object
     candidate = _find_outermost_object(content)
@@ -126,4 +179,10 @@ def extract_json_object(content: str) -> Dict[str, Any]:
     return {}
 
 
-__all__ = ["extract_json_object", "strip_code_fence"]
+__all__ = [
+    "extract_json_object",
+    "repair_json_text",
+    "slice_json_span",
+    "strip_code_fence",
+    "strip_reasoning_blocks",
+]

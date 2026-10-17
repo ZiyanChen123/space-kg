@@ -50,12 +50,12 @@ def main() -> int:
     # 三个新页面的控件逐个点名，避免"整体通过但恰好漏了新的"
     new_controls = [
         "sq-bins", "sq-figures", "sq-run", "sq-result-panel", "sq-progress",
-        "sq-figures", "sq-table", "sq-csv", "sq-json",
+        "sq-figures", "sq-table",
         "sc-thresh", "sc-llm", "sc-run", "sc-result-panel", "sc-progress",
-        "sc-body", "sc-json",
+        "sc-body",
         "sv-sample", "sv-seed", "sv-conc", "sv-iters", "sv-entity",
         "sv-binary", "sv-hyper", "sv-web", "sv-run", "sv-result-panel",
-        "sv-progress", "sv-body", "sv-json",
+        "sv-progress", "sv-body",
     ]
     missing2 = [i for i in new_controls if i not in html_ids]
     c.check("三个新页面的控件全部就位", not missing2, f"缺失: {missing2}")
@@ -72,7 +72,7 @@ def main() -> int:
     c.check("index.html 无重复 id", not dupes, f"重复: {dupes}")
 
     # CSS 类：页面用到的类必须真的有样式，避免"能跑但没外观"。
-    # 注意很多结构是 app.js 里拼字符串生成的，所以两个文件都要扫。
+    # 很多结构是 app.js 里拼字符串生成的，所以两个文件都要扫。
     css = (ROOT / "web" / "static" / "style.css").read_text(encoding="utf-8")
     css_classes = set(re.findall(r"\.([a-zA-Z][A-Za-z0-9_-]*)", css))
     used_classes = set()
@@ -93,7 +93,7 @@ def main() -> int:
 
     # 表格列对齐：`th, td` 默认 text-align:left，只有 .num 才右对齐。
     # 若数值列的表头漏了 class="num"、而单元格有，表头和数据就会各靠一边 ——
-    # 用户看到的"表头和里面的数据没对齐"就是这个。用测试锁死，别再靠肉眼。
+    # 用户看到的"表头和里面的数据没对齐"就是这个。用测试锁死。
     numeric = re.compile(r"[率度分数值量]|均值|标准差|分位|置信|计数|数量|实体数|关系数")
     bad = []
     for bi, block in enumerate(re.findall(r"<thead>.*?</thead>", JS, re.S), 1):
@@ -186,10 +186,10 @@ def main() -> int:
     # 丢的只是前端内存里的 job id。所以必须把 job id 记下来并在加载时接回去。
     # ------------------------------------------------------------------
     c.check("提交入口统一走 runJob（提交与恢复共用一张表，避免两处各写一遍）",
-            "function runJob(" in JS and JS.count("runJob('") == 9)
-    c.check("9 个视图都在 JOBS 表里登记了 panel/progress/render",
+            "function runJob(" in JS and JS.count("runJob('") == 8)
+    c.check("8 个视图都在 JOBS 表里登记了 panel/progress/render",
             all(f"'{v}'" in JS for v in
-                ("reason", "batch-reason", "batch", "web", "comparison",
+                ("reason", "batch-reason", "web", "comparison",
                  "stats-quality", "stats-conflict", "stats-verify", "baseline-compare")))
     c.check("提交后把 job id 记进 localStorage",
             "localStorage.setItem(JOB_STORE" in JS and "jobStore.remember(view, job.job_id)" in JS)
@@ -201,6 +201,25 @@ def main() -> int:
             "jobStore.forget(view);" in JS and "catch {" in JS)
     c.check("运行中的任务要接着轮询、已完成的直接渲染",
             "const isRunning = job.status === 'running' || job.status === 'queued';" in JS)
+
+    # ------------------------------------------------------------------
+    # 中止：界面上必须有入口，且打的是后端的 cancel 接口
+    #
+    # 之前只有后端 /api/jobs/{id}/cancel，前端一个按钮都没有 —— 一次推理跑十几分钟，
+    # 发现参数填错只能等它跑完。
+    # ------------------------------------------------------------------
+    c.check("进度条里有中止按钮，且走统一的 cancelJob",
+            "id=\"pgb-${jobId}\"" in JS and "cancelJob(${jsArg(jobId)}, this)" in JS)
+    c.check("任务列表里对运行中的任务也给中止按钮",
+            "isLive(j) ? `" in JS and "btn-mini btn-danger" in JS)
+    c.check("中止打的是 /api/jobs/{id}/cancel（不是新造一个接口）",
+            "/cancel`" in JS and "post(`/api/jobs/${encodeURIComponent(jobId)}/cancel`)" in JS)
+    c.check("中止要二次确认（第一次点击只改按钮文字，避免误杀长时间任务）",
+            "确认中止？" in JS and "_cancelArmed" in JS)
+    c.check("主动中止不当成失败弹红字（区分 onCancelled 与 onError）",
+            "onCancelled" in JS and "job.status === 'cancelled'" in JS)
+    c.check("任务结束后撤掉中止按钮",
+            "const dropCancel" in JS and JS.count("dropCancel();") >= 4)
 
     # 表单记忆：用户填的参数刷新后不该重置
     c.check("表单值按 id 存进 localStorage", "const FORM_STORE" in JS
@@ -227,7 +246,7 @@ def main() -> int:
     c.check("后端 job kind → 前端视图名的映射齐全（两边命名本来就不一样）",
             "const JOB_VIEW_BY_KIND" in JS
             and all(k in JS for k in ("reason_batch:", "web_baseline:",
-                                      "batch_hypotheses:", "stats_quality:",
+                                      "stats_quality:",
                                       "stats_conflict:", "stats_verify:",
                                       "baseline_compare:")))
     c.check("任务列表渲染出「查看结果」按钮（仅已成功的任务）",
@@ -241,47 +260,65 @@ def main() -> int:
     # ------------------------------------------------------------------
     # 机制链条的渲染
     #
-    # 假说 = 锚点（能匹配 KG 的事实）+ 机制链条（下探到分子的因果链）。
-    # 链条里的 evidence_state 是**模型自称**，grounded 是**框架核验后的真相**，
-    # 界面上必须分开显示 —— "标称已知、实则查无此物"正是这类系统最容易骗人的地方。
+    # 解释 = 一组断言（二元 + 超边）+ 结论 + 证据缺口 + 实验设计。
+    # 断言只有一份列表：以前把同一条信息写成"锚点"和"机制链条"两份，同一条断言会被
+    # 判两次、结论还可能相反。断言是否有据由轨迹审计给出，不由生成器自己申报。
     # ------------------------------------------------------------------
     c.check("渲染结论（直接回答问题的句子）", "hyp.conclusion" in JS and "conclusion\">" in JS)
-    c.check("渲染机制链条", "mechanismChainHtml" in JS and "hyp.mechanism_steps" in JS)
+    c.check("渲染断言列表（二元 + 超边，一份列表）",
+            "hyp.binary_relations" in JS and "hyp.hyperedges" in JS
+            and "断言 (" in JS)
     c.check("渲染证据缺口", "hyp.evidence_gaps" in JS and "evidence gap" in JS)
     c.check("渲染实验设计六项",
             all(k in JS for k in ("ed.model_system", "ed.intervention", "ed.readout",
                                   "ed.control", "ed.expected_outcome", "ed.falsifiable_if")))
-    c.check("证据状态有中文标签（已知/文献/推断）",
-            "'已知'" in JS and "'文献'" in JS and "'推断'" in JS)
-    c.check("层级有中文标签（个体/系统/组织/细胞/分子）",
-            all(k in JS for k in ("organismal: '个体'", "systemic: '系统'", "tissue: '组织'",
-                                  "cellular: '细胞'", "molecular: '分子'")))
-    c.check("grounded=false 的步骤显式标「未核对」（不与可信步骤混同）",
-            "s.grounded === false" in JS and "未核对" in JS)
-    c.check("链条小标题显示下探到哪一层", "deepestLayer" in JS and "下探到" in JS)
-    c.check("原来的「二元关系假说」改名为「锚点」，语义才准确",
-            "锚点：二元关系" in JS and "锚点：超边" in JS and "二元关系假说 (" not in JS)
-    c.check("新样式齐全（结论/链条/层级徽标/缺口）",
+    c.check("不再有机制链条/层级/证据状态这套自造结构",
+            "mechanism_steps" not in JS and "mechanismChainHtml" not in JS
+            and "LAYER_CN" not in JS and "EVIDENCE_TAG" not in JS)
+    c.check("新样式齐全（结论/断言行/缺口）",
             all(k in css for k in (".conclusion", ".mech-line", ".mech-index",
-                                   ".mech-body", ".tag-layer", ".evidence.gap")))
+                                   ".mech-body", ".evidence.gap")))
 
     # ------------------------------------------------------------------
-    # 生成前机制证据检索：界面必须能看出"分子细节是查出来的还是编的"
+    # 机制证据检索：固定开启，界面只给「允许外部工具」这一个开关
     #
     # 后端把检索摘要放在 result.mechanism_retrieval 里；前端若不渲染，
-    # 用户只能看到一个可信度无从判断的链条。开关与参数也必须真的发出去，
-    # 否则后端永远按默认（关闭）跑。
+    # 用户只能看到一个可信度无从判断的链条。检索本身不再有开关（固定开），
+    # 保留的开关只控制是否让外部知识参与，用于对照外部知识的贡献。
     # ------------------------------------------------------------------
-    c.check("推理表单有检索开关与参数控件",
-            all(i in html_ids for i in ("r-mech", "r-mech-calls", "r-mech-web")))
-    c.check("提交推理时把三个检索参数发给后端",
-            all(k in JS for k in ("mechanism_retrieval:", "mechanism_retrieval_tool_calls:",
-                                  "mechanism_retrieval_web_search:")))
-    c.check("对比页也有检索开关（表 6 口径要能对齐开卷程度）",
-            "c-mech" in html_ids and "mechanism_retrieval: $('#c-mech')?.checked" in JS)
+    c.check("检索本身没有开关，只保留「允许外部工具」",
+            not any(i in html_ids for i in ("r-mech", "r-mech-calls", "r-mech-web", "c-mech"))
+            and all(i in html_ids for i in ("r-mech-ext", "br-mech-ext", "c-mech-ext"))
+            and JS.count("mechanism_retrieval_external:") == 3)
     c.check("渲染检索块：工具调用次数 + 用到哪些工具 + 证据字符数",
             "生成前机制证据检索" in JS
             and all(k in JS for k in ("mr.n_tool_calls", "mr.tools_used", "mr.evidence_chars")))
+
+    # 批量推理页必须和单问题页用同一套参数。少一个选项就会让两页跑出不同口径的结果，
+    # 而且从界面上看不出来 —— 这类"选项不全"只能靠测试挡。
+    from web.schemas import ReasoningBatchRequest, ReasoningRequest
+
+    c.check("批量推理页与单问题页的选项一致",
+            all(i in html_ids for i in ("br-mech-ext", "br-surprise", "br-surprise-n",
+                                        "br-compare"))
+            and "mechanism_retrieval_external: $('#br-mech-ext').checked" in JS
+            and "surprise: $('#br-surprise').checked" in JS
+            and "surprise_samples: Number($('#br-surprise-n').value)" in JS)
+    c.check("批量推理接口接受与单问题相同的参数",
+            all(f in ReasoningBatchRequest.model_fields
+                for f in ("surprise", "surprise_samples", "mechanism_retrieval_external"))
+            and all(f in ReasoningRequest.model_fields
+                    for f in ("surprise", "surprise_samples", "mechanism_retrieval_external")))
+
+    # 单条断言核验：二元与超边二选一。两组输入框同时摆在页面上时，
+    # 用户不知道该填哪一组，也看不出"填了超边实体就会按超边核验"这条隐含规则。
+    c.check("断言核验页按类型二选一切换输入框",
+            all(i in html_ids for i in ("v-kind-binary", "v-kind-hyper",
+                                        "v-binary-fields", "v-hyper-fields"))
+            and "function syncAssertionKind(" in JS
+            and 'input[name="v-kind"]' in JS
+            and "$('#v-hyper-fields').style.display" in JS
+            and "超边至少需要 3 个成员实体" in JS)
     c.check("检索原文默认折叠（证据上万字符，展开会把结果页撑爆）",
             "details class=\"mech-raw\"" in JS and ".mech-raw" in css
             and "max-height: 320px" in css)
@@ -296,13 +333,9 @@ def main() -> int:
     c.check("定义了从属参数联动表并在启动时同步一次",
             "const DEPENDENT_FIELDS" in JS and "function syncFormState(" in JS
             and JS.index("restoreForm();") < JS.index("syncFormState();"))
-    c.check("惊奇度在两侧核验都关闭时被禁用并自动取消",
-            "贝叶斯惊奇度需要内部或外部核验提供证据" in JS
-            and "surprise.disabled = !hasEvidence" in JS)
-    c.check("从属参数覆盖机制检索 / 外部核验上限 / LLM 条数",
+    c.check("从属参数覆盖惊奇度采样与 LLM 条数",
             all(f"'{i}'" in JS for i in
-                ("r-mech-calls", "r-mech-web", "r-maxval",
-                 "b-maxval", "b-llmcount", "c-surprise-n")))
+                ("r-surprise-n", "b-maxval", "b-llmcount", "c-surprise-n")))
 
     return c.report()
 

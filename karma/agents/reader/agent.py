@@ -30,9 +30,7 @@ class ReaderAgent(BaseAgent):
     MIN_SEGMENT_WORDS = 40
     #: Split paragraphs longer than this on sentence boundaries.
     MAX_SEGMENT_CHARS = 2400
-    #: Characters of each segment shown to the relevance scorer. The original
-    #: 500-character window hid most of a segment from the model that decides
-    #: whether the segment is worth extracting from.
+    #: Characters of each segment shown to the relevance scorer.
     SCORE_TEXT_CHARS = 1500
     #: Output cap: the reply is a short list of floats.
     MAX_OUTPUT_TOKENS = 300

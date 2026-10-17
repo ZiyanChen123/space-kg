@@ -10,6 +10,18 @@ from typing import List, Dict, Optional, Union
 import json
 
 
+def union_segments(target, other) -> None:
+    """把 ``other.source_segments`` 并进 ``target``（就地、去重、保序）。
+
+    跨段去重时调用：实体/关系合并后来源段落必须取并集，否则溯源会丢。
+    """
+    cur = list(getattr(target, "source_segments", None) or [])
+    for s in (getattr(other, "source_segments", None) or []):
+        if s not in cur:
+            cur.append(s)
+    target.source_segments = cur
+
+
 @dataclass
 class KnowledgeTriple:
     """
@@ -34,10 +46,12 @@ class KnowledgeTriple:
     source: str = "unknown"
     relevance: float = 0.0
     clarity: float = 0.0
-    # Supporting quote from the source text. The relationship-extraction agent
-    # computed this value and then threw it away, so every relation in the KARMA
-    # baseline output carried an empty evidence string.
+    # Supporting quote from the source text.
     evidence: str = ""
+    # 来源段落下标（对应 reader 输出的 relevant_segments）。
+    # 本仓库为「忠实度核验」新增：KARMA 原设计里 source 只填阶段名，
+    # 拿不到条目出自哪一段，核验时无法给出原始文本。有默认值，旧 pickle 仍可加载。
+    source_segments: List[int] = field(default_factory=list)
 
     def __str__(self) -> str:
         """String representation of the knowledge triple."""
@@ -70,6 +84,8 @@ class KGEntity:
     name: str = ""
     normalized_id: str = "N/A"
     aliases: List[str] = field(default_factory=list)
+    # 来源段落下标（同 KnowledgeTriple.source_segments），跨段去重时取并集。
+    source_segments: List[int] = field(default_factory=list)
 
     def __str__(self) -> str:
         """String representation of the entity."""

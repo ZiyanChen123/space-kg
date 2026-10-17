@@ -15,10 +15,13 @@ from .data_types import (
     BinaryRelation,
     Hyperedge,
     QualityScore,
+    PIPELINE_VERSION,
+    code_revision,
 )
-from .config import PipelineConfig, compute_quality_score
+from .config import PipelineConfig
 from .logging_utils import silence_noisy_libs
 from .core.resolution import ConflictResolutionAgent
+from .core.verdict_cache import get_verdict_cache
 
 if TYPE_CHECKING:
     from .base_agent import BaseAgent as BaseAgentType
@@ -162,15 +165,34 @@ class KGOrchestrator:
             logger.warning(f"Failed to save global KG: {e}")
 
     def _stamp_global_metadata(self) -> None:
-        """把构建配置写入全局 KG 的 metadata（供原文回溯定位缓存文件）。"""
+        """把构建配置写入全局 KG 的 metadata（供原文回溯定位缓存文件）。
+
+        同时写 ``metadata.properties``：打开文件即可判断它是哪版代码、用什么方式产出的
+        （``rebuild_source`` 区分"逐篇抽取"与"从逐篇缓存重建"）。全部用 setdefault，
+        因为 ``_run_global_dedup`` 是在**另一个** orchestrator 上跑的，先写下的值不能被抹掉。
+        """
         from datetime import datetime
 
         metadata = self._global_kg.setdefault("metadata", {})
         cache_suffix = os.environ.get("CACHE_SUFFIX", "") or ""
-        metadata["cache_suffix"] = cache_suffix
+        # 不能直接赋值：_run_global_dedup 在**另一个** orchestrator 上跑，那里
+        # CACHE_SUFFIX 未必设过，直接写会把批处理路径（pipeline.py）先写好的真实
+        # 后缀抹成空串 —— 下游分块回溯就只能靠猜，忠实度核验会对错原文块。
+        if cache_suffix and not metadata.get("cache_suffix"):
+            metadata["cache_suffix"] = cache_suffix
+        metadata.setdefault("cache_suffix", "")
         from .data_types import PROVENANCE_SCHEMA_VERSION
 
         metadata["provenance_schema"] = PROVENANCE_SCHEMA_VERSION
+
+        properties = metadata.setdefault("properties", {})
+        properties.setdefault("pipeline_version", PIPELINE_VERSION)
+        properties.setdefault("code_revision", code_revision())
+        properties.setdefault("built_at", datetime.now().isoformat(timespec="seconds"))
+        properties.setdefault("rebuild_source", "per_paper_extraction")
+        if cache_suffix:
+            properties.setdefault("cache_suffix", cache_suffix)
+
         try:
             from .config import PipelineConfig
 
@@ -181,12 +203,6 @@ class KGOrchestrator:
             pass
         metadata.setdefault("global_kg_path", str(self.kg_global_path))
         metadata.setdefault("built_at", datetime.now().isoformat(timespec="seconds"))
-
-    def _get_global_binary(self) -> List[Dict]:
-        return self._global_kg.get("binary_relations", [])
-
-    def _get_global_hyper(self) -> List[Dict]:
-        return self._global_kg.get("hyperedges", [])
 
     #: Metadata keys produced by the ingestion stage. These are what the ingestion
     #: cache stores; the run-control keys (mode, ablation flags, ...) are owned by
@@ -590,13 +606,29 @@ class KGOrchestrator:
             logger.error(f"Failed to create {name}: {e}")
             return None
 
-    async def _run_global_dedup(self, no_conflict: bool = False) -> Dict:
-        logger.info("Running global deduplication...")
+    async def _run_global_dedup(
+        self, no_conflict: bool = False, conflict_mode: Optional[str] = None
+    ) -> Dict:
+        """全局去重 + 冲突消解。
+
+        ``conflict_mode`` 控制**全局冲突消解**这一档：``skip`` 不做、``deterministic``
+        用置信度差规则（不过 LLM）、``llm`` 问模型（判定结果按组内容落盘缓存，见
+        ``agent/core/verdict_cache.py``）。``no_conflict=True`` 是旧的二值写法，等价于
+        ``skip``，保留是为了不改变既有调用方的行为。
+        """
+        mode = conflict_mode or ("skip" if no_conflict else "llm")
+        if mode not in ("skip", "deterministic", "llm"):
+            raise ValueError(f"未知的 conflict_mode: {mode!r}（应为 skip/deterministic/llm）")
+
+        logger.info(f"Running global deduplication... (conflict_mode={mode})")
         self._ensure_agents()
         dedup_agent = self.agents.get("dedup")
         if dedup_agent is None:
             logger.warning("DedupAgent not available, skipping global deduplication")
             return {}
+
+        verdict_cache = get_verdict_cache()
+        verdict_cache.reset_stats()
 
         io = IntermediateOutput()
 
@@ -636,14 +668,16 @@ class KGOrchestrator:
             **{k: v for k, v in dedup_stats.items() if isinstance(v, (int, float))},
         }
 
-        if not no_conflict:
-            logger.info("[Orchestrator] Running standalone global conflict resolution on merged KG...")
+        if mode != "skip":
+            use_llm = mode == "llm"
+            logger.info(f"[Orchestrator] Running standalone global conflict resolution "
+                        f"(use_llm={use_llm}) on merged KG...")
             binary_list = self._global_kg.get("binary_relations", [])
             if binary_list:
                 try:
                     binary_objs = [BinaryRelation.from_dict(b) if isinstance(b, dict) else b for b in binary_list]
                     resolved = await ConflictResolutionAgent.resolve_globally(
-                        binary_objs, self.llm_factory, use_llm=True
+                        binary_objs, self.llm_factory, use_llm=use_llm
                     )
                     self._global_kg["binary_relations"] = [b.to_dict() for b in resolved]
                 except Exception as e:
@@ -654,21 +688,32 @@ class KGOrchestrator:
                 try:
                     hyper_objs = [Hyperedge.from_dict(h) if isinstance(h, dict) else h for h in hyper_list]
                     resolved = await ConflictResolutionAgent.resolve_hyperedges_globally(
-                        hyper_objs, self.llm_factory, use_llm=True
+                        hyper_objs, self.llm_factory, use_llm=use_llm
                     )
                     self._global_kg["hyperedges"] = [h.to_dict() for h in resolved]
                 except Exception as e:
                     logger.warning(f"[Orchestrator] Global conflict resolution for hyperedges failed: {e}")
 
+        verdict_cache.save()
+        metadata = self._global_kg.setdefault("metadata", {})
+        properties = metadata.setdefault("properties", {})
+        properties["conflict_stage"] = {"mode": mode}
+        properties["llm_verdicts"] = verdict_cache.stats()
+        logger.info(
+            f"[Orchestrator] 判定缓存: LLM 调用 {verdict_cache.misses} 次"
+            f"（{verdict_cache.calls_by_kind}），命中 {verdict_cache.hits} 次"
+        )
+
         await self._save_global_kg()
         return result.deduplication_map
 
-    def _aggregate_score(self, item) -> float:
-        if hasattr(item, "confidence"):
-            return compute_quality_score(
-                item.confidence, item.clarity, item.relevance
-            )
-        return 0.0
+    def assert_embeddings_ready(self) -> None:
+        """拼装前硬校验：去重必须能真跑 embedding（不可用则抛错，禁止静默降级）。"""
+        self._ensure_agents()
+        dedup_agent = self.agents.get("dedup")
+        if dedup_agent is None:
+            raise RuntimeError("DedupAgent 不可用（agent.chain.dedup.enabled=false？），无法保证拼装口径")
+        dedup_agent.assert_embeddings_ready()
 
     def _build_result(self, io: IntermediateOutput) -> Dict:
         entities = io.normalized_entities or io.entities

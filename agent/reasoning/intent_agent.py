@@ -18,12 +18,12 @@ from .entity_index import EntityVectorIndex, normalize_text
 
 logger = logging.getLogger(__name__)
 
-#: 概念各自召回时的最低相似度。实测真实概念的第一名在 0.97~0.9999，
-#: 设 0.5 只是拦掉彻底对不上的查询，真正的截断靠"相对阈值"（见 _recall_by_concepts）。
+#: 概念各自召回时的最低相似度：真实概念的第一名在 0.97~0.9999，这里只拦彻底对不上的
+#: 查询，真正截断靠"相对阈值"（见 _recall_by_concepts）。
 CONCEPT_MIN_SIMILARITY = 0.5
 
-#: 概念抽取提示词。要求写成图谱里常见的**英文规范术语**：
-#: 实体名多为英文，而问题可能是中文，这一步是跨语言对齐的落点。
+#: 概念抽取提示词：要求写成图谱里常见的**英文规范术语**（实体名多为英文、问题可能是
+#: 中文，这一步是跨语言对齐的落点）。
 CONCEPT_PROMPT = """Extract 2-4 core concepts from the scientific question below. They are used to
 retrieve entities from a biomedical knowledge graph.
 
@@ -39,17 +39,13 @@ Requirements:
 
 
 class IntentAgent:
-    """
-    意图识别智能体
-    将用户问题转换为结构化查询条件
-    """
+    """意图识别智能体：把用户问题转换为结构化查询条件。"""
 
     def __init__(self, llm_factory: LLMFactory, kg_interface: KGInterface):
         self.llm_factory = llm_factory
         self.kg = kg_interface
         self._embedding_cache = EmbeddingCache()
         self._vector_cache: Dict[str, np.ndarray] = {}
-        # 实体向量索引（批量 + 并发 + 独立持久化）
         self._entity_index = EntityVectorIndex()
         self._entity_index_built = False
         # 嵌入服务连续失败若干次后彻底停用，回退到字符串相似度
@@ -58,8 +54,7 @@ class IntentAgent:
 
         self.config = PipelineConfig()
         self.entity_type_definitions = self.config.entity_definitions
-        #: 最近一次概念拆分召回的结果（概念 / 图谱里无对应实体的概念 / 候选数），
-        #: 供日志与上层记录"图谱缺哪个概念"这个事实。
+        #: 最近一次概念拆分召回的结果（概念 / 图谱里无对应实体的概念 / 候选数），供日志与上层记录。
         self.last_concepts: Dict[str, object] = {}
 
     def _build_llm(self, temperature: float = 0.0):
@@ -69,12 +64,9 @@ class IntentAgent:
         if not text or self._embedding_disabled:
             return None
 
-        # 规范化必须在**取缓存和发请求之前**做，而且两者用同一个字符串。
-        # 原实现把缓存键写成 text.lower()、却把**原始大小写文本**送去嵌入，
-        # 于是 'DNA methylation' 与 'dna methylation' 共用一个缓存槽却对应不同向量：
-        # 先来的那个把向量写进去，后来的直接拿到错的。而 bge-m3 在这个端点上
-        # 对大小写异常敏感（实测两者余弦只有 0.39），索引里的名字又是全小写的
-        # KG 键 —— 结果就是实体召不回自己（实测排名 9206/10659）。
+        # 规范化必须在**取缓存和发请求之前**做，且两者用同一个字符串：缓存键若与实际
+        # 送去嵌入的文本大小写不一致，同一个键就会对应不同向量。bge-m3 在这个端点上对
+        # 大小写异常敏感，而索引里的名字是全小写的 KG 键。
         text = normalize_text(text)
         name_key = text
         cache_key = f"ent_{name_key}|{entity_type.upper()}" if entity_type else f"ent_{name_key}"
@@ -105,25 +97,22 @@ class IntentAgent:
         except Exception as e:
             self._embedding_failures += 1
             if self._embedding_failures == 1:
-                print(f"[IntentAgent] 嵌入计算失败: {e}")
+                logger.warning(f"嵌入计算失败: {e}")
             if self._embedding_failures >= 3:
-                # 连续失败说明嵌入服务不可用：停用向量通路，
-                # 后续改用字符串相似度，避免把上千次失败请求打到事件循环上
+                # 连续失败说明嵌入服务不可用：停用向量通路、改用字符串相似度，
+                # 避免把上千次失败请求打到事件循环上。
                 self._embedding_disabled = True
-                print("[IntentAgent] 嵌入服务连续失败，已切换为字符串相似度回退")
+                logger.warning("嵌入服务连续失败，已切换为字符串相似度回退")
             return None
 
     # ------------------------------------------------------------------
     # 实体向量索引（批量）
     # ------------------------------------------------------------------
     def _build_entity_index(self) -> bool:
-        """
-        为全部实体名构建归一化向量索引。
+        """为全部实体名构建归一化向量索引。
 
-        原实现是"每个实体名单独发一次嵌入请求"，并把结果写进去重模块的共享
-        磁盘缓存（该缓存每 50 次插入重写整个 JSON），在 7000+ 实体的图谱上
-        会导致数百秒的构建时间。现改为 :class:`EntityVectorIndex`：
-        批量 + 并发 + 独立原子持久化；失败则整体回退到字符串相似度。
+        交给 :class:`EntityVectorIndex`（批量 + 并发 + 独立原子持久化）；
+        失败则整体回退到字符串相似度。
         """
         if self._entity_index_built:
             return self._entity_index is not None and self._entity_index.ready
@@ -142,7 +131,7 @@ class IntentAgent:
                 names=names, types=types, llm_factory=self.llm_factory
             )
         except Exception as exc:
-            print(f"[IntentAgent] 实体向量索引构建失败，回退字符串相似度: {exc}")
+            logger.warning(f"实体向量索引构建失败，回退字符串相似度: {exc}")
             ok = False
 
         if not ok:
@@ -169,16 +158,9 @@ class IntentAgent:
     ) -> List[Tuple[str, float, str]]:
         """获取与用户问题相关的候选实体列表（按相似度排序）。
 
-        **为什么不再用整句问题当查询**（实测）：整句中文问题与英文实体名的余弦
-        区分不开相关与离题，`bone loss` 连英文问题 "Does microgravity cause bone
-        loss?" 都进不了 top-50，而一堆 `simulated microgravity conditions` 这类
-        词面相近的变体把 50 个名额占满。9B 只能从这个池子里挑，于是挑出
-        `combination spaceflight exposures` + `MARS 500 habitat`，问题里的核心概念
-        `DNA methylation` 从未进入候选 —— 下游链条因此写成 `fluoride treatment → TOS`。
-
-        现在的通路：**先把问题拆成概念词，再对每个概念各自做向量召回**。
-        实测概念各自召回能把 `dna methylation` / `spaceflight` / `bone loss`
-        精确排到第 1 名（0.97~0.9999）。
+        **不拿整句问题当查询**：整句与英文实体名的余弦分不开相关与离题（`bone loss`
+        连英文问题都进不了 top-50），核心概念会被词面相近的变体挤掉。改为先把问题拆成
+        概念词、再对每个概念各自做向量召回。
         """
         all_names = self.kg.get_all_entity_names()
         if not all_names:
@@ -219,15 +201,10 @@ class IntentAgent:
     ) -> Tuple[List[Tuple[str, float, str]], List[str]]:
         """每个概念各自召回，合并成候选；返回 ``(候选, 未命中概念)``。
 
-        两条截断规则都是实测逼出来的：
-
-        1. **相对阈值**（top1 − ``margin``）：概念各次召回的第一名就在 0.97~0.9999，
-           而第 2~8 名是 0.72~0.78 的无关项（`mnc formation`、`sleuth`…）。
-           用绝对阈值分不开，用"比第一名低多少"一截就干净。
-        2. **词元重叠**：图谱里没有对应实体的概念（如 `species`）会召回一批
-           1.0000 的退化短名（ros / sm / eyes / flight）—— 那是嵌入对超短串的退化，
-           不是语义相似。要求概念与实体名有共现词元（或互为子串）才收，这类噪声全灭。
-           没命中的概念记成 gap 返回，**不硬塞实体**。
+        两条截断规则：**相对阈值**（top1 − ``margin``）—— 第一名在 0.97~0.9999，第 2~8
+        名是 0.72~0.78 的无关项，绝对阈值分不开；**词元重叠** —— 图谱里没有对应实体的
+        概念会召回一批 1.0000 的退化短名（嵌入对超短串的退化，不是语义相似），要求概念
+        与实体名有共现词元（或互为子串）才收。没命中的概念记成 gap，**不硬塞实体**。
         """
         merged: Dict[str, Tuple[float, str]] = {}
         gaps: List[str] = []
@@ -269,8 +246,7 @@ class IntentAgent:
     async def _extract_concepts(self, query: str) -> List[str]:
         """把问题拆成 2~4 个核心概念词（英文规范术语优先）。
 
-        提示词刻意要求写成图谱里常见的英文规范名，并按"概念词个数"限制在 4 个以内：
-        概念太多会把图谱里没有的词也拉进来，太少（如整句）就退化成实测那种噪声召回。
+        概念太多会把图谱里没有的词也拉进来，太少（如整句）就退化成噪声召回。
         """
         try:
             llm = self._build_llm(temperature=0.0)
@@ -286,7 +262,7 @@ class IntentAgent:
                     seen.add(c)
                     out.append(c)
             return out[:4]
-        except Exception as exc:  # noqa: BLE001 - 抽不出概念就退回整句召回
+        except Exception as exc:  # noqa: BLE001
             logger.warning("[IntentAgent] 概念抽取失败，退回整句召回: %s", exc)
             return []
 
@@ -295,9 +271,8 @@ class IntentAgent:
     def _token_set(text: str) -> set:
         """把文本切成词元集合（大小写不敏感，各类标点都是分隔符）。
 
-        分隔符必须包含**连字符**：化学名/修饰位点在实体名里可能写成
-        ``5-methylcytosine``，概念词却可能写成 ``5 methylcytosine``，
-        不切开就一个词元都对不上。非 ASCII 字符（中文/其它文字）保持原样，
+        分隔符必须包含**连字符**：实体名可能写 ``5-methylcytosine`` 而概念写成
+        ``5 methylcytosine``，不切开就一个词元都对不上。非 ASCII 字符保持原样，
         不能当分隔符切掉，否则中文实体名会直接变成空集。
         """
         lowered = (text or "").lower()
@@ -379,8 +354,7 @@ Output JSON:
 Return JSON only."""
 
     async def parse_intent(self, query: str, context: Optional[Dict] = None) -> Dict:
-        # 先拆概念，再用每个概念各自召回 —— 整句召回实测区分不开相关与离题，
-        # 会把问题里的核心概念（DNA methylation）整条丢掉。
+        # 先拆概念再用每个概念各自召回：整句召回分不开相关与离题，会把核心概念整条丢掉。
         concepts = await self._extract_concepts(query)
         candidates = self._get_candidate_entities(
             query, top_k=50, min_similarity=0.1, concepts=concepts

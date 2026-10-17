@@ -170,17 +170,10 @@ def clean_full_text(text: str) -> str:
     return text.strip()
 
 
-# 导出清洗函数供其他模块复用
+# 只导出对外的那个。此前还把 7 个私有清洗步骤（_remove_html_tags 等）列进 __all__，
+# 声称"供其他模块复用"，实际上没有任何模块 import 它们。
 __all__ = [
     "clean_full_text",
-    "_clean_text",
-    "_remove_html_tags",
-    "_remove_markdown_images",
-    "_convert_markdown_links",
-    "_remove_tables",
-    "_remove_references",
-    "_fix_number_format",
-    "_remove_extra_whitespace",
 ]
 
 

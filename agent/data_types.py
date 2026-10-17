@@ -3,34 +3,14 @@ from typing import Dict, List, Optional, Any, Iterable
 from uuid import uuid4
 
 
-# ======================================================================
-# 来源信息（source_files）—— 规范化后的唯一来源字段
-# ----------------------------------------------------------------------
-# 知识单元来自哪个文献的哪个分块，本质是 (文件, 分块索引) 一组**配对**。
-# 历史上这里同时存在四个字段，语义重叠且互相错位：
+# 来源信息（source_files）—— 规范化后的唯一来源字段。
+# 知识单元来自哪个文献的哪个分块，本质是 (文件, 分块索引) 一组**配对**：
 #
-#   source_file       单值字符串            —— 只是 source_files[0] 的冗余
-#   source_files      字符串列表            —— 无法说明编号属于哪个文件
-#   source_chunk_ids  整数列表              —— 与 source_files 平行，配对全靠约定
-#   source_chunks     字符串列表            —— 名字骗人：extraction.py 里只塞了
-#                                            evidence_sentence，并不是分块原文
-#   provenance        成对列表（后期补丁）  —— 与上面前三个字段重复
+#     "source_files": [{"file": "data/raw/md/xxx.md", "chunk_ids": [1, 3]}, ...]
 #
-# 两条合并路径方向还相反（去重只并 ids、跨文档合并只并 files），配对因此失效。
-#
-# **规范化后的唯一形态**（本文件是定义处，其它地方一律用下面的辅助函数读写）:
-#
-#     "source_files": [
-#         {"file": "data/raw/md/xxx.md", "chunk_ids": [1, 3]},
-#         {"file": "data/raw/md/yyy.md", "chunk_ids": [7]}
-#     ]
-#
-# 已删除的字段：source_file、source_chunk_ids、source_chunks、provenance。
-# 读取时仍兼容旧形态（便于迁移与读旧缓存），写出时一律只写上面这一种。
-#
-# 放在 data_types 里而不是独立模块：agent/__init__.py 与 agent/core/__init__.py
-# 都会在导入子模块时先执行整包导入，独立模块会引入循环导入。
-# ======================================================================
+# 旧字段 source_file / source_chunk_ids / source_chunks / provenance 只读兼容，写出时
+# 一律只写上面这一种。放在 data_types 而不是独立模块：agent 包导入子模块时会先执行
+# 整包导入，独立模块会引入循环导入。
 
 MAX_SOURCE_ENTRIES = 64
 
@@ -40,6 +20,46 @@ MAX_CHUNK_IDS_PER_FILE = 256
 #: 来源字段的 schema 版本号：写进 KG 的 ``metadata.provenance_schema``。
 #: 读取方（审计脚本 / 前端 / 导入器）用它判断文件是不是嵌套形态。
 PROVENANCE_SCHEMA_VERSION = "nested-v1"
+
+#: 流水线版本号：写进 KG 的 ``metadata.properties.pipeline_version``。
+#: 只要影响"全局拼装"结果的实现变了就 +1，便于打开文件就知道是哪版代码产出的。
+PIPELINE_VERSION = "2.1.0"
+
+_REVISION_CACHE: Optional[str] = None
+
+
+def code_revision() -> str:
+    """当前代码版本 = git 短 sha（工作区有改动则加 ``-dirty``），拿不到就 ``unknown``。
+
+    只在写戳记时调用（有缓存），所以不需要担心 import 期开销。
+    """
+    global _REVISION_CACHE
+    if _REVISION_CACHE is not None:
+        return _REVISION_CACHE
+    revision = "unknown"
+    try:
+        import subprocess
+        from pathlib import Path
+
+        repo = Path(__file__).resolve().parent.parent
+        sha = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True, timeout=5,
+            cwd=str(repo),
+        )
+        if sha.returncode == 0 and sha.stdout.strip():
+            revision = sha.stdout.strip()
+            status = subprocess.run(
+                ["git", "status", "--porcelain"],
+                capture_output=True, text=True, timeout=10,
+                cwd=str(repo),
+            )
+            if status.returncode == 0 and status.stdout.strip():
+                revision += "-dirty"
+    except Exception:
+        revision = "unknown"
+    _REVISION_CACHE = revision
+    return revision
 
 
 def _coerce_chunk_ids(values: Any) -> List[int]:
@@ -74,11 +94,9 @@ def _as_file_list(value: Any) -> List[str]:
 def normalize_source_files(entries: Optional[Iterable[Any]]) -> List[Dict[str, Any]]:
     """把**任意历史形态**的来源信息规范化为 ``[{"file", "chunk_ids"}]``。
 
-    接受的输入：
-      - 新形态 ``[{"file": f, "chunk_ids": [..]}]``
-      - 旧 ``provenance`` 形态 ``[{"source_file": f, "source_chunk_ids": [..]}]``
-      - 旧扁平 ``source_files`` 字符串列表（此时 chunk_ids 需要靠单独字段补充）
-      - 单值字符串
+    接受的输入：新形态 ``[{"file": f, "chunk_ids": [..]}]``；旧 ``provenance`` 形态
+    ``[{"source_file": f, "source_chunk_ids": [..]}]``；旧扁平 ``source_files`` 字符串
+    列表（此时 chunk_ids 需要靠单独字段补充）；单值字符串。
     """
     out: List[Dict[str, Any]] = []
     index: Dict[str, int] = {}
@@ -119,8 +137,8 @@ def get_source_entries(item: Any) -> List[Dict[str, Any]]:
         if entries:
             if _has_nested_chunks(item.get("source_files")):
                 return entries
-            # 旧扁平 source_files：chunk_ids 只能归给唯一文件；
-            # 多文件时无法配对，单独留一条无文件记录以免丢信息。
+            # 旧扁平 source_files：chunk_ids 只能归给唯一文件；多文件时无法配对，
+            # 单独留一条无文件记录以免丢信息。
             legacy_ids = _coerce_chunk_ids(item.get("source_chunk_ids"))
             if legacy_ids:
                 if len(entries) == 1:
@@ -235,12 +253,7 @@ def _sync_sources(obj: Any) -> None:
 
 
 def _legacy_source_entries(data: Dict) -> List[Dict[str, Any]]:
-    """从任意历史形态的 dict 中提取规范化的来源（供各类 from_dict 复用）。
-
-    直接委托 :func:`get_source_entries`，保证只有一份兼容逻辑：
-    新 ``source_files``（嵌套）/ 旧扁平 ``source_files`` + ``source_chunk_ids`` /
-    旧 ``provenance`` / 旧 ``source_file``。
-    """
+    """从任意历史形态的 dict 中提取规范化的来源（委托 :func:`get_source_entries`）。"""
     return get_source_entries(data or {})
 
 
@@ -279,6 +292,31 @@ class QualityScore:
         }
 
 
+def _canonical_entity_type(value: str) -> str:
+    """把实体类型收敛到配置里的合法类型键（未知 → 兜底类别 ``Other``）。
+
+    **这里是全流程唯一的类型出口**：``KGEntity`` / ``Hyperedge`` 无论由哪个 agent
+    构造、还是从磁盘 ``from_dict`` 读回来，落到的都是这个函数，所以体系外的类型
+    （``TIME_POINT``、``MeasurementMethod``、``organic_substrate`` …）不可能再漏进 KG。
+
+    两条防御：
+    - 惰性 import ``agent.config``：data_types 是纯数据模块，不该在导入期就去读
+      pipeline.yaml（也避免 import 顺序上的纠缠）。
+    - 配置里**一个类型都没加载出来**时原样返回：那种情况（例如从别的 CWD 跑脚本、
+      pipeline.yaml 不在）下把 12 类全打成 ``Other`` 是灾难，宁可不动。
+    """
+    if not value:
+        return value
+    try:
+        from .config import get_config
+        cfg = get_config()
+        if not cfg.entity_definitions:
+            return value
+        return cfg.canonical_entity_type(value)
+    except Exception:  # noqa: BLE001 - 类型收敛不该成为新的崩溃点
+        return value
+
+
 @dataclass
 class KGEntity:
     entity_id: str = ""
@@ -300,6 +338,9 @@ class KGEntity:
 
     def __post_init__(self) -> None:
         _sync_sources(self)
+        # 类型出口：构造点（抽取 / 修正 / 去重 / 归一化 / from_dict）一律过一遍收敛，
+        # 越界类型在进入内存对象时就变成 Other，不再依赖各个调用方自觉校验。
+        self.entity_type = _canonical_entity_type(self.entity_type)
 
     def to_dict(self) -> Dict:
         return {
@@ -362,7 +403,6 @@ class BinaryRelation:
     has_relevance: bool = False
     source_file: Optional[str] = None
     source_chunk_ids: List[int] = field(default_factory=list)
-    # 新增
     corrected: bool = False
     correction_attempts: int = 0
     deleted: bool = False
@@ -441,7 +481,6 @@ class Hyperedge:
     has_relevance: bool = False
     source_file: Optional[str] = None
     source_chunk_ids: List[int] = field(default_factory=list)
-    # 新增
     corrected: bool = False
     correction_attempts: int = 0
     deleted: bool = False
@@ -449,6 +488,9 @@ class Hyperedge:
 
     def __post_init__(self) -> None:
         _sync_sources(self)
+        # 超边的 entity_types 与 entities 一一对应，同样在这里收敛；
+        # 列表长度保持不变（缺项由上游补，这里不做对齐猜测）。
+        self.entity_types = [_canonical_entity_type(t) for t in self.entity_types]
 
     def is_complete(self) -> bool:
         return self.has_confidence and self.has_clarity and self.has_relevance
@@ -593,7 +635,6 @@ class IntermediateOutput:
     feedback_history: List[Dict] = field(default_factory=list)
     paper_progress: Optional[PaperProgress] = None
     total_tokens: int = 0
-    # 新增：分块质量记录
     chunk_quality: Dict[int, Dict[str, float]] = field(default_factory=dict)
 
     def add_agent_log(self, agent_name: str, status: str, elapsed: float, metrics: Dict = None):

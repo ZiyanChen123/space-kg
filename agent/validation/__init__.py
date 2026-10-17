@@ -26,11 +26,11 @@ from .bayesian_surprise import (
     SurpriseResult,
     belief_from_samples,
     beta_kl,
+    compute_context_surprise,
     delta_max,
-    novelty_quadrant,
 )
 from .client import ExternalKGClient, get_shared_client
-from .external_tools import ExternalEvidenceTools, build_external_tools, infer_kind
+from .external_tools import ExternalEvidenceTools, infer_kind
 from .external_verifier import (
     AssertionVerification,
     ExternalAssertionVerifier,
@@ -50,7 +50,6 @@ from .sources import (
     MonarchSource,
     OpenTargetsSource,
     ResolvedEntity,
-    SPOKESource,
     STRINGSource,
     build_default_sources,
 )
@@ -68,7 +67,7 @@ __all__ = [
     "belief_from_samples",
     "beta_kl",
     "delta_max",
-    "novelty_quadrant",
+    "compute_context_surprise",
     "ExternalAssertionVerifier",
     "AssertionVerification",
     "SUPPORT_SYSTEM_PROMPT",
@@ -78,7 +77,6 @@ __all__ = [
     "JUDGMENT_SUPPORTED",
     "JUDGMENT_UNSUPPORTED",
     "ExternalEvidenceTools",
-    "build_external_tools",
     "infer_kind",
     "ExternalKGClient",
     "get_shared_client",
@@ -89,7 +87,6 @@ __all__ = [
     "STRINGSource",
     "EuropePMCSource",
     "HetionetSource",
-    "SPOKESource",
     "MonarchSource",
     "ResolvedEntity",
     "build_default_sources",

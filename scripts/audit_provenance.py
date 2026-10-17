@@ -1,17 +1,11 @@
 #!/usr/bin/env python
 """审计「KG 知识单元 → 原始文本分块」的回溯可靠性。
 
-用来回答一个具体问题：**现在能不能从 KG 回到原文？回到的比例是多少？**
+回答一个具体问题：现在能不能从 KG 回到原文、比例是多少。检查 ``metadata.cache_suffix``、
+嵌套 ``source_files`` 的完整度、实际回溯成功率与配对歧义、每篇文档的缓存份数，
+并抽样打印「KG 断言 → 原文块」对照供人工核对。
 
-    python scripts/audit_provenance.py --kg data/final/kg_global_Q8.json --sample 300
-    python scripts/audit_provenance.py --kg data/final/kg_global_Q8.json --show 5
-
-检查项：
-1. 全局 KG 的 ``metadata`` 里有没有 ``cache_suffix``（决定读哪一份分块缓存）；
-2. 知识单元的嵌套 ``source_files``（``[{file, chunk_ids}]``）完整度；
-3. 实际回溯成功率（能取到原文的比例）、配对歧义比例；
-4. 每篇文档在 ``data/processed/chunks/`` 下存在几份缓存（多份即说明后缀问题真实存在）；
-5. 抽样打印若干「KG 断言 → 原文块」对照，便于人工判断是否对得上。
+用法: python scripts/audit_provenance.py --kg data/final/kg_global_Q8.json --sample 300
 """
 
 from __future__ import annotations
@@ -112,7 +106,7 @@ def show_examples(items: List[Dict[str, Any]], kind: str, store: ChunkStore,
         else:
             stmt = f"({', '.join(it.get('entities') or [])}) → {(it.get('description') or '')[:60]}"
         res = store.get_for_item(it)
-        print(f"\n  ▸ {stmt}")
+        print(f"\n  > {stmt}")
         print(f"    KG 证据句: {(it.get('evidence_sentence') or '（无）')[:150]}")
         pairs = item_source_pairs(it)
         shown = ", ".join(f"{str(f).split('/')[-1]}#{ids}" for f, ids in pairs[:3])
@@ -120,14 +114,14 @@ def show_examples(items: List[Dict[str, Any]], kind: str, store: ChunkStore,
         if res.resolved_file:
             print(f"    缓存文件: {res.resolved_file}")
         if not res.found:
-            print(f"    ✗ 未能取到原文（{'; '.join(res.notes) or '索引不在缓存中'}）")
+            print(f"    x 未能取到原文（{'; '.join(res.notes) or '索引不在缓存中'}）")
             continue
         for c in res.found[:2]:
-            print(f"    ✓ [{c.source_file} #{c.chunk_index} / {c.origin}] "
+            print(f"    + [{c.source_file} #{c.chunk_index} / {c.origin}] "
                   f"{c.text[:220]}...")
         ctx = store.context_window(res.found[0], window=1)
         if len(ctx) > 1:
-            print(f"    ↳ 邻块上下文共 {len(ctx)} 块可用（用于补全上下文）")
+            print(f"    ~ 邻块上下文共 {len(ctx)} 块可用（用于补全上下文）")
 
 
 def main() -> int:
@@ -180,8 +174,8 @@ def main() -> int:
         print("\n[WARN] 分块缓存目录不存在，无法回溯。请确认在集群上运行，"
               "或检查 config/pipeline.yaml 的 paths.processed_chunks。")
 
-    # 每篇文档的缓存份数（后缀问题的直接证据）——用 KG 的 source_file 精确锚定，
-    # 不靠文件名解析（后缀含任意输出目录名，反推文档名不可靠）。
+    # 每篇文档的缓存份数（后缀问题的直接证据）。用 KG 的 source_file 精确锚定，
+    # 不靠文件名反推：后缀含任意输出目录名，反推文档名不可靠。
     all_source_files = []
     for items in (kg.get("knowledge_nodes", []), kg.get("binary_relations", []),
                   kg.get("hyperedges", [])):

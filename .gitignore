@@ -1,4 +1,4 @@
-# Python
+# ---------- Python ----------
 __pycache__/
 *.py[cod]
 *.so
@@ -9,14 +9,14 @@ build/
 .eggs/
 *.whl
 
-# Virtual environments
+# ---------- 虚拟环境 ----------
 .venv/
 venv/
 ENV/
 env/
 langgraph_env/
 
-# IDE
+# ---------- IDE ----------
 .vscode/
 .idea/
 *.swp
@@ -24,31 +24,41 @@ langgraph_env/
 *~
 .DS_Store
 
-# Config with API keys
+# ---------- 密钥 ----------
 config/.env
 *.env
 *.env.local
 
-# Data, cache and generated artifacts (large).
-# Anchored to the repository root on purpose: a bare `data/` also matched
-# `src/data/`, which silently excluded the annotation/download source modules.
-# Extension rules were avoided too, because `*.md` / `*.pdf` also excluded the
-# project's own documentation (流程.md, 平台指南.md).
+# ---------- 数据、缓存与生成物（体积大，且可重建）----------
+# 锚定在仓库根目录：裸写 data/ 会连 src/data/ 一起忽略。
 /data/
 /cache/
 /output/
 /logs/
-/文档/
 /tmp/
 /temp/
 *.log
 
-# Temp files
+# ---------- 论文与内部文档（不随代码发布）----------
+*.docx
+*.pdf
+/状态报告.md
+/贝叶斯惊奇度-公式讲解.md
+
+# ---------- 标注材料（数据而非代码）----------
+/human_eval_pack/
+
+# ---------- 本地工具与集群运维（本机专用）----------
+/paper_tools/
+/cluster_ops/
+/实验室集群脚本/
+
+# ---------- 临时文件 ----------
 *.tmp
 *.bak
 *.backup
 
-# Model files (large)
+# ---------- 模型与索引文件（体积大）----------
 *.pt
 *.pth
 *.h5
@@ -56,14 +66,17 @@ config/.env
 *.onnx
 *.gguf
 
-# Vector indexes
+# ---------- 向量索引 ----------
 *.faiss
 *.index
 *.ann
 
-# Jupyter
+# ---------- Jupyter ----------
 .ipynb_checkpoints/
 *.ipynb
 
-# Local audit/scratch notes
+# ---------- 本地审计笔记 ----------
 AUDIT_REPORT_*.md
+
+# ---------- 会话工作目录（可能含集群口令与密钥）----------
+/.workbuddy/

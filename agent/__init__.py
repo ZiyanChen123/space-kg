@@ -1,16 +1,8 @@
 """agent — 知识超图构建的多智能体包。
 
-这里的导出**全部是惰性的**（PEP 562 模块级 ``__getattr__``）。
-
-原来的写法在 ``__init__`` 顶层 eager import 了 ``LLMFactory`` 和 12 个 Agent，
-于是 ``import agent.analysis.kg_stats`` 这样一个**纯统计模块**也会把
-langchain / langgraph 整套拉起来——只用来出报表或跑统计的场景被硬绑上 LLM 依赖，
-启动也慢。改成惰性之后：
-
-- ``from agent import LLMFactory`` 这类写法照常可用（首次访问时按需加载）；
-- 只 import 子模块（``agent.analysis.kg_stats``、``agent.data_types``）不会连带加载。
-
-新增导出时，往 ``_EXPORTS`` 里加一行即可，不要再写回顶层 import。
+全部导出走 PEP 562 模块级 ``__getattr__`` 惰性加载：``from agent import LLMFactory``
+照常可用，但只 import 子模块（如 ``agent.analysis.kg_stats``）不会连带拉起
+langchain / langgraph。新增导出须登记到 ``_EXPORTS``。
 """
 
 from __future__ import annotations
@@ -18,7 +10,7 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING, Any
 
-if TYPE_CHECKING:  # 只给类型检查器/IDE 用，运行时不执行
+if TYPE_CHECKING:
     from .base_agent import BaseAgent
     from .config import PipelineConfig, get_config
     from .core.annotator import AnnotatorAgent
@@ -79,7 +71,6 @@ __all__ = list(_EXPORTS)
 
 
 def __getattr__(name: str) -> Any:
-    """首次访问某个导出名时才真正 import 对应子模块。"""
     target = _EXPORTS.get(name)
     if target is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

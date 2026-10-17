@@ -77,12 +77,12 @@ def main() -> int:
     c.check("limit<=0 视为不截断", clip_text(long_text, 0) == long_text)
     c.check("None 安全返回空串", clip_text(None) == "")  # type: ignore[arg-type]
 
-    c.check("外部 _clip 默认 3500（3500 不截断 / 3501 截断）",
-            "truncated" not in ext_tools._clip("y" * 3500)
-            and "truncated" in ext_tools._clip("y" * 3501))
-    c.check("内部 _clip 默认 1800（1800 不截断 / 1801 截断）",
-            "truncated" not in int_tools._clip("y" * 1800)
-            and "truncated" in int_tools._clip("y" * 1801))
+    # 工具层不再自带截断：返回什么就交给调用方什么。以前外部默认切 3500、内部切 1800，
+    # 一条带编号的可引用记录被切在句子中间，模型只能转述，审计也核不上出处。
+    c.check("外部工具没有 _clip（检索结果原样返回）",
+            not hasattr(ext_tools, "_clip") and "MAX_EVIDENCE_CHARS" not in vars(ext_tools))
+    c.check("内部工具没有 _clip（图谱记录原样返回）",
+            not hasattr(int_tools, "_clip"))
 
     # ------------------------------------------------------------------
     # 2. jaccard：完全重合 / 无交集 / 空集
@@ -113,10 +113,10 @@ def main() -> int:
                                   doc_scope=["f.md"])
     internal_tools = owner.build()
     expected_names = [
-        "find_relation", "find_hyperedge", "get_entity", "get_neighborhood",
-        "get_source_chunk", "search_corpus", "context_window",
+        "find_relation", "find_path", "find_hyperedge", "get_entity", "get_neighborhood",
+        "get_source_chunk", "search_corpus", "context_window", "semantic_search",
     ]
-    c.check("内部工具名未变（提示词 / 缓存兼容）",
+    c.check("内部工具名与顺序（原有 7 个保持，find_path 紧随 find_relation，semantic_search 收尾）",
             [t.name for t in internal_tools] == expected_names,
             [t.name for t in internal_tools])
     real_hint = build_tool_hint(internal_tools, preferred=("find_relation",))
@@ -152,7 +152,7 @@ def main() -> int:
             continue
         if not (isinstance(out, str) and out.startswith("Error")):
             bad.append(f"{case['name']} 未返回错误字符串: {out!r}")
-    c.check("KG / 分块存储抛异常时，7 个内部工具全部返回错误字符串", not bad, bad)
+    c.check("KG / 分块存储抛异常时，全部内部工具都返回错误字符串", not bad, bad)
 
     tool_map = {t.name: t for t in internal_tools}
     invoked = tool_map["find_relation"].invoke(
@@ -162,8 +162,11 @@ def main() -> int:
             isinstance(invoked, str) and invoked.startswith("Error"), invoked)
 
     sig = inspect.signature(owner.find_relation)
-    c.check("装饰器保留原签名（schema 不变）",
-            list(sig.parameters) == ["head", "relation", "tail"], str(sig))
+    c.check("装饰器保留原签名（schema 不变；relation 现在是可选提示，不再要求模型先编一个）",
+            list(sig.parameters) == ["head", "tail", "relation"], str(sig))
+    c.check("find_path 走同一套 BFS 接口且签名稳定",
+            list(inspect.signature(owner.find_path).parameters) == ["head", "tail", "max_depth"],
+            str(inspect.signature(owner.find_path)))
 
     return c.report()
 

@@ -23,46 +23,18 @@ from dotenv import load_dotenv
 ROOT_DIR = Path(__file__).parent.parent.parent
 ENV_PATH = ROOT_DIR / "config" / ".env"
 
-print(f"脚本路径: {__file__}")
-print(f"ROOT_DIR: {ROOT_DIR}")
-print(f"ENV_PATH: {ENV_PATH}")
-print(f"ENV_PATH exists: {ENV_PATH.exists()}")
-
 if ENV_PATH.exists():
     load_dotenv(ENV_PATH)
-    print(f"✅ Loaded .env from: {ENV_PATH}")
 else:
-    print(f"❌ .env not found at: {ENV_PATH}")
-    # 尝试备用路径
+    # 历史遗留的备用路径：早期脚本在 Windows 上按绝对路径找 .env
     alt_path = Path("D:/space_kg/config/.env")
     if alt_path.exists():
-        print(f"✅ Using alt path: {alt_path}")
         load_dotenv(alt_path)
-
-# 直接读取 .env 文件内容，确认 Token 是否存在
-try:
-    with open(ENV_PATH, 'r', encoding='utf-8') as f:
-        content = f.read()
-        print(f".env 文件内容长度: {len(content)}")
-        # 检查是否包含 MINERU_API_TOKEN
-        if 'MINERU_API_TOKEN' in content:
-            print("✅ .env 文件中包含 MINERU_API_TOKEN")
-        else:
-            print("❌ .env 文件中不包含 MINERU_API_TOKEN")
-except Exception as e:
-    print(f"❌ 无法读取 .env: {e}")
 
 MINERU_API_TOKEN = os.environ.get("MINERU_API_TOKEN", "")
 
-print(f"MINERU_API_TOKEN 长度: {len(MINERU_API_TOKEN)}")
-if MINERU_API_TOKEN:
-    print(f"MINERU_API_TOKEN 前缀: {MINERU_API_TOKEN[:15]}...")
-    print(f"MINERU_API_TOKEN 后缀: ...{MINERU_API_TOKEN[-10:]}")
-else:
-    print("❌ MINERU_API_TOKEN 为空!")
-
 if not MINERU_API_TOKEN:
-    print("\n❌ ERROR: MINERU_API_TOKEN not set")
+    print("\n[ERROR] MINERU_API_TOKEN not set")
     print("请检查 D:\\space_kg\\config\\.env 文件内容")
     print("格式应该是: MINERU_API_TOKEN=eyJ0eXBl...")
     sys.exit(1)
@@ -428,7 +400,7 @@ def main():
                     
                     total_success += 1
                     ref_status = "[OK]" if stats["reference_found"] else "[WARNING]"
-                    print(f"  ✅ {pf.name} (压缩 {stats['reduction']}%, {ref_status})")
+                    print(f"  [ok] {pf.name} (压缩 {stats['reduction']}%, {ref_status})")
                     
                     for s in stats["removed_sections"][:3]:
                         print(f"      移除: {s}")
@@ -436,10 +408,10 @@ def main():
                         print(f"      ... 还有 {len(stats['removed_sections'])-3} 个")
                 else:
                     total_failed += 1
-                    print(f"  ❌ {pf.name}")
+                    print(f"  [FAIL] {pf.name}")
                     
         except Exception as e:
-            print(f"  ❌ 批次失败: {e}")
+            print(f"  [FAIL] 批次失败: {e}")
             total_failed += len(batch)
     
     print("\n" + "=" * 60)

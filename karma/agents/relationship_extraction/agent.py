@@ -9,7 +9,9 @@ import logging
 from typing import List, Tuple
 
 from karma.core.base_agent import BaseAgent
-from karma.core.data_structures import KGEntity, KnowledgeTriple
+from karma.core.data_structures import (
+    KGEntity, KnowledgeTriple, union_segments as _union_segments,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +27,6 @@ class RelationshipExtractionAgent(BaseAgent):
     4. Provides confidence scores for extracted relationships
     """
 
-    #: Output cap. The local model is a reasoning model; with no cap a single call
-    #: could generate unbounded text and fail with "Context size has been exceeded"
-    #: after several minutes.
     MAX_OUTPUT_TOKENS = 2000
     #: Upper bound on how many entity names appear in one prompt.
     MAX_ENTITIES_IN_PROMPT = 60
@@ -149,9 +148,13 @@ Output:
 
         all_relationships = []
 
-        usable = [s for s in summaries if s and s not in ("[OMITTED - Low Relevance]", "[LOW CONTENT]")]
+        # 同实体抽取：传 (段下标, 文本)，把"这段是第几段"带进抽取阶段。
+        usable = [
+            (i, s) for i, s in enumerate(summaries)
+            if s and s not in ("[OMITTED - Low Relevance]", "[LOW CONTENT]")
+        ]
         for relationships in self._map_concurrent(
-            lambda text: self._extract_relationships_from_text(text, entities), usable
+            lambda item: self._extract_relationships_from_text(item, entities), usable
         ):
             all_relationships.extend(relationships)
 
@@ -160,17 +163,14 @@ Output:
 
         return unique_relationships
 
-    def _extract_relationships_from_text(self, text: str, entities: List[KGEntity]) -> List[KnowledgeTriple]:
-        """
-        Extract relationships from text using LLM analysis.
+    def _extract_relationships_from_text(self, item, entities: List[KGEntity]) -> List[KnowledgeTriple]:
+        """从单段抽关系。``item`` 是 ``(段下标, 文本)``；裸 str 也接受（不打标记）。"""
+        if isinstance(item, (tuple, list)) and len(item) == 2 and isinstance(item[0], int):
+            seg_idx, text = int(item[0]), item[1]
+        else:
+            seg_idx, text = None, item
+        seg = [seg_idx] if seg_idx is not None else []
 
-        Args:
-            text: Text to analyze
-            entities: List of entities to consider
-
-        Returns:
-            List of KnowledgeTriple objects
-        """
         if len(entities) < 2:  # Need at least 2 entities for relationships
             return []
 
@@ -235,6 +235,7 @@ Output:
                             relevance=relevance,
                             source="relationship_extraction",
                             evidence=str(evidence),
+                            source_segments=list(seg),
                         )
                         triples.append(triple)
 
@@ -341,8 +342,14 @@ Output:
             key = f"{rel.head.lower()}__{rel.relation.lower()}__{rel.tail.lower()}"
 
             # Keep the one with higher confidence if duplicates exist
-            if key not in unique_rels or rel.confidence > unique_rels[key].confidence:
+            if key not in unique_rels:
                 unique_rels[key] = rel
+            elif rel.confidence > unique_rels[key].confidence:
+                # 换成置信度更高的副本时，把被换下来的那个的来源段落并进去，别丢溯源
+                _union_segments(rel, unique_rels[key])
+                unique_rels[key] = rel
+            else:
+                _union_segments(unique_rels[key], rel)
 
         return list(unique_rels.values())
 

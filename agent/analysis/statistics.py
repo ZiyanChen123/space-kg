@@ -1,21 +1,9 @@
-"""
-statistics.py — 指标的分布统计、置信区间与效应量
+"""指标的分布统计、置信区间与效应量。
 
-为什么需要它
-------------
-论文表 6 原来只报平均值，无法说明"这个差异是不是稳定"、"分布是不是双峰"
-"两种方法的差距在不同问题上是否一致"。本模块把每个指标当作**一组观测**
-（每个问题一个观测）来描述，并给出：
-
-- 集中与离散：mean / std / median / IQR / min / max / 分位数；
-- **bootstrap 95% 置信区间**（不假设正态，适合 n 小、有界的比例型指标）；
-- **配对检验**（同一问题集上两两方法）：Wilcoxon 符号秩检验 + 精确 p 值；
-- **效应量**：Cliff's δ（非参数、适合小样本、与 Wilcoxon 配套）与 Cohen's d；
-- **多重比较校正**：Holm–Bonferroni（方法两两比较时必需，否则假阳性膨胀）；
-- 达标率的 Wilson 置信区间（比例指标比正态近似更稳）。
-
-所有函数只依赖 numpy / scipy，且**在 scipy 缺失时降级为可用的近似实现**，
-不会让整条评测链路失败。
+每个指标按一组观测（每个问题一个观测）描述：集中/离散统计、bootstrap
+置信区间、Wilcoxon 配对检验、Cliff's δ / Cohen's d 效应量、
+Holm–Bonferroni 多重比较校正、比例型指标的 Wilson 区间。
+只依赖 numpy / scipy，scipy 缺失时降级为近似实现，不让评测链路失败。
 """
 
 from __future__ import annotations
@@ -36,10 +24,6 @@ except Exception:  # pragma: no cover
 DEFAULT_BOOTSTRAP = 2000
 DEFAULT_ALPHA = 0.05
 
-
-# ----------------------------------------------------------------------
-# 描述统计
-# ----------------------------------------------------------------------
 
 @dataclass
 class Distribution:
@@ -147,10 +131,6 @@ def wilson_interval(successes: int, n: int, level: float = 0.95) -> tuple:
     return (max(0.0, center - margin), min(1.0, center + margin))
 
 
-# ----------------------------------------------------------------------
-# 两组比较：检验 + 效应量
-# ----------------------------------------------------------------------
-
 def cliffs_delta(a: Sequence[float], b: Sequence[float]) -> float:
     """Cliff's δ：P(a>b) − P(a<b)，范围 [−1,1]，非参数效应量。
 
@@ -210,14 +190,26 @@ def interpret_effect(d: float) -> str:
 def paired_test(a: Sequence[float], b: Sequence[float]) -> Dict[str, Any]:
     """同一问题集上两组的配对比较。
 
-    默认用 Wilcoxon 符号秩检验（非参数、适合小样本与被 0/1 截断的指标）。
-    两组完全相同或全为 0 时给出 ``p_value=None`` 而不是伪造显著性。
+    默认 Wilcoxon 符号秩检验（非参数，适合小样本与被 0/1 截断的指标）。
+    缺失值成对剔除：两边必须是同一批问题、同一顺序，任一侧缺值即整对丢弃。
+    两组完全相同或全为 0 时返回 ``p_value=None``，不伪造显著性。
     """
-    av = [float(x) for x in a if x is not None and not _is_nan(x)]
-    bv = [float(x) for x in b if x is not None and not _is_nan(x)]
-    n = min(len(av), len(bv))
+    av: List[float] = []
+    bv: List[float] = []
+    n_skipped = 0
+    for x, y in zip(a, b):
+        if x is None or y is None or _is_nan(x) or _is_nan(y):
+            n_skipped += 1
+            continue
+        av.append(float(x))
+        bv.append(float(y))
+    if len(a) != len(b):
+        # 两列长度不同说明调用方给的不是同一批问题，明确记下来而不是默默截断
+        n_skipped += abs(len(a) - len(b))
+    n = len(av)
     out: Dict[str, Any] = {
         "n_pairs": n,
+        "n_skipped": n_skipped,
         "test": "wilcoxon_signed_rank",
         "statistic": None,
         "p_value": None,
@@ -228,7 +220,6 @@ def paired_test(a: Sequence[float], b: Sequence[float]) -> Dict[str, Any]:
         out["cliffs_delta"] = cliffs_delta(av, bv)
         return out
 
-    av, bv = av[:n], bv[:n]
     diffs = [x - y for x, y in zip(av, bv)]
     if all(abs(d) < 1e-12 for d in diffs):
         out["note"] = "两组完全相同，检验无意义"
@@ -273,22 +264,13 @@ def holm_bonferroni(p_values: Sequence[Optional[float]], alpha: float = DEFAULT_
     return adjusted
 
 
-# ----------------------------------------------------------------------
-# 面向"方法 × 指标"的汇总
-# ----------------------------------------------------------------------
-
 def summarize_metric(
     per_method_values: Dict[str, Sequence[float]],
     baseline: Optional[str] = None,
     level: float = 0.95,
     bootstrap: int = DEFAULT_BOOTSTRAP,
 ) -> Dict[str, Any]:
-    """汇总一个指标在所有方法上的分布，并做两两配对检验。
-
-    Args:
-        per_method_values: {方法名: 每个问题一个观测值}
-        baseline: 若给定，额外给出该方法 vs 其它方法的两两对照（便于写作）
-    """
+    """汇总一个指标在所有方法上的分布并做两两配对检验；baseline 给定时额外输出它与其它方法的对照。"""
     dists: Dict[str, Any] = {}
     for m, vals in per_method_values.items():
         dists[m] = describe(vals, level=level, bootstrap=bootstrap).to_dict()

@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 OPTIONAL_RUNTIME = {
     "langchain_core", "langchain_openai", "langgraph", "openai",
     "fastapi", "uvicorn", "starlette", "pydantic",
-    "matplotlib", "scipy", "numpy", "pandas",
+    "matplotlib", "scipy", "numpy",
     "curl_cffi", "PyPDF2", "tqdm", "dotenv", "yaml", "httpx", "requests",
 }
 
@@ -41,12 +41,26 @@ MODULES = [
     "tests.test_frontend_wiring",
     "tests.test_bayesian_surprise",
     "tests.test_table6_surprise",
+    "tests.test_table6_pairwise",
+    "tests.test_table6_reaggregate",
     "tests.test_baseline_comparison",
     "tests.test_pretty_name",
     "tests.test_pipeline_progress",
     "tests.test_job_persist",
     "tests.test_hypothesis_validation",
     "tests.test_verify_protocol",
+    "tests.test_dedup_name_merge",
+    "tests.test_lightrag_wiring",
+    "tests.test_assemble_only",
+    "tests.test_entity_type_guard",
+    "tests.test_global_kg_provenance",
+    "tests.test_id_census",
+    "tests.test_grounding_repeats",
+    "tests.test_console_encoding",
+    "tests.test_figure_significance_summary",
+    "tests.test_audit_source_guard",
+    "tests.test_kg_gen_baseline",
+    "tests.test_surprise_requires_material",
 ]
 
 
@@ -85,7 +99,7 @@ def main() -> int:
           + (f"，{len(skipped)} 未验证（缺依赖）" if skipped else ""))
 
     if skipped:
-        print("\n⚠️  以下模块本机**没有验证过**，别当成已通过：")
+        print("\n[!] 以下模块本机**没有验证过**，别当成已通过：")
         for n, p in skipped.items():
             print(f"     {n}  <- 缺 {p}")
         print("   几乎总是解释器选错了：依赖装在 conda 环境 `langgraph_env` 里。")

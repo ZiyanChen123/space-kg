@@ -33,9 +33,6 @@ except ImportError:
 ENV_PATH = Path(r"D:\space_kg\config\.env")
 if ENV_PATH.exists():
     load_dotenv(ENV_PATH)
-    print(f"✅ Loaded .env from: {ENV_PATH}")
-else:
-    print(f"⚠️  .env not found: {ENV_PATH}")
 
 # ============================================================
 # 硬编码配置（根据你的需求修改）
@@ -57,12 +54,10 @@ LIMIT = 0  # 限制下载数量（0=不限制）
 # OpenAlex API Key（从 .env 读取）
 OPENALEX_API_KEY = os.environ.get("OPENALEX_API_KEY", "")
 if not OPENALEX_API_KEY:
-    print("❌ ERROR: OPENALEX_API_KEY not found in .env")
+    print("[ERROR] OPENALEX_API_KEY not found in .env")
     print(f"   Please check: {ENV_PATH}")
     print("   Expected format: OPENALEX_API_KEY=your_key_here")
     sys.exit(1)
-else:
-    print(f"✅ OPENALEX_API_KEY loaded (length: {len(OPENALEX_API_KEY)})")
 
 # ============================================================
 # 其他配置

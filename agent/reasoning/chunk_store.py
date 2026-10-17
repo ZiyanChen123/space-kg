@@ -16,7 +16,7 @@ KG 里的每个知识单元（实体 / 二元关系 / 超边）都带 ``source_f
 已知的数据侧缺陷（本模块据此做了容错）
 --------------------------------------
 1. **缓存后缀不可知**：分块缓存文件名为 ``{stem}{_CACHE_SUFFIX}_chunks.json``，
-   同一篇文档在 12 个消融配置下会产出约 12 份；而 ``cache_suffix`` 从未写入 KG。
+   同一篇文档在 12 个消融配置下会产出约 12 份。
    → 本模块按 stem glob 出全部候选，优先用 KG metadata 里的 suffix
      （新构建的 KG 会写入），否则**用索引覆盖率挑选**（见 ``_pick_candidate``）。
 2. **历史版本会破坏 (file, chunk_id) 配对**：旧 ``dedup`` 只并 chunk_ids 不并
@@ -250,6 +250,7 @@ class ChunkStore:
         wanted_set = {int(i) for i in wanted}
         best: Optional[Path] = None
         best_score = (-1, -1)
+        tied: List[Path] = []
         for p in cands:
             loaded = self._load_chunk_file(p)
             avail = set(loaded.keys())
@@ -257,7 +258,18 @@ class ChunkStore:
             # 覆盖率优先，其次块更多（更完整），最后按文件名保证确定性
             score = (covered, len(avail))
             if score > best_score:
-                best_score, best = score, p
+                best_score, best, tied = score, p, [p]
+            elif score == best_score:
+                tied.append(p)
+        if best is not None and len(tied) > 1:
+            # 静默挑错代价很大：多个配置的分块文件块数相同、索引齐全时分数会打平，
+            # 而**不同配置的分块边界并不相同**（标注会往正文里插标记字符，按字符切块随之偏移）。
+            # 挑中第一个（文件名序）会让整批条目对错原文块，评测结论跟着错。这里必须喊出来，
+            # 并提示调用方用 cache_suffix 明确指定。
+            logger.warning(
+                "[ChunkStore] %s 有 %d 个候选分块文件分数相同（%s…），已按文件名取 %s；"
+                "若该 KG 来自其它配置，请显式传 cache_suffix（如 abl_Q8_agent）",
+                stem, len(tied), ", ".join(t.name for t in tied[:3]), best.name)
         return best or cands[0]
 
     # ------------------------------------------------------------------

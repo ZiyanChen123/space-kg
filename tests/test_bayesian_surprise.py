@@ -68,15 +68,14 @@ def main() -> int:
 
     async def fake_sample_many(prompt_template, **fmt):
         calls["n"] += 1
-        # 注意键名必须与 CATEGORY_SCORES 一致（下划线），否则会落到"无法解析按 0.5"
+        # 键名必须与 CATEGORY_SCORES 一致（下划线），否则会落到"无法解析按 0.5"
         # 的分支，先验后验一模一样、位移为 0。
         # 先验：中立；后验：强烈支持。
         return (["uncertain"] * 5) if calls["n"] == 1 else (["definitely_true"] * 5)
 
     scorer._sample_many = fake_sample_many  # type: ignore[method-assign]
     res = asyncio.run(scorer.score("FAK activates PI3K", evidence_text="...",
-                                   verdict="supported", kind="binary",
-                                   evidence_source="external"))
+                                   kind="binary"))
 
     c.check("score() 两阶段各采样 5 次",
             calls["n"] == 2 and res.prior.n_samples == 5 and res.posterior.n_samples == 5,

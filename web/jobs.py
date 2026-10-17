@@ -1,11 +1,8 @@
 """web/jobs.py — 后台任务管理器。
 
-任务结果**会落盘**到 ``output/web_jobs/``。原因：``/api/reason``、``/api/comparison``
-这些接口只在内存里返回结果，服务端一重启就全没了（``/api/jobs`` 里也查不到）。
-落盘之后有三个好处：
-  1. 重启后把最近的记录读回内存，``/api/jobs/{id}`` 与前端「查看结果」照常可用；
-  2. ``output/web_jobs/`` 下留一份可归档、可给论文引用的原始记录；
-  3. 被重启打断的任务能如实标成"中断"，而不是凭空消失。
+任务结果会落盘到 ``output/web_jobs/``：``/api/reason``、``/api/comparison`` 这类只在
+内存里返回结果的接口，服务端一重启就全丢了。落盘后 ``/api/jobs/{id}`` 与前端
+「查看结果」照常可用，被重启打断的任务也能如实标成中断而不是凭空消失。
 """
 
 from __future__ import annotations
@@ -21,6 +18,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, Optional
+
+from agent.logging_utils import redact_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -82,32 +81,24 @@ class JobManager:
     def __init__(self, persist_dir: Optional[Path] = None) -> None:
         self._jobs: Dict[str, Job] = {}
         self._tasks: Dict[str, asyncio.Task] = {}
-        self._lock = asyncio.Lock()
+        # 这里故意没有锁：所有 _jobs/_tasks 的增删都在事件循环里同步完成
+        # （没有任何 await 夹在中间），而 asyncio 单线程不会在同步代码中间切换任务。
         self._persist_dir: Optional[Path] = (
             Path(persist_dir) if persist_dir is not None else DEFAULT_PERSIST_DIR
         )
         self.restore()
 
-    # ---------------- 落盘 / 恢复 ----------------
-
     def _persist_path(self, job: Job) -> Path:
-        # 文件名按时间排序即可读：一眼看出什么时候跑的、哪类任务、哪个 id
+        # 时间戳前缀必须保持可排序：restore() 依赖文件名排序取最近记录
         return self._persist_dir / f"{int(job.created_at)}_{job.kind}_{job.job_id}.json"
 
     def _persist(self, job: Job) -> None:
         """把任务写进 ``output/web_jobs/``。
 
-        写失败**绝不能让任务本身失败** —— 落盘只是留档，任务该成功就成功，
-        所以这里只记一条 warning。
-
-        **必须先过 `jsonable_encoder`**：任务结果里混着 dataclass 对象
-        （假说用的 ``BinaryHypothesis`` / ``HyperedgeHypothesis``），
-        ``json.dumps`` 直接抛 "Object of type HyperedgeHypothesis is not JSON
-        serializable"。而 FastAPI 返回结果时走的正是 `jsonable_encoder`，
-        所以接口一切正常、归档却写不进去 —— 文件停在提交时那条 ``queued``，
-        下次重启还会被 restore() 误判成"服务重启，任务中断"，把成功记成失败。
-        （真实事故：一个跑了 69 分钟的 reason 任务就栽在这儿。）
-        用同一个编码器还能保证**归档内容与 ``/api/jobs/{id}`` 返回的完全一致**。
+        写失败绝不能让任务本身失败（落盘只是留档），所以这里只记一条 warning。
+        必须先过 ``jsonable_encoder``：任务结果里混着 dataclass 对象，裸 ``json.dumps``
+        会抛 TypeError，于是接口正常、归档却停在提交时那条 ``queued``，重启后还会被
+        restore() 误判成服务重启中断；用同一个编码器也保证归档与接口返回值一致。
         """
         if not self._persist_dir:
             return
@@ -150,8 +141,7 @@ class JobManager:
             except Exception as exc:
                 logger.warning("[Jobs] 读取历史任务失败 %s: %s", f.name, exc)
                 continue
-            # 上次进程死在半路：文件里还是 running/queued，如实标成"中断"，
-            # 别让它永远挂在那儿装作还在跑。
+            # 文件里仍是 running/queued 说明上个进程死在半路，如实标成中断
             if job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
                 job.status = JobStatus.FAILED
                 job.error = ((job.error + "；") if job.error else "") + "服务重启，任务中断"
@@ -163,15 +153,15 @@ class JobManager:
             logger.info("[Jobs] 已从 %s 恢复 %d 个历史任务", self._persist_dir, n)
         return n
 
-    # ---------------- 提交 / 执行 ----------------
-
     def submit(
         self,
         kind: str,
         coro_factory: Callable[["JobContext"], Awaitable[Dict[str, Any]]],
         params: Optional[Dict[str, Any]] = None,
     ) -> Job:
-        job = Job(job_id=uuid.uuid4().hex[:12], kind=kind, params=params or {})
+        # 打码放在这一处而不是各个路由：8 个提交点都走这里，漏一个就会漏一个密钥。
+        job = Job(job_id=uuid.uuid4().hex[:12], kind=kind,
+                  params=redact_secrets(params or {}))
         self._jobs[job.job_id] = job
         self._evict_old()
         self._persist(job)      # 先落一条"已提交"，进程被 kill 也能看出有过这个任务
@@ -187,6 +177,9 @@ class JobManager:
         ctx: "JobContext",
         coro_factory: Callable[["JobContext"], Awaitable[Dict[str, Any]]],
     ) -> None:
+        if job.status is JobStatus.CANCELLED:
+            # cancel() 在任务还没开始时就把它标成已取消并落盘了，这里不要复活成 RUNNING
+            return
         job.status = JobStatus.RUNNING
         job.started_at = time.time()
         job.message = "任务已开始"
@@ -218,29 +211,33 @@ class JobManager:
 
     def cancel(self, job_id: str) -> bool:
         task = self._tasks.get(job_id)
+        job = self._jobs.get(job_id)
         if task is None or task.done():
             return False
+        # 任务可能还排在事件循环里没轮到跑：那种情况 task.cancel() 会让协程体一行都不
+        # 执行，而 _run 的 try/finally 是唯一会写 CANCELLED 的地方，任务就永远停在
+        # QUEUED。所以这里自己先把终态写好。
         task.cancel()
+        if job is not None and job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+            job.status = JobStatus.CANCELLED
+            job.message = "任务已取消"
+            job.finished_at = time.time()
+            self._persist(job)
         return True
 
     def clear_finished(self) -> Dict[str, int]:
-        """清掉所有**已结束**（成功/失败/取消）的任务记录。
+        """清掉所有已结束（成功/失败/取消）的任务记录，返回 ``{"removed": n, "kept_running": m}``。
 
-        返回 ``{"removed": n, "kept_running": m}``。
-
-        正在跑的一律保留，并且把数量报回去 —— 删掉运行中任务的记录只会让前端失去
-        进度条和日志，任务本身还在后台跑，变成一个看不见也停不掉的孤儿。
-
-        落盘的文件**不删，移到 ``_cleared/`` 子目录**：按钮的字面意思是"清空列表"，
-        列表要干净；但归档文件是留档，静默销毁不合适。恢复时只扫顶层，所以移走之后
-        不会再被读回内存。
+        正在跑的一律保留：删掉运行中任务的记录只会让前端失去进度条和日志，任务本身
+        还在后台跑。归档文件不删而是移到 ``_cleared/``：列表要干净，但留档不该静默
+        销毁；恢复时只扫顶层，移走后不会再被读回内存。
         """
         done = [jid for jid, j in self._jobs.items()
                 if j.status in (JobStatus.SUCCEEDED, JobStatus.FAILED,
                                 JobStatus.CANCELLED)]
         for jid in done:
             job = self._jobs.pop(jid, None)
-            self._tasks.pop(jid, None)   # 已结束的任务，task 早已 done
+            self._tasks.pop(jid, None)
             if job is not None and self._persist_dir:
                 try:
                     src = self._persist_path(job)
@@ -251,7 +248,7 @@ class JobManager:
                 except Exception as exc:
                     logger.warning("[Job %s] 归档已清空任务失败: %s", jid, exc)
         running = sum(1 for j in self._jobs.values()
-                      if j.status in (JobStatus.PENDING, JobStatus.RUNNING))
+                      if j.status in (JobStatus.QUEUED, JobStatus.RUNNING))
         return {"removed": len(done), "kept_running": running}
 
     def _evict_old(self) -> None:
