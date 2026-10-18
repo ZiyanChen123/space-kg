@@ -505,22 +505,18 @@ def generate_table4(
             for same_group in judgment.same_fact_groups:
                 if len(same_group) >= 2:
                     for idx in same_group[1:]:
-                        fact_id = group.members[idx - 1].get("id", f"bin_fact_{idx}")
-                        duplicate_binary_ids.add(fact_id)
+                        duplicate_binary_ids.add(f"{group.group_id}#{idx}")
             for conf_group in judgment.conflict_groups:
                 for idx in conf_group:
-                    fact_id = group.members[idx - 1].get("id", f"bin_fact_{idx}")
-                    conflict_binary_ids.add(fact_id)
+                    conflict_binary_ids.add(f"{group.group_id}#{idx}")
         elif group.group_type == "hyperedge":
             for same_group in judgment.same_fact_groups:
                 if len(same_group) >= 2:
                     for idx in same_group[1:]:
-                        fact_id = group.members[idx - 1].get("id", f"hyper_fact_{idx}")
-                        duplicate_hyper_ids.add(fact_id)
+                        duplicate_hyper_ids.add(f"{group.group_id}#{idx}")
             for conf_group in judgment.conflict_groups:
                 for idx in conf_group:
-                    fact_id = group.members[idx - 1].get("id", f"hyper_fact_{idx}")
-                    conflict_hyper_ids.add(fact_id)
+                    conflict_hyper_ids.add(f"{group.group_id}#{idx}")
 
     binary_dup_rate = len(duplicate_binary_ids) / max(1, total_binary)
     binary_conf_rate = len(conflict_binary_ids) / max(1, total_binary)
