@@ -9,6 +9,7 @@
 
 本测试锁住这个约束：空材料 -> items 为空、mean 为 None。
 """
+
 import asyncio
 import sys
 from pathlib import Path
@@ -34,26 +35,37 @@ def main() -> int:
     c = Checker("surprise_requires_material")
 
     scorer = _NoCallScorer()
-    out = asyncio.run(compute_context_surprise(
-        scorer, ["(a) --[R]--> (b)"], "", question="q", concurrency=2))
+    out = asyncio.run(
+        compute_context_surprise(scorer, ["(a) --[R]--> (b)"], "", question="q", concurrency=2)
+    )
     c.check("空材料 -> n=0", out.get("n") == 0, str(out.get("n")))
-    c.check("空材料 -> mean 为 None", out.get("mean_normalized_surprise") is None,
-            str(out.get("mean_normalized_surprise")))
+    c.check(
+        "空材料 -> mean 为 None",
+        out.get("mean_normalized_surprise") is None,
+        str(out.get("mean_normalized_surprise")),
+    )
     c.check("空材料 -> items 为空", not out.get("items"), str(out.get("items")))
     c.check("空材料 -> 未调用模型", scorer.calls == 0, f"calls={scorer.calls}")
     c.check("空材料 -> note 说明不适用", "不适用" in str(out.get("note")), str(out.get("note")))
 
     # 只有空白字符同样视为没有材料
     scorer2 = _NoCallScorer()
-    out2 = asyncio.run(compute_context_surprise(
-        scorer2, ["(a) --[R]--> (b)"], "   \n\t ", question="q", concurrency=2))
-    c.check("纯空白材料同样不适用", out2.get("mean_normalized_surprise") is None
-            and scorer2.calls == 0, str(out2.get("note")))
+    out2 = asyncio.run(
+        compute_context_surprise(
+            scorer2, ["(a) --[R]--> (b)"], "   \n\t ", question="q", concurrency=2
+        )
+    )
+    c.check(
+        "纯空白材料同样不适用",
+        out2.get("mean_normalized_surprise") is None and scorer2.calls == 0,
+        str(out2.get("note")),
+    )
 
     # 没有断言时依旧返回空（原有行为不变）
     scorer3 = _NoCallScorer()
-    out3 = asyncio.run(compute_context_surprise(
-        scorer3, [], "some material", question="q", concurrency=2))
+    out3 = asyncio.run(
+        compute_context_surprise(scorer3, [], "some material", question="q", concurrency=2)
+    )
     c.check("无断言 -> n=0", out3.get("n") == 0, str(out3.get("n")))
 
     return c.report()

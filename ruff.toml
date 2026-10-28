@@ -1,8 +1,10 @@
+# 全项目 Python 风格基线：行宽 100，双引号，空格缩进 4（见 .editorconfig）。
 target-version = "py312"
+line-length = 100
 
-# 只检查项目源码：data/ 与 output/ 是语料与产物。
+# 只检查项目源码：data/ 与 output/ 是语料与产物，.analysis_tmp/ 是临时实验目录。
 # 必须写成 "data/**"（带斜杠才锚定项目根）；裸 "data" 会连带排除 src/data。
-extend-exclude = ["data/**", "output/**", ".ruff_cache/**"]
+extend-exclude = ["data/**", "output/**", ".ruff_cache/**", ".analysis_tmp/**"]
 
 # 显式锁定规则集：ruff 的默认 select 会随版本扩大，若不锁定，
 # 编辑器里的 Ruff 扩展会突然报出上千条纯风格提示。
@@ -13,8 +15,17 @@ select = ["E4", "E7", "E9", "F"]
 [lint.per-file-ignores]
 "pipeline.py" = ["E402"]
 "scripts/*.py" = ["E402"]
+"scripts/*/*.py" = ["E402"]
 "tests/*.py" = ["E402"]
+"run_web.py" = ["E402"]
+"reasoning_cli.py" = ["E402"]
 # agent/__init__.py 的导出是惰性的：真正生效的清单是 _EXPORTS 字典，
 # TYPE_CHECKING 块里那些 import 只给类型检查器/IDE 用，运行时不执行，
 # ruff 静态看不到 _EXPORTS 所以会误报 F401。
 "agent/__init__.py" = ["F401"]
+
+[format]
+# karma/ 是作为对照基线引入的上游实现，保持原样以便与上游 diff。
+exclude = ["karma/**"]
+quote-style = "double"
+indent-style = "space"

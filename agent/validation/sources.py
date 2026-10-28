@@ -29,6 +29,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 # 通用数据结构
 # ======================================================================
 
+
 @dataclass
 class ResolvedEntity:
     """实体在某个外部数据源中的标准标识符。"""
@@ -71,6 +72,7 @@ def _score_match(label: str, matched_kind: str, kind_hint: str, query_name: str)
 # 适配器基类
 # ======================================================================
 
+
 class BaseSource:
     """外部数据源适配器基类。"""
 
@@ -106,6 +108,7 @@ class BaseSource:
 # 1. BioPortal — 本体映射 / 术语层级
 # ======================================================================
 
+
 class BioPortalSource(BaseSource):
     """BioPortal REST API：``/search`` 解析标准本体 ID（UMLS/MeSH/DOID/CHEBI/GO…）；
     层级型关系（is_a / part_of）用 ``/ontologies/{acronym}/classes/{id}/ancestors`` 判断包含。
@@ -123,16 +126,21 @@ class BioPortalSource(BaseSource):
         KIND_PROTEIN: "GO,PR,NCBITAXON",
         KIND_ANATOMY: "UBERON,FMA,MSH",
     }
-    _DEFAULT_ONTOLOGIES = (
-        "DOID,MONDO,EFO,MSH,SNOMEDCT,CHEBI,DRON,GO,PR,UBERON,FMA,NCBITAXON"
-    )
+    _DEFAULT_ONTOLOGIES = "DOID,MONDO,EFO,MSH,SNOMEDCT,CHEBI,DRON,GO,PR,UBERON,FMA,NCBITAXON"
 
     _ACRONYM_TO_KIND = {
-        "DOID": KIND_DISEASE, "MONDO": KIND_DISEASE, "EFO": KIND_DISEASE,
-        "MSH": KIND_OTHER, "SNOMEDCT": KIND_OTHER,
-        "CHEBI": KIND_DRUG, "DRON": KIND_DRUG,
-        "GO": KIND_PATHWAY, "PR": KIND_PROTEIN, "NCBITAXON": KIND_OTHER,
-        "UBERON": KIND_ANATOMY, "FMA": KIND_ANATOMY,
+        "DOID": KIND_DISEASE,
+        "MONDO": KIND_DISEASE,
+        "EFO": KIND_DISEASE,
+        "MSH": KIND_OTHER,
+        "SNOMEDCT": KIND_OTHER,
+        "CHEBI": KIND_DRUG,
+        "DRON": KIND_DRUG,
+        "GO": KIND_PATHWAY,
+        "PR": KIND_PROTEIN,
+        "NCBITAXON": KIND_OTHER,
+        "UBERON": KIND_ANATOMY,
+        "FMA": KIND_ANATOMY,
     }
 
     def __init__(
@@ -185,7 +193,7 @@ class BioPortalSource(BaseSource):
 
             kind = self._ACRONYM_TO_KIND.get(acronym, KIND_OTHER)
             confidence = _score_match(pref, kind, kind_hint, name)
-            for syn in (item.get("synonym") or []):
+            for syn in item.get("synonym") or []:
                 if isinstance(syn, str) and syn.strip().lower() == name.lower():
                     confidence = min(0.95, confidence + 0.1)
                     break
@@ -195,19 +203,21 @@ class BioPortalSource(BaseSource):
                 definition = definition[0]
             definition = (definition or "")[:300]
 
-            out.append(ResolvedEntity(
-                source=self.name,
-                query_name=name,
-                identifier=identifier,
-                label=pref,
-                entity_kind=kind,
-                confidence=confidence,
-                extra={
-                    "acronym": acronym,
-                    "definition": definition,
-                    "synonyms": (item.get("synonym") or [])[:5],
-                },
-            ))
+            out.append(
+                ResolvedEntity(
+                    source=self.name,
+                    query_name=name,
+                    identifier=identifier,
+                    label=pref,
+                    entity_kind=kind,
+                    confidence=confidence,
+                    extra={
+                        "acronym": acronym,
+                        "definition": definition,
+                        "synonyms": (item.get("synonym") or [])[:5],
+                    },
+                )
+            )
 
         out.sort(key=lambda r: r.confidence, reverse=True)
         return out[:8]
@@ -239,13 +249,25 @@ class BioPortalSource(BaseSource):
         return tail
 
     _HIERARCHICAL = {
-        "is_a", "subtype_of", "type_of", "part_of", "belongs_to",
-        "isa", "subclass_of", "kind_of", "包含于", "属于",
+        "is_a",
+        "subtype_of",
+        "type_of",
+        "part_of",
+        "belongs_to",
+        "isa",
+        "subclass_of",
+        "kind_of",
+        "包含于",
+        "属于",
     }
 
     def relation_evidence(
-        self, head: str, relation: str, tail: str,
-        head_kind: str = "", tail_kind: str = "",
+        self,
+        head: str,
+        relation: str,
+        tail: str,
+        head_kind: str = "",
+        tail_kind: str = "",
     ) -> List[Dict[str, Any]]:
         if not self.available():
             return []
@@ -276,23 +298,25 @@ class BioPortalSource(BaseSource):
             for anc in data:
                 anc_id = self._short_id(anc.get("@id", ""), anc.get("acronym") or acronym)
                 if anc_id and anc_id.split(":", 1)[-1] == tail_id.split(":", 1)[-1]:
-                    return [{
-                        "source": self.name,
-                        "type": "ontology_hierarchy",
-                        "head_id": head_id,
-                        "tail_id": tail_id,
-                        "label": f"{head} is_a {tail} (ontology hierarchy)",
-                        # 本体层级是事实性关系（祖先由接口直接给出），不自造置信度。
-                        "confidence": None,
-                        "detail": {"acronym": acronym, "ancestor": anc_id,
-                                   "edge_type": "is_a"},
-                    }]
+                    return [
+                        {
+                            "source": self.name,
+                            "type": "ontology_hierarchy",
+                            "head_id": head_id,
+                            "tail_id": tail_id,
+                            "label": f"{head} is_a {tail} (ontology hierarchy)",
+                            # 本体层级是事实性关系（祖先由接口直接给出），不自造置信度。
+                            "confidence": None,
+                            "detail": {"acronym": acronym, "ancestor": anc_id, "edge_type": "is_a"},
+                        }
+                    ]
         return []
 
 
 # ======================================================================
 # 2. Open Targets — 药物–靶点–疾病
 # ======================================================================
+
 
 class OpenTargetsSource(BaseSource):
     """Open Targets Platform GraphQL API (v4)：``search`` 覆盖 disease/drug/target；
@@ -309,7 +333,9 @@ class OpenTargetsSource(BaseSource):
         "target": KIND_GENE,
     }
 
-    def _gql(self, query: str, variables: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    def _gql(
+        self, query: str, variables: Optional[Dict[str, Any]] = None
+    ) -> Optional[Dict[str, Any]]:
         body: Dict[str, Any] = {"query": query}
         if variables:
             body["variables"] = variables
@@ -344,7 +370,7 @@ class OpenTargetsSource(BaseSource):
             return []
 
         out: List[ResolvedEntity] = []
-        for hit in (data.get("search", {}).get("hits") or []):
+        for hit in data.get("search", {}).get("hits") or []:
             label = (hit.get("name") or "").strip()
             ident = hit.get("id") or ""
             if not label or not ident:
@@ -352,15 +378,17 @@ class OpenTargetsSource(BaseSource):
             ot_entity = hit.get("entity", "")
             kind = self._OT_ENTITY_TO_KIND.get(ot_entity, KIND_OTHER)
             confidence = _score_match(label, kind, kind_hint, name)
-            out.append(ResolvedEntity(
-                source=self.name,
-                query_name=name,
-                identifier=ident,
-                label=label,
-                entity_kind=kind,
-                confidence=confidence,
-                extra={"ot_entity": ot_entity},
-            ))
+            out.append(
+                ResolvedEntity(
+                    source=self.name,
+                    query_name=name,
+                    identifier=ident,
+                    label=label,
+                    entity_kind=kind,
+                    confidence=confidence,
+                    extra={"ot_entity": ot_entity},
+                )
+            )
 
         out.sort(key=lambda r: r.confidence, reverse=True)
         return out[:8]
@@ -384,14 +412,21 @@ class OpenTargetsSource(BaseSource):
         container = disease.get("drugAndClinicalCandidates") or {}
         rows = container.get("rows") or []
         return [
-            {"drug": row.get("drug") or {}, "phase": row.get("maxClinicalStage"),
-             "status": row.get("maxClinicalStage")}
+            {
+                "drug": row.get("drug") or {},
+                "phase": row.get("maxClinicalStage"),
+                "status": row.get("maxClinicalStage"),
+            }
             for row in rows
         ]
 
     def relation_evidence(
-        self, head: str, relation: str, tail: str,
-        head_kind: str = "", tail_kind: str = "",
+        self,
+        head: str,
+        relation: str,
+        tail: str,
+        head_kind: str = "",
+        tail_kind: str = "",
     ) -> List[Dict[str, Any]]:
         """按**实体类型**路由到 Open Targets 的对应查询，不按关系关键词路由。
 
@@ -411,16 +446,23 @@ class OpenTargetsSource(BaseSource):
             for row in self.known_drugs_for_disease(disease_id):
                 drug = row.get("drug") or {}
                 if self._same_drug(drug, drug_id, drug_name):
-                    return [{
-                        "source": self.name, "type": "known_indication",
-                        "head_id": drug_id, "tail_id": disease_id,
-                        "label": f"{drug_name} → {tail} (Open Targets known drug)",
-                        # 不写自造置信度：这是 Open Targets 的"已知适应证"记录，临床阶段才是事实。
-                        "confidence": None,
-                        "detail": {"phase": row.get("phase"), "status": row.get("status"),
-                                   "edge_type": "drug_treats_disease",
-                                   "asserted_relation": relation or ""},
-                    }]
+                    return [
+                        {
+                            "source": self.name,
+                            "type": "known_indication",
+                            "head_id": drug_id,
+                            "tail_id": disease_id,
+                            "label": f"{drug_name} → {tail} (Open Targets known drug)",
+                            # 不写自造置信度：这是 Open Targets 的"已知适应证"记录，临床阶段才是事实。
+                            "confidence": None,
+                            "detail": {
+                                "phase": row.get("phase"),
+                                "status": row.get("status"),
+                                "edge_type": "drug_treats_disease",
+                                "asserted_relation": relation or "",
+                            },
+                        }
+                    ]
 
         # 疾病 → 药物（反向）
         disease_hits2 = self.resolve(head, KIND_DISEASE)
@@ -431,15 +473,22 @@ class OpenTargetsSource(BaseSource):
             for row in self.known_drugs_for_disease(disease_id):
                 drug = row.get("drug") or {}
                 if self._same_drug(drug, drug_id, drug_name):
-                    return [{
-                        "source": self.name, "type": "known_indication",
-                        "head_id": disease_id, "tail_id": drug_id,
-                        "label": f"{tail} ← {head} (Open Targets known drug)",
-                        "confidence": None,
-                        "detail": {"phase": row.get("phase"), "status": row.get("status"),
-                                   "edge_type": "drug_treats_disease",
-                                   "asserted_relation": relation or ""},
-                    }]
+                    return [
+                        {
+                            "source": self.name,
+                            "type": "known_indication",
+                            "head_id": disease_id,
+                            "tail_id": drug_id,
+                            "label": f"{tail} ← {head} (Open Targets known drug)",
+                            "confidence": None,
+                            "detail": {
+                                "phase": row.get("phase"),
+                                "status": row.get("status"),
+                                "edge_type": "drug_treats_disease",
+                                "asserted_relation": relation or "",
+                            },
+                        }
+                    ]
 
         # 基因 → 疾病
         gene_hits = self.resolve(head, KIND_GENE)
@@ -455,28 +504,37 @@ class OpenTargetsSource(BaseSource):
               }
             }
             """
-            data = self._gql(query, {
-                "ensembl": gene_hits[0].identifier,
-                "efo": dis_hits[0].identifier,
-            })
+            data = self._gql(
+                query,
+                {
+                    "ensembl": gene_hits[0].identifier,
+                    "efo": dis_hits[0].identifier,
+                },
+            )
             if data:
-                rows = (((data.get("target") or {}).get("associatedDiseases") or {}).get("rows")) or []
+                rows = (
+                    ((data.get("target") or {}).get("associatedDiseases") or {}).get("rows")
+                ) or []
                 for row in rows:
                     dis = row.get("disease") or {}
                     if (dis.get("id") or "").upper() == dis_hits[0].identifier.upper():
                         score = float(row.get("score") or 0)
-                        return [{
-                            "source": self.name,
-                            "type": "target_disease_association",
-                            "head_id": gene_hits[0].identifier,
-                            "tail_id": dis_hits[0].identifier,
-                            "label": f"{head} is significantly associated with {tail} in Open Targets (score={score:.3f})",
-                            # 只报 Open Targets 自己的 score（原样），不做自造线性映射。
-                            "confidence": None,
-                            "detail": {"score": score,
-                                       "edge_type": "target_disease_association",
-                                       "asserted_relation": relation or ""},
-                        }]
+                        return [
+                            {
+                                "source": self.name,
+                                "type": "target_disease_association",
+                                "head_id": gene_hits[0].identifier,
+                                "tail_id": dis_hits[0].identifier,
+                                "label": f"{head} is significantly associated with {tail} in Open Targets (score={score:.3f})",
+                                # 只报 Open Targets 自己的 score（原样），不做自造线性映射。
+                                "confidence": None,
+                                "detail": {
+                                    "score": score,
+                                    "edge_type": "target_disease_association",
+                                    "asserted_relation": relation or "",
+                                },
+                            }
+                        ]
         return []
 
     @staticmethod
@@ -495,6 +553,7 @@ class OpenTargetsSource(BaseSource):
 # ======================================================================
 # 3. DGIdb — 药物–基因相互作用
 # ======================================================================
+
 
 class DGIdbSource(BaseSource):
     """DGIdb GraphQL API：药物–基因相互作用（含相互作用类型）。"""
@@ -520,34 +579,38 @@ class DGIdbSource(BaseSource):
         # 药物查询
         data = self._gql('{ drugs(names: ["%s"]) { nodes { name conceptId } } }' % safe)
         if data:
-            for node in ((data.get("drugs") or {}).get("nodes") or []):
+            for node in (data.get("drugs") or {}).get("nodes") or []:
                 label = (node.get("name") or "").strip()
                 if not label:
                     continue
-                out.append(ResolvedEntity(
-                    source=self.name,
-                    query_name=name,
-                    identifier=node.get("conceptId") or label,
-                    label=label,
-                    entity_kind=KIND_DRUG,
-                    confidence=_score_match(label, KIND_DRUG, kind_hint, name),
-                ))
+                out.append(
+                    ResolvedEntity(
+                        source=self.name,
+                        query_name=name,
+                        identifier=node.get("conceptId") or label,
+                        label=label,
+                        entity_kind=KIND_DRUG,
+                        confidence=_score_match(label, KIND_DRUG, kind_hint, name),
+                    )
+                )
 
         # 基因查询
         data = self._gql('{ genes(names: ["%s"]) { nodes { name } } }' % safe)
         if data:
-            for node in ((data.get("genes") or {}).get("nodes") or []):
+            for node in (data.get("genes") or {}).get("nodes") or []:
                 label = (node.get("name") or "").strip()
                 if not label:
                     continue
-                out.append(ResolvedEntity(
-                    source=self.name,
-                    query_name=name,
-                    identifier=label,
-                    label=label,
-                    entity_kind=KIND_GENE,
-                    confidence=_score_match(label, KIND_GENE, kind_hint, name),
-                ))
+                out.append(
+                    ResolvedEntity(
+                        source=self.name,
+                        query_name=name,
+                        identifier=label,
+                        label=label,
+                        entity_kind=KIND_GENE,
+                        confidence=_score_match(label, KIND_GENE, kind_hint, name),
+                    )
+                )
 
         out.sort(key=lambda r: r.confidence, reverse=True)
         return out[:8]
@@ -559,38 +622,47 @@ class DGIdbSource(BaseSource):
         ``type`` / ``directionality`` / ``definition``）：方向直接取对方提供的字段。
         """
         safe = drug_name.replace('"', "").replace("\\", "")
-        query = """
+        query = (
+            """
         { drugs(names: ["%s"]) { nodes { name conceptId
             interactions { gene { name }
               interactionTypes { type directionality definition } } } } }
-        """ % safe
+        """
+            % safe
+        )
         data = self._gql(query)
         if not data:
             return []
         out: List[Dict[str, Any]] = []
-        for node in ((data.get("drugs") or {}).get("nodes") or []):
-            for inter in (node.get("interactions") or []):
+        for node in (data.get("drugs") or {}).get("nodes") or []:
+            for inter in node.get("interactions") or []:
                 gene = (inter.get("gene") or {}).get("name")
                 if not gene:
                     continue
                 claims = [t for t in (inter.get("interactionTypes") or []) if t.get("type")]
-                out.append({
-                    "drug": node.get("name"),
-                    "drug_id": node.get("conceptId"),
-                    "gene": gene,
-                    "types": [t.get("type") for t in claims],
-                    "directionalities": [t.get("directionality") for t in claims
-                                          if t.get("directionality")],
-                    "definitions": [t.get("definition") for t in claims
-                                    if t.get("definition")],
-                })
+                out.append(
+                    {
+                        "drug": node.get("name"),
+                        "drug_id": node.get("conceptId"),
+                        "gene": gene,
+                        "types": [t.get("type") for t in claims],
+                        "directionalities": [
+                            t.get("directionality") for t in claims if t.get("directionality")
+                        ],
+                        "definitions": [t.get("definition") for t in claims if t.get("definition")],
+                    }
+                )
                 if len(out) >= limit:
                     return out
         return out
 
     def relation_evidence(
-        self, head: str, relation: str, tail: str,
-        head_kind: str = "", tail_kind: str = "",
+        self,
+        head: str,
+        relation: str,
+        tail: str,
+        head_kind: str = "",
+        tail_kind: str = "",
     ) -> List[Dict[str, Any]]:
         if not self.available():
             return []
@@ -613,29 +685,34 @@ class DGIdbSource(BaseSource):
         directions = [str(d) for d in (pair.get("directionalities") or []) if d]
         definitions = [str(x) for x in (pair.get("definitions") or []) if x]
 
-        return [{
-            "source": self.name,
-            "type": "drug_gene_interaction",
-            "head_id": pair.get("drug_id"),
-            "tail_id": pair.get("gene"),
-            "label": (f"{pair.get('drug')} —[{types}"
-                      + (f" / {', '.join(directions)}" if directions else "")
-                      + f"]→ {pair.get('gene')} (DGIdb)"),
-            # 不给置信度：DGIdb 只提供交互类型词与它自己的 directionality 枚举，断言里的
-            # 关系词是否与之语义一致，由核验智能体判断。
-            "confidence": None,
-            "detail": {
-                "interaction_types": pair.get("types") or [],
-                "directionality": directions,
-                "type_definitions": definitions,
-                "asserted_relation": relation or "",
-            },
-        }]
+        return [
+            {
+                "source": self.name,
+                "type": "drug_gene_interaction",
+                "head_id": pair.get("drug_id"),
+                "tail_id": pair.get("gene"),
+                "label": (
+                    f"{pair.get('drug')} —[{types}"
+                    + (f" / {', '.join(directions)}" if directions else "")
+                    + f"]→ {pair.get('gene')} (DGIdb)"
+                ),
+                # 不给置信度：DGIdb 只提供交互类型词与它自己的 directionality 枚举，断言里的
+                # 关系词是否与之语义一致，由核验智能体判断。
+                "confidence": None,
+                "detail": {
+                    "interaction_types": pair.get("types") or [],
+                    "directionality": directions,
+                    "type_definitions": definitions,
+                    "asserted_relation": relation or "",
+                },
+            }
+        ]
 
 
 # ======================================================================
 # 4. STRING — 蛋白功能关联
 # ======================================================================
+
 
 class STRINGSource(BaseSource):
     """STRING DB：蛋白–蛋白功能关联（含 combined score）。"""
@@ -661,18 +738,20 @@ class STRINGSource(BaseSource):
                 sid = item.get("stringId") or ""
                 if not pref:
                     continue
-                out.append(ResolvedEntity(
-                    source=self.name,
-                    query_name=name,
-                    identifier=sid.split(".")[-1] if sid else pref,
-                    label=pref,
-                    entity_kind=KIND_PROTEIN,
-                    confidence=_score_match(pref, KIND_PROTEIN, kind_hint, name),
-                    extra={
-                        "string_id": sid,
-                        "annotation": (item.get("annotation") or "")[:200],
-                    },
-                ))
+                out.append(
+                    ResolvedEntity(
+                        source=self.name,
+                        query_name=name,
+                        identifier=sid.split(".")[-1] if sid else pref,
+                        label=pref,
+                        entity_kind=KIND_PROTEIN,
+                        confidence=_score_match(pref, KIND_PROTEIN, kind_hint, name),
+                        extra={
+                            "string_id": sid,
+                            "annotation": (item.get("annotation") or "")[:200],
+                        },
+                    )
+                )
         out.sort(key=lambda r: r.confidence, reverse=True)
         return out[:5]
 
@@ -685,8 +764,12 @@ class STRINGSource(BaseSource):
         return data if isinstance(data, list) else []
 
     def relation_evidence(
-        self, head: str, relation: str, tail: str,
-        head_kind: str = "", tail_kind: str = "",
+        self,
+        head: str,
+        relation: str,
+        tail: str,
+        head_kind: str = "",
+        tail_kind: str = "",
     ) -> List[Dict[str, Any]]:
         if not self.available():
             return []
@@ -699,31 +782,35 @@ class STRINGSource(BaseSource):
         head_symbol = head_hits[0].label.upper()
         tail_symbol = tail_hits[0].label.upper()
 
-        for partners in (self._partners(head_hits[0].label),
-                         self._partners(tail_hits[0].label)):
+        for partners in (self._partners(head_hits[0].label), self._partners(tail_hits[0].label)):
             for p in partners or []:
                 a = (p.get("preferredName_A") or "").upper()
                 b = (p.get("preferredName_B") or "").upper()
                 if {a, b} == {head_symbol, tail_symbol}:
                     score = float(p.get("score") or 0.0)
-                    return [{
-                        "source": self.name,
-                        "type": "protein_association",
-                        "head_id": head_hits[0].identifier,
-                        "tail_id": tail_hits[0].identifier,
-                        "label": f"{head_symbol} – {tail_symbol} STRING functional association (score={score:.3f})",
-                        # 只报告 STRING 自己的 combined_score（原样），不分档折算。
-                        "confidence": None,
-                        "detail": {"combined_score": score,
-                                   "edge_type": "functional_association",
-                                   "directed": False},
-                    }]
+                    return [
+                        {
+                            "source": self.name,
+                            "type": "protein_association",
+                            "head_id": head_hits[0].identifier,
+                            "tail_id": tail_hits[0].identifier,
+                            "label": f"{head_symbol} – {tail_symbol} STRING functional association (score={score:.3f})",
+                            # 只报告 STRING 自己的 combined_score（原样），不分档折算。
+                            "confidence": None,
+                            "detail": {
+                                "combined_score": score,
+                                "edge_type": "functional_association",
+                                "directed": False,
+                            },
+                        }
+                    ]
         return []
 
 
 # ======================================================================
 # 5. Europe PMC — 独立文献层证据
 # ======================================================================
+
 
 class EuropePMCSource(BaseSource):
     """Europe PMC REST API：两实体在同一文献中的共现。"""
@@ -733,8 +820,12 @@ class EuropePMCSource(BaseSource):
     URL = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 
     def relation_evidence(
-        self, head: str, relation: str, tail: str,
-        head_kind: str = "", tail_kind: str = "",
+        self,
+        head: str,
+        relation: str,
+        tail: str,
+        head_kind: str = "",
+        tail_kind: str = "",
     ) -> List[Dict[str, Any]]:
         if not self.available():
             return []
@@ -747,8 +838,7 @@ class EuropePMCSource(BaseSource):
         data = self.client.get_json(
             self.name,
             self.URL,
-            params={"query": query, "format": "json",
-                    "pageSize": 1, "resultType": "idlist"},
+            params={"query": query, "format": "json", "pageSize": 1, "resultType": "idlist"},
         )
         if not data:
             return []
@@ -757,22 +847,28 @@ class EuropePMCSource(BaseSource):
         if hits <= 0:
             return []
 
-        return [{
-            "source": self.name,
-            "type": "literature_cooccurrence",
-            "head_id": head,
-            "tail_id": tail,
-            "label": f"\"{head}\" and \"{tail}\" co-occur in {hits} Europe PMC documents",
-            # 只报原始篇数：共现篇数不是"关系成立的置信度"，不自造分档映射。
-            "confidence": None,
-            "detail": {"hit_count": hits, "query": query,
-                       "note": "co-occurrence only means the two concepts were discussed together; it does not prove the relation holds"},
-        }]
+        return [
+            {
+                "source": self.name,
+                "type": "literature_cooccurrence",
+                "head_id": head,
+                "tail_id": tail,
+                "label": f'"{head}" and "{tail}" co-occur in {hits} Europe PMC documents',
+                # 只报原始篇数：共现篇数不是"关系成立的置信度"，不自造分档映射。
+                "confidence": None,
+                "detail": {
+                    "hit_count": hits,
+                    "query": query,
+                    "note": "co-occurrence only means the two concepts were discussed together; it does not prove the relation holds",
+                },
+            }
+        ]
 
 
 # ======================================================================
 # 6. Hetionet — 通过 Neo4j REST 端点连接
 # ======================================================================
+
 
 class HetionetSource(BaseSource):
     """Hetionet：通过 Neo4j HTTP 事务端点连接。"""
@@ -782,8 +878,17 @@ class HetionetSource(BaseSource):
     DEFAULT_URL = "https://neo4j.het.io/db/data/transaction/commit"
 
     # 查询时尝试的节点标签（不按 kind_hint 过滤）
-    _ALL_LABELS = ("Gene", "Protein", "Compound", "Disease", "Anatomy",
-                   "Pathway", "Symptom", "SideEffect", "PharmacologicClass")
+    _ALL_LABELS = (
+        "Gene",
+        "Protein",
+        "Compound",
+        "Disease",
+        "Anatomy",
+        "Pathway",
+        "Symptom",
+        "SideEffect",
+        "PharmacologicClass",
+    )
     _LABEL_TO_KIND = {
         "Gene": KIND_GENE,
         "Protein": KIND_PROTEIN,
@@ -796,17 +901,20 @@ class HetionetSource(BaseSource):
         "PharmacologicClass": KIND_DRUG,
     }
 
-    def __init__(self, endpoint: Optional[str] = None,
-                 client: Optional[ExternalKGClient] = None,
-                 enabled: bool = True):
+    def __init__(
+        self,
+        endpoint: Optional[str] = None,
+        client: Optional[ExternalKGClient] = None,
+        enabled: bool = True,
+    ):
         super().__init__(client, enabled)
         self.endpoint = (
             endpoint or os.getenv("EXTERNAL_KG_NEO4J_URL", "") or self.DEFAULT_URL
         ).strip()
 
-    def _cypher(self, statement: str,
-                parameters: Optional[Dict[str, Any]] = None
-                ) -> Optional[List[Dict[str, Any]]]:
+    def _cypher(
+        self, statement: str, parameters: Optional[Dict[str, Any]] = None
+    ) -> Optional[List[Dict[str, Any]]]:
         body = {"statements": [{"statement": statement, "parameters": parameters or {}}]}
         data = self.client.post_json(self.name, self.endpoint, json_body=body)
         if not data or data.get("errors"):
@@ -842,22 +950,28 @@ class HetionetSource(BaseSource):
                 if key in seen:
                     continue
                 seen.add(key)
-                out.append(ResolvedEntity(
-                    source=self.name,
-                    query_name=name,
-                    identifier=ident,
-                    label=label_name,
-                    entity_kind=kind,
-                    confidence=_score_match(label_name, kind, kind_hint, name),
-                    extra={"hetionet_label": label},
-                ))
+                out.append(
+                    ResolvedEntity(
+                        source=self.name,
+                        query_name=name,
+                        identifier=ident,
+                        label=label_name,
+                        entity_kind=kind,
+                        confidence=_score_match(label_name, kind, kind_hint, name),
+                        extra={"hetionet_label": label},
+                    )
+                )
 
         out.sort(key=lambda r: r.confidence, reverse=True)
         return out[:8]
 
     def relation_evidence(
-        self, head: str, relation: str, tail: str,
-        head_kind: str = "", tail_kind: str = "",
+        self,
+        head: str,
+        relation: str,
+        tail: str,
+        head_kind: str = "",
+        tail_kind: str = "",
     ) -> List[Dict[str, Any]]:
         """有向查询 + 边类型校验，**不附任何自造置信度**。
 
@@ -892,29 +1006,35 @@ class HetionetSource(BaseSource):
                 if not rel_type or (rel_type, dir_label) in seen:
                     continue
                 if schema.exhaustive and not schema.has_edge_type(rel_type):
-                    logger.warning("[Hetionet] 边类型 %r 不在 schema 清单内，丢弃该条证据",
-                                   rel_type)
+                    logger.warning(
+                        "[Hetionet] 边类型 %r 不在 schema 清单内，丢弃该条证据", rel_type
+                    )
                     continue
                 seen.add((rel_type, dir_label))
                 labels = (item.get("row") or [None, [], []])[1:]
                 declared = endpoints_of(rel_type)
-                label_text = (f"{head} --[{rel_type}]--> {tail}" if arrow == "-->"
-                              else f"{head} <--[{rel_type}]-- {tail}")
-                out.append({
-                    "source": self.name,
-                    "type": "hetionet_edge",
-                    "head_id": head,
-                    "tail_id": tail,
-                    "label": f"{label_text} (Hetionet)",
-                    # 不写自造置信度：Hetionet 不提供边的置信分数，交核验智能体判断。
-                    "confidence": None,
-                    "detail": {
-                        "rel_type": rel_type,
-                        "direction": dir_label,
-                        "labels": labels,
-                        "schema_endpoints": list(declared) if declared else None,
-                    },
-                })
+                label_text = (
+                    f"{head} --[{rel_type}]--> {tail}"
+                    if arrow == "-->"
+                    else f"{head} <--[{rel_type}]-- {tail}"
+                )
+                out.append(
+                    {
+                        "source": self.name,
+                        "type": "hetionet_edge",
+                        "head_id": head,
+                        "tail_id": tail,
+                        "label": f"{label_text} (Hetionet)",
+                        # 不写自造置信度：Hetionet 不提供边的置信分数，交核验智能体判断。
+                        "confidence": None,
+                        "detail": {
+                            "rel_type": rel_type,
+                            "direction": dir_label,
+                            "labels": labels,
+                            "schema_endpoints": list(declared) if declared else None,
+                        },
+                    }
+                )
         return out[:5]
 
     def _schema(self):
@@ -939,6 +1059,7 @@ class HetionetSource(BaseSource):
 # ======================================================================
 # 8. Monarch Initiative — 基因–疾病–表型
 # ======================================================================
+
 
 class MonarchSource(BaseSource):
     """Monarch Initiative v3 API：``/search`` 搜实体、``/entity/{id}`` 取详情、
@@ -982,26 +1103,32 @@ class MonarchSource(BaseSource):
             kind = self._CATEGORY_TO_KIND.get(category, KIND_OTHER)
             confidence = _score_match(label, kind, kind_hint, name)
 
-            out.append(ResolvedEntity(
-                source=self.name,
-                query_name=name,
-                identifier=ident,
-                label=label,
-                entity_kind=kind,
-                confidence=confidence,
-                extra={
-                    "category": category,
-                    "xref": (item.get("xref") or [])[:3],
-                    "synonyms": (item.get("synonym") or [])[:3],
-                },
-            ))
+            out.append(
+                ResolvedEntity(
+                    source=self.name,
+                    query_name=name,
+                    identifier=ident,
+                    label=label,
+                    entity_kind=kind,
+                    confidence=confidence,
+                    extra={
+                        "category": category,
+                        "xref": (item.get("xref") or [])[:3],
+                        "synonyms": (item.get("synonym") or [])[:3],
+                    },
+                )
+            )
 
         out.sort(key=lambda r: r.confidence, reverse=True)
         return out[:8]
 
     def relation_evidence(
-        self, head: str, relation: str, tail: str,
-        head_kind: str = "", tail_kind: str = "",
+        self,
+        head: str,
+        relation: str,
+        tail: str,
+        head_kind: str = "",
+        tail_kind: str = "",
     ) -> List[Dict[str, Any]]:
         if not self.available():
             return []
@@ -1040,23 +1167,27 @@ class MonarchSource(BaseSource):
             return []
 
         first = items[0]
-        return [{
-            "source": self.name,
-            "type": "gene_disease_association",
-            "head_id": gene_id,
-            "tail_id": disease_id,
-            "label": (f"{head} is associated with {tail} in Monarch "
-                      f"(predicate={first.get('predicate', '')})"),
-            # 不写自造置信度：Monarch 给的是 Biolink 标准谓词，语义交核验智能体判断。
-            "confidence": None,
-            "detail": {
-                "predicate": first.get("predicate"),
-                "primary_knowledge_source": first.get("primary_knowledge_source"),
-                "publications": (first.get("publications") or [])[:3],
-                "edge_type": first.get("predicate"),
-                "asserted_relation": relation or "",
-            },
-        }]
+        return [
+            {
+                "source": self.name,
+                "type": "gene_disease_association",
+                "head_id": gene_id,
+                "tail_id": disease_id,
+                "label": (
+                    f"{head} is associated with {tail} in Monarch "
+                    f"(predicate={first.get('predicate', '')})"
+                ),
+                # 不写自造置信度：Monarch 给的是 Biolink 标准谓词，语义交核验智能体判断。
+                "confidence": None,
+                "detail": {
+                    "predicate": first.get("predicate"),
+                    "primary_knowledge_source": first.get("primary_knowledge_source"),
+                    "publications": (first.get("publications") or [])[:3],
+                    "edge_type": first.get("predicate"),
+                    "asserted_relation": relation or "",
+                },
+            }
+        ]
 
 
 # ======================================================================
@@ -1087,10 +1218,21 @@ def build_default_sources(client: Optional[ExternalKGClient] = None) -> List[Bas
 
 
 __all__ = [
-    "ResolvedEntity", "BaseSource",
-    "BioPortalSource", "OpenTargetsSource", "DGIdbSource",
-    "STRINGSource", "EuropePMCSource", "HetionetSource",
-    "MonarchSource", "build_default_sources",
-    "KIND_DISEASE", "KIND_DRUG", "KIND_GENE", "KIND_PROTEIN",
-    "KIND_PATHWAY", "KIND_ANATOMY", "KIND_OTHER",
+    "ResolvedEntity",
+    "BaseSource",
+    "BioPortalSource",
+    "OpenTargetsSource",
+    "DGIdbSource",
+    "STRINGSource",
+    "EuropePMCSource",
+    "HetionetSource",
+    "MonarchSource",
+    "build_default_sources",
+    "KIND_DISEASE",
+    "KIND_DRUG",
+    "KIND_GENE",
+    "KIND_PROTEIN",
+    "KIND_PATHWAY",
+    "KIND_ANATOMY",
+    "KIND_OTHER",
 ]

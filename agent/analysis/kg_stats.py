@@ -1,7 +1,7 @@
 """kg_stats.py — 知识图谱的**唯一**统计口径。
 
-背景：置信度/清晰度/相关性这三组指标此前在四处各算一遍（``scripts/stats_kg.py``、
-``scripts/stats_quality.py``、``scripts/stats_pipeline.py``、``web/kg_service.py``），
+背景：置信度/清晰度/相关性这三组指标此前在四处各算一遍（``scripts/kg/stats_kg.py``、
+``scripts/kg/stats_quality.py``、``scripts/kg/stats_pipeline.py``、``web/kg_service.py``），
 分箱数、返回结构、四舍五入位数都不一样 —— 同一份 KG 在不同页面会给出不同的数字。
 本模块把它们收敛成一套实现，其余位置一律 import 这里。
 
@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
@@ -44,13 +43,25 @@ METRIC_LABELS_EN: Dict[str, str] = {
 # 读取
 # ----------------------------------------------------------------------
 
+
 def load_kg(path) -> Dict[str, Any]:
-    """读 KG JSON。路径可以是绝对路径，也可以是相对仓库根目录的路径。"""
+    """读知识图谱（``.db`` / ``.json`` 均可）。
+
+    路径可以是绝对路径，也可以是相对仓库根目录的路径；不带后缀时优先找同名
+    ``.db``，再找 ``.json``。统计脚本因此不需要关心底层存储格式。
+    """
     p = Path(path)
     if not p.is_absolute():
         p = Path(__file__).resolve().parent.parent.parent / p
-    with open(p, "r", encoding="utf-8") as f:
-        return json.load(f)
+    if not p.exists():
+        for suffix in (".db", ".json"):
+            alt = p.with_suffix(suffix)
+            if alt.exists():
+                p = alt
+                break
+    from src.kgstore import load_kg as _load_store
+
+    return _load_store(p)
 
 
 def iter_items(kg: Dict[str, Any], item_type: str) -> List[Dict[str, Any]]:
@@ -70,6 +81,7 @@ def structural_counts(kg: Dict[str, Any]) -> Dict[str, int]:
 # ----------------------------------------------------------------------
 # 质量指标
 # ----------------------------------------------------------------------
+
 
 def quality_value(item: Dict[str, Any], metric: str) -> Optional[float]:
     """取一个质量分：优先嵌套 ``quality``，回落平铺；非法值返回 None。"""
@@ -102,8 +114,16 @@ def quality_values(kg: Dict[str, Any], item_type: str, metric: str) -> List[floa
 def _describe(values: Sequence[float]) -> Dict[str, Any]:
     n = len(values)
     if n == 0:
-        return {"n": 0, "mean": None, "std": None, "min": None, "max": None,
-                "median": None, "p25": None, "p75": None}
+        return {
+            "n": 0,
+            "mean": None,
+            "std": None,
+            "min": None,
+            "max": None,
+            "median": None,
+            "p25": None,
+            "p75": None,
+        }
     xs = sorted(values)
     mean = sum(xs) / n
     var = sum((x - mean) ** 2 for x in xs) / n if n > 1 else 0.0
@@ -131,12 +151,13 @@ def _describe(values: Sequence[float]) -> Dict[str, Any]:
 def quality_summary(kg: Dict[str, Any]) -> Dict[str, Dict[str, Dict[str, Any]]]:
     """{item_type: {metric: {n, mean, std, min, max, median, p25, p75}}}"""
     return {
-        t: {m: _describe(quality_values(kg, t, m)) for m in QUALITY_METRICS}
-        for t in ITEM_TYPES
+        t: {m: _describe(quality_values(kg, t, m)) for m in QUALITY_METRICS} for t in ITEM_TYPES
     }
 
 
-def quality_distributions(kg: Dict[str, Any], bins: int = 10) -> Dict[str, Dict[str, Dict[str, Any]]]:
+def quality_distributions(
+    kg: Dict[str, Any], bins: int = 10
+) -> Dict[str, Dict[str, Dict[str, Any]]]:
     """分箱直方图，固定 10 箱（[0,1] 上等宽）。"""
     bins = max(1, int(bins))
     width = 1.0 / bins
@@ -160,10 +181,7 @@ def quality_distributions(kg: Dict[str, Any], bins: int = 10) -> Dict[str, Dict[
 
 def quality_figure_input(kg: Dict[str, Any]) -> Dict[str, Dict[str, List[float]]]:
     """喂给 ``figures.violin_by_method`` 的结构：{指标: {条目类型: 数值列表}}。"""
-    return {
-        m: {t: quality_values(kg, t, m) for t in ITEM_TYPES}
-        for m in QUALITY_METRICS
-    }
+    return {m: {t: quality_values(kg, t, m) for t in ITEM_TYPES} for m in QUALITY_METRICS}
 
 
 def normalize_status(kg: Dict[str, Any]) -> Dict[str, int]:

@@ -106,15 +106,16 @@ class JobManager:
             payload = job.to_dict()
             try:
                 from fastapi.encoders import jsonable_encoder
+
                 payload = jsonable_encoder(payload)
             except Exception:
-                pass    # 没有 fastapi（单测环境）就退回原样
+                pass  # 没有 fastapi（单测环境）就退回原样
             text = json.dumps(payload, ensure_ascii=False, indent=2, default=str)
             self._persist_dir.mkdir(parents=True, exist_ok=True)
             path = self._persist_path(job)
             tmp = path.with_suffix(".tmp")
             tmp.write_text(text, encoding="utf-8")
-            os.replace(tmp, path)   # 原子替换：写一半崩掉也不会留下半个 JSON
+            os.replace(tmp, path)  # 原子替换：写一半崩掉也不会留下半个 JSON
         except Exception as exc:
             logger.warning("[Job %s] 落盘失败: %s", job.job_id, exc)
 
@@ -127,8 +128,7 @@ class JobManager:
         for f in files:
             try:
                 d = json.loads(f.read_text(encoding="utf-8"))
-                job = Job(job_id=d["job_id"], kind=d.get("kind", ""),
-                          params=d.get("params") or {})
+                job = Job(job_id=d["job_id"], kind=d.get("kind", ""), params=d.get("params") or {})
                 job.status = JobStatus(d.get("status", "failed"))
                 job.progress = float(d.get("progress") or 0.0)
                 job.message = d.get("message") or ""
@@ -160,11 +160,10 @@ class JobManager:
         params: Optional[Dict[str, Any]] = None,
     ) -> Job:
         # 打码放在这一处而不是各个路由：8 个提交点都走这里，漏一个就会漏一个密钥。
-        job = Job(job_id=uuid.uuid4().hex[:12], kind=kind,
-                  params=redact_secrets(params or {}))
+        job = Job(job_id=uuid.uuid4().hex[:12], kind=kind, params=redact_secrets(params or {}))
         self._jobs[job.job_id] = job
         self._evict_old()
-        self._persist(job)      # 先落一条"已提交"，进程被 kill 也能看出有过这个任务
+        self._persist(job)  # 先落一条"已提交"，进程被 kill 也能看出有过这个任务
         ctx = JobContext(job)
         task = asyncio.create_task(self._run(job, ctx, coro_factory))
         self._tasks[job.job_id] = task
@@ -200,7 +199,7 @@ class JobManager:
             logger.error("[Job %s] 失败: %s\n%s", job.job_id, exc, traceback.format_exc())
         finally:
             job.finished_at = time.time()
-            self._persist(job)   # 结束状态（成功/失败/取消）覆盖掉开头那条"已提交"
+            self._persist(job)  # 结束状态（成功/失败/取消）覆盖掉开头那条"已提交"
 
     def get(self, job_id: str) -> Optional[Job]:
         return self._jobs.get(job_id)
@@ -232,9 +231,11 @@ class JobManager:
         还在后台跑。归档文件不删而是移到 ``_cleared/``：列表要干净，但留档不该静默
         销毁；恢复时只扫顶层，移走后不会再被读回内存。
         """
-        done = [jid for jid, j in self._jobs.items()
-                if j.status in (JobStatus.SUCCEEDED, JobStatus.FAILED,
-                                JobStatus.CANCELLED)]
+        done = [
+            jid
+            for jid, j in self._jobs.items()
+            if j.status in (JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED)
+        ]
         for jid in done:
             job = self._jobs.pop(jid, None)
             self._tasks.pop(jid, None)
@@ -247,16 +248,20 @@ class JobManager:
                         os.replace(src, dst_dir / src.name)
                 except Exception as exc:
                     logger.warning("[Job %s] 归档已清空任务失败: %s", jid, exc)
-        running = sum(1 for j in self._jobs.values()
-                      if j.status in (JobStatus.QUEUED, JobStatus.RUNNING))
+        running = sum(
+            1 for j in self._jobs.values() if j.status in (JobStatus.QUEUED, JobStatus.RUNNING)
+        )
         return {"removed": len(done), "kept_running": running}
 
     def _evict_old(self) -> None:
         if len(self._jobs) <= self._MAX_JOBS:
             return
         finished = sorted(
-            (j for j in self._jobs.values()
-             if j.status in (JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED)),
+            (
+                j
+                for j in self._jobs.values()
+                if j.status in (JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED)
+            ),
             key=lambda j: j.created_at,
         )
         for j in finished[: max(0, len(self._jobs) - self._MAX_JOBS)]:
@@ -288,5 +293,4 @@ def get_job_manager(persist_dir: Optional[Path] = None) -> JobManager:
     return _manager
 
 
-__all__ = ["JobManager", "Job", "JobStatus", "JobContext", "get_job_manager",
-           "DEFAULT_PERSIST_DIR"]
+__all__ = ["JobManager", "Job", "JobStatus", "JobContext", "get_job_manager", "DEFAULT_PERSIST_DIR"]

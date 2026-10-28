@@ -3,6 +3,7 @@
 只做格式转换：外部题库 → 内部结构，并提供两个导出（一行一题、裁判评分表）。
 某道题所需的证据是否在所用语料之内，属于研究判断，本模块不给结论。
 """
+
 from __future__ import annotations
 
 import argparse
@@ -95,6 +96,7 @@ def select(
     ids: Optional[List[str]] = None,
 ) -> List[BenchQuestion]:
     """按模态/难度/编号筛题（纯属选取，不做证据判断）。"""
+
     def keep(q: BenchQuestion) -> bool:
         if modality and q.modality not in modality:
             return False
@@ -127,6 +129,7 @@ def write_scoring_sheet(questions: List[BenchQuestion], out_path: Path) -> Path:
 
 def describe(questions: List[BenchQuestion]) -> Dict[str, Any]:
     """分布统计（搭框架时先看格式对不对，不做任何判断）。"""
+
     def count(key: str) -> Dict[str, int]:
         acc: Dict[str, int] = {}
         for q in questions:
@@ -175,8 +178,10 @@ def main() -> int:
     if args.queries:
         print(f"已导出题目 → {write_queries(picked, Path(args.queries))}（{len(picked)} 题）")
     if args.scoring_sheet:
-        print(f"已导出评分表 → {write_scoring_sheet(picked, Path(args.scoring_sheet))}"
-              f"（{len(picked)} 题）")
+        print(
+            f"已导出评分表 → {write_scoring_sheet(picked, Path(args.scoring_sheet))}"
+            f"（{len(picked)} 题）"
+        )
     return 0
 
 

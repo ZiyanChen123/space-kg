@@ -48,13 +48,14 @@ FORMAT_PUBTATOR = "pubtator"  # 制表符分隔，最稳定
 @dataclass
 class PubTatorAnnotation:
     """一条 PubTator 标注（实体提及）。"""
+
     pmid: str
     term: str
-    type: str              # PubTator 原始类型
-    mapped_type: str       # 映射后的类型
+    type: str  # PubTator 原始类型
+    mapped_type: str  # 映射后的类型
     start: int
     end: int
-    identifier: str        # 数据库 ID (如 Gene ID, MeSH ID)
+    identifier: str  # 数据库 ID (如 Gene ID, MeSH ID)
     source: str = "pubtator"
 
     def to_tag(self) -> str:
@@ -81,7 +82,7 @@ class PubTatorAnnotation:
 class PubTatorAnnotator:
     """
     PubTator Central API 标注器
-    
+
     使用方式:
         annotator = PubTatorAnnotator(proxy=None)  # 不使用代理
         annotations = annotator.annotate_by_doi("10.1093/nar/gkaa123")
@@ -95,7 +96,7 @@ class PubTatorAnnotator:
         proxy: str = None,
         format: str = FORMAT_PUBTATOR,
         debug: bool = False,
-        min_interval: float = 0.5
+        min_interval: float = 0.5,
     ):
         """
         Args:
@@ -111,16 +112,16 @@ class PubTatorAnnotator:
         self.format = format
         self.debug = debug
         self.min_interval = min_interval
-        
+
         self._last_request_time = 0
         self._cache_hit = 0
         self._cache_miss = 0
-        
+
         # DOI -> PMID 映射缓存
         self._pmid_cache: Dict[str, str] = {}
         self._pmid_cache_path = self.cache_dir / "doi_to_pmid_cache.json"
         self._load_pmid_cache()
-        
+
         # Headers
         self.headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -153,7 +154,7 @@ class PubTatorAnnotator:
         """加载 DOI->PMID 映射缓存"""
         if self._pmid_cache_path.exists():
             try:
-                with open(self._pmid_cache_path, 'r', encoding='utf-8') as f:
+                with open(self._pmid_cache_path, "r", encoding="utf-8") as f:
                     self._pmid_cache = json.load(f)
                 if self.debug:
                     print(f"  [DEBUG] Loaded {len(self._pmid_cache)} DOI->PMID mappings")
@@ -165,7 +166,7 @@ class PubTatorAnnotator:
     def _save_pmid_cache(self):
         """保存 DOI->PMID 映射缓存"""
         try:
-            with open(self._pmid_cache_path, 'w', encoding='utf-8') as f:
+            with open(self._pmid_cache_path, "w", encoding="utf-8") as f:
                 json.dump(self._pmid_cache, f, ensure_ascii=False, indent=2)
         except Exception as e:
             if self.debug:
@@ -182,7 +183,7 @@ class PubTatorAnnotator:
         cache_path = self._get_annotation_cache_path(identifier, id_type)
         if cache_path.exists():
             try:
-                with open(cache_path, 'r', encoding='utf-8') as f:
+                with open(cache_path, "r", encoding="utf-8") as f:
                     return json.load(f)
             except Exception:
                 pass
@@ -191,7 +192,7 @@ class PubTatorAnnotator:
     def _save_annotation_cache(self, identifier: str, data: List[Dict], id_type: str = "doi"):
         """保存标注到缓存"""
         cache_path = self._get_annotation_cache_path(identifier, id_type)
-        with open(cache_path, 'w', encoding='utf-8') as f:
+        with open(cache_path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
     # ============================================================
@@ -222,7 +223,7 @@ class PubTatorAnnotator:
     def doi_to_pmid(self, doi: str, force: bool = False) -> Optional[str]:
         """
         将 DOI 转换为 PMID
-        
+
         使用多个 API 源:
         1. NCBI idconv (主)
         2. Europe PMC (备用)
@@ -242,13 +243,9 @@ class PubTatorAnnotator:
             url = "https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/"
             params = {"ids": doi, "format": "json"}
             resp = requests.get(
-                url, 
-                params=params, 
-                headers=self.headers,
-                proxies=self._get_proxies(),
-                timeout=10
+                url, params=params, headers=self.headers, proxies=self._get_proxies(), timeout=10
             )
-            
+
             if resp.status_code == 200:
                 data = resp.json()
                 records = data.get("records", [])
@@ -260,7 +257,7 @@ class PubTatorAnnotator:
                         self._save_pmid_cache()
                         self._log(f"DOI->PMID: {doi} -> {pmid} (NCBI)")
                         return str(pmid)
-                    
+
                     # 如果有 PMCID，用 PMCID 再查一次
                     pmcid = records[0].get("pmcid")
                     if pmcid:
@@ -269,7 +266,7 @@ class PubTatorAnnotator:
                             params={"ids": pmcid, "format": "json"},
                             headers=self.headers,
                             proxies=self._get_proxies(),
-                            timeout=10
+                            timeout=10,
                         )
                         if resp2.status_code == 200:
                             data2 = resp2.json()
@@ -290,16 +287,12 @@ class PubTatorAnnotator:
                 "query": f'doi:"{doi}"',
                 "format": "json",
                 "resultType": "core",
-                "pageSize": 1
+                "pageSize": 1,
             }
             resp = requests.get(
-                url,
-                params=params,
-                headers=self.headers,
-                proxies=self._get_proxies(),
-                timeout=10
+                url, params=params, headers=self.headers, proxies=self._get_proxies(), timeout=10
             )
-            
+
             if resp.status_code == 200:
                 data = resp.json()
                 results = data.get("resultList", {}).get("result", [])
@@ -320,7 +313,6 @@ class PubTatorAnnotator:
     # 批量 DOI -> PMID 转换
     # ============================================================
 
-
     # ============================================================
     # PubTator API 调用
     # ============================================================
@@ -328,11 +320,11 @@ class PubTatorAnnotator:
     def _request_pubtator(self, ids: List[Union[str, int]], id_type: str = "pmid") -> Optional[str]:
         """
         调用 PubTator API
-        
+
         Args:
             ids: ID 列表
             id_type: 'pmid' 或 'doi'
-        
+
         Returns:
             API 响应文本 (PubTator 格式)
         """
@@ -356,12 +348,7 @@ class PubTatorAnnotator:
         self._log(f"Requesting: {url[:100]}...")
 
         try:
-            resp = requests.get(
-                url,
-                headers=self.headers,
-                proxies=self._get_proxies(),
-                timeout=60
-            )
+            resp = requests.get(url, headers=self.headers, proxies=self._get_proxies(), timeout=60)
 
             if self.debug:
                 self._log(f"Response status: {resp.status_code}")
@@ -395,18 +382,18 @@ class PubTatorAnnotator:
     def _parse_pubtator_format(self, text: str) -> List[PubTatorAnnotation]:
         """
         解析 PubTator 制表符分隔格式
-        
+
         格式: PMID\tStart\tEnd\tText\tType\tIdentifier
         示例: 26739349\t168\t177\tSTAT3\tGene\t6774
         """
         annotations = []
-        
-        for line in text.strip().split('\n'):
+
+        for line in text.strip().split("\n"):
             line = line.strip()
-            if not line or line.startswith('#'):
+            if not line or line.startswith("#"):
                 continue
 
-            parts = line.split('\t')
+            parts = line.split("\t")
             if len(parts) < 6:
                 continue
 
@@ -424,15 +411,17 @@ class PubTatorAnnotator:
 
                 mapped_type = PUBTATOR_TYPE_MAP[term_type]
 
-                annotations.append(PubTatorAnnotation(
-                    pmid=pmid,
-                    term=term,
-                    type=term_type,
-                    mapped_type=mapped_type,
-                    start=start,
-                    end=end,
-                    identifier=identifier,
-                ))
+                annotations.append(
+                    PubTatorAnnotation(
+                        pmid=pmid,
+                        term=term,
+                        type=term_type,
+                        mapped_type=mapped_type,
+                        start=start,
+                        end=end,
+                        identifier=identifier,
+                    )
+                )
             except (ValueError, IndexError) as e:
                 self._log(f"Parse error on line: {line[:50]}... {e}")
                 continue
@@ -446,10 +435,10 @@ class PubTatorAnnotator:
     def annotate_by_pmid(self, pmid: Union[str, int]) -> List[PubTatorAnnotation]:
         """
         通过 PMID 获取标注
-        
+
         Args:
             pmid: PubMed ID (字符串或整数)
-            
+
         Returns:
             标注列表
         """
@@ -485,10 +474,10 @@ class PubTatorAnnotator:
     def annotate_by_doi(self, doi: str) -> List[PubTatorAnnotation]:
         """
         通过 DOI 获取标注（自动转换 DOI -> PMID）
-        
+
         Args:
             doi: DOI 字符串
-            
+
         Returns:
             标注列表
         """
@@ -521,7 +510,6 @@ class PubTatorAnnotator:
 
         return annotations
 
-
     # ============================================================
     # 文本标注应用
     # ============================================================
@@ -529,11 +517,11 @@ class PubTatorAnnotator:
     def apply_to_text(self, text: str, doi: str) -> Tuple[str, int, Dict[str, int]]:
         """
         对文本应用 PubTator 标注
-        
+
         Args:
             text: 原始文本
             doi: DOI
-            
+
         Returns:
             (标注后的文本, 标注数量, 各类型统计)
         """
@@ -562,9 +550,7 @@ class PubTatorAnnotator:
         if not by_term:
             return text, 0, {}
 
-        pattern = re.compile(
-            "|".join(re.escape(t) for t in sorted(by_term, key=len, reverse=True))
-        )
+        pattern = re.compile("|".join(re.escape(t) for t in sorted(by_term, key=len, reverse=True)))
         used: set = set()
 
         def _replace(match: "re.Match") -> str:
@@ -585,9 +571,6 @@ class PubTatorAnnotator:
     # ============================================================
 
 
-
-
 # ============================================================
 # 便捷函数
 # ============================================================
-

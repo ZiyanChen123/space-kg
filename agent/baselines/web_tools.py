@@ -64,8 +64,10 @@ def tavily_search(query: str, max_results: int = 5) -> str:
     if answer:
         # 搜索引擎自己生成的概述也是一个来源（就是搜索引擎），只是溯源到搜索引擎为止，
         # 不再指向某篇文献。保留它并把身份写清楚，由评估 agent 判断靠它成立算不算数。
-        lines.append("[overview written by the search engine itself from the results below - "
-                     "a search-engine summary, not a page]\n" + answer)
+        lines.append(
+            "[overview written by the search engine itself from the results below - "
+            "a search-engine summary, not a page]\n" + answer
+        )
     for item in (data.get("results") or [])[:max_results]:
         title = (item.get("title") or "").strip()
         url = (item.get("url") or "").strip()

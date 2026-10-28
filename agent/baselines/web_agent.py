@@ -82,6 +82,7 @@ def _extract_final_json(text: str) -> Dict[str, Any]:
 
     try:
         from ..reasoning.json_utils import extract_json_object
+
         data = extract_json_object(text)
         if isinstance(data, dict) and data:
             return data
@@ -131,6 +132,7 @@ class WebSearchAgent:
             return self._graph
         try:
             from langgraph.prebuilt import create_react_agent
+
             self._graph = create_react_agent(
                 self._build_llm(),
                 self.tools,
@@ -173,36 +175,42 @@ class WebSearchAgent:
                 calls = getattr(msg, "tool_calls", None) or []
                 if calls:
                     for c in calls:
-                        steps.append({
-                            "type": "tool_call",
-                            "tool": c.get("name"),
-                            "args": c.get("args"),
-                        })
+                        steps.append(
+                            {
+                                "type": "tool_call",
+                                "tool": c.get("name"),
+                                "args": c.get("args"),
+                            }
+                        )
                         result.n_tool_calls += 1
                 elif msg.content:
                     steps.append({"type": "thought", "content": str(msg.content)})
             elif isinstance(msg, ToolMessage):
                 # 轨迹要喂给轨迹审计，字段按它读的形状给：tool / args / output。
-                steps.append({
-                    "type": "observation",
-                    "tool": getattr(msg, "name", ""),
-                    "args": {},
-                    "output": str(msg.content or ""),
-                    "content": str(msg.content or ""),
-                })
+                steps.append(
+                    {
+                        "type": "observation",
+                        "tool": getattr(msg, "name", ""),
+                        "args": {},
+                        "output": str(msg.content or ""),
+                        "content": str(msg.content or ""),
+                    }
+                )
         result.steps = steps
 
         final_text = ""
         for msg in reversed(messages):
-            if isinstance(msg, AIMessage) and msg.content and not (getattr(msg, "tool_calls", None)):
+            if (
+                isinstance(msg, AIMessage)
+                and msg.content
+                and not (getattr(msg, "tool_calls", None))
+            ):
                 final_text = str(msg.content)
                 break
         result.answer = final_text.strip()
         result.final_json = _extract_final_json(final_text)
         result.entities = list(result.final_json.get("entities") or [])
-        result.assertions = [
-            a.to_dict() for a in parse_assertions(result.final_json)
-        ]
+        result.assertions = [a.to_dict() for a in parse_assertions(result.final_json)]
         return result
 
     async def _answer_manual(self, query: str, result: WebAgentResult) -> WebAgentResult:
@@ -268,17 +276,23 @@ Question: {query}
 
             result.n_tool_calls += 1
             steps.append({"type": "tool_call", "tool": tool_name, "args": args})
-            steps.append({"type": "observation", "tool": tool_name, "args": args,
-                          "output": str(observation), "content": str(observation)})
+            steps.append(
+                {
+                    "type": "observation",
+                    "tool": tool_name,
+                    "args": args,
+                    "output": str(observation),
+                    "content": str(observation),
+                }
+            )
             scratchpad += f"\nObservation: {observation}\n"
 
         result.steps = steps
         result.answer = final_text.strip() or "未能得出结论（达到最大迭代次数）。"
         result.final_json = _extract_final_json(result.answer)
         result.entities = list(result.final_json.get("entities") or [])
-        result.assertions = [
-            a.to_dict() for a in parse_assertions(result.final_json)
-        ]
+        result.assertions = [a.to_dict() for a in parse_assertions(result.final_json)]
         return result
+
 
 __all__ = ["WebSearchAgent", "WebAgentResult", "SYSTEM_PROMPT"]

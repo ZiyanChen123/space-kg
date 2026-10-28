@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scripts.evaluate_comparison import build_statistics, write_table6  # noqa: E402
+from scripts.evaluation.evaluate_comparison import build_statistics, write_table6  # noqa: E402
 from tests.checker import Checker  # noqa: E402
 
 METHODS = ["web", "rag", "binary", "hyper"]
@@ -36,13 +36,13 @@ def _summary():
                 "n_questions": N_Q,
                 "threshold_rate": round(4 / N_Q, 4),
                 "source_counts": (
-                    {"internal": 6, "external": 3, "none": 3} if kg_method
+                    {"internal": 6, "external": 3, "none": 3}
+                    if kg_method
                     else {"internal": 0, "external": 6, "none": 0}
                 ),
                 # 锚点覆盖率只有知识图谱两法有
                 "anchor_values": (
-                    [round(0.40 + 0.01 * j + 0.01 * i, 4) for j in range(N_Q)]
-                    if kg_method else []
+                    [round(0.40 + 0.01 * j + 0.01 * i, 4) for j in range(N_Q)] if kg_method else []
                 ),
             },
             # 惊奇度：单一指标，每问题一个值
@@ -59,24 +59,31 @@ def main() -> int:
 
     stats = build_statistics(summary, threshold=0.6, bootstrap=200)
 
-    c.check("统计结果里只有一项支持率", "assertion_support_rate" in stats,
-            list(stats.keys()))
-    c.check("不再有内外两套支持率",
-            "external_assertion_support_rate" not in stats
-            and "internal_assertion_support_rate" not in stats)
+    c.check("统计结果里只有一项支持率", "assertion_support_rate" in stats, list(stats.keys()))
+    c.check(
+        "不再有内外两套支持率",
+        "external_assertion_support_rate" not in stats
+        and "internal_assertion_support_rate" not in stats,
+    )
     c.check("统计结果里有单一惊奇度", "surprise" in stats, list(stats.keys()))
 
     sup = (stats.get("assertion_support_rate") or {}).get("distributions") or {}
     c.check("四种方法都进了支持率统计", set(sup) == set(METHODS), sorted(sup))
-    c.check("观测单位是每个问题一个值（不是每条断言）",
-            all(d.get("n") == N_Q for d in sup.values()),
-            {m: d.get("n") for m, d in sup.items()})
-    c.check("支持率均值落在 [0,1]",
-            all(0.0 <= (d.get("mean") or 0) <= 1.0 for d in sup.values()),
-            {m: d.get("mean") for m, d in sup.items()})
+    c.check(
+        "观测单位是每个问题一个值（不是每条断言）",
+        all(d.get("n") == N_Q for d in sup.values()),
+        {m: d.get("n") for m, d in sup.items()},
+    )
+    c.check(
+        "支持率均值落在 [0,1]",
+        all(0.0 <= (d.get("mean") or 0) <= 1.0 for d in sup.values()),
+        {m: d.get("mean") for m, d in sup.items()},
+    )
 
-    c.check("支持率带配对检验（四种方法逐位对齐）",
-            bool((stats.get("assertion_support_rate") or {}).get("comparisons")))
+    c.check(
+        "支持率带配对检验（四种方法逐位对齐）",
+        bool((stats.get("assertion_support_rate") or {}).get("comparisons")),
+    )
     c.check("达标率只有一项，不再是内部达标率", "threshold_rate" in stats)
 
     sur = (stats.get("surprise") or {}).get("distributions") or {}
@@ -92,25 +99,35 @@ def main() -> int:
     c.check("表 6 含断言支持率行", "| 断言支持率 (mean ± SD)" in text)
     c.check("表 6 含达标率行", "达标率" in text)
     c.check("表 6 含单一惊奇度行", "贝叶斯惊奇度 (mean ± SD)" in text)
-    c.check("表 6 不再出现内外两行惊奇度",
-            "贝叶斯惊奇度（外部证据）" not in text
-            and "贝叶斯惊奇度（内部证据）" not in text)
-    c.check("表 6 不再出现内部/外部断言支持率两行",
-            "外部断言支持率" not in text and "内部断言支持率" not in text)
+    c.check(
+        "表 6 不再出现内外两行惊奇度",
+        "贝叶斯惊奇度（外部证据）" not in text and "贝叶斯惊奇度（内部证据）" not in text,
+    )
+    c.check(
+        "表 6 不再出现内部/外部断言支持率两行",
+        "外部断言支持率" not in text and "内部断言支持率" not in text,
+    )
     c.check("表 6 含依据来源行", "依据来源（内部·外部）" in text)
-    c.check("依据来源行报出内部分类",
-            "内部 6 (50.0%)" in text, text.splitlines()[-6:])
+    c.check("依据来源行报出内部分类", "内部 6 (50.0%)" in text, text.splitlines()[-6:])
     c.check("表 6 写了 CSV", csv.exists() and csv.stat().st_size > 0)
 
     row = next((ln for ln in text.splitlines() if ln.startswith("| 贝叶斯惊奇度 (mean ± SD)")), "")
     cells = [x.strip() for x in row.strip("|").split("|")]
-    c.check("惊奇度行四个方法都有数值",
-            len(cells) == 5 and all(x and x != "N/A" for x in cells[1:]), cells)
+    c.check(
+        "惊奇度行四个方法都有数值",
+        len(cells) == 5 and all(x and x != "N/A" for x in cells[1:]),
+        cells,
+    )
 
     # 论文表 6 的前 6 行次序必须与渲染输出逐行一致，否则照抄就会错位
-    metric_rows = [ln for ln in text.splitlines()
-                   if ln.startswith("|") and not ln.startswith("| 指标")
-                   and not ln.startswith("|---") and ln.split("|")[1].strip()]
+    metric_rows = [
+        ln
+        for ln in text.splitlines()
+        if ln.startswith("|")
+        and not ln.startswith("| 指标")
+        and not ln.startswith("|---")
+        and ln.split("|")[1].strip()
+    ]
     labels = [ln.split("|")[1].strip() for ln in metric_rows]
     paper_order = [
         "断言支持率 (mean ± SD)",
@@ -120,21 +137,25 @@ def main() -> int:
         "贝叶斯惊奇度 (mean ± SD)",
         "锚点覆盖率 (mean ± SD)",
     ]
-    c.check("表 6 前 6 行的次序与论文表 6 逐行一致",
-            labels[:6] == paper_order, labels[:8])
-    c.check("补充区间排在正文行之后",
-            labels[6:7] == ["补充区间（论文表 6 不含）"] if len(labels) > 6 else True,
-            labels[6:10])
-    c.check("锚点覆盖率只对知识图谱两法有值",
-            "N/A" in next(ln for ln in text.splitlines()
-                          if ln.startswith("| 锚点覆盖率 (mean ± SD)")),
-            next(ln for ln in text.splitlines()
-                 if ln.startswith("| 锚点覆盖率 (mean ± SD)")))
+    c.check("表 6 前 6 行的次序与论文表 6 逐行一致", labels[:6] == paper_order, labels[:8])
+    c.check(
+        "补充区间排在正文行之后",
+        labels[6:7] == ["补充区间（论文表 6 不含）"] if len(labels) > 6 else True,
+        labels[6:10],
+    )
+    c.check(
+        "锚点覆盖率只对知识图谱两法有值",
+        "N/A" in next(ln for ln in text.splitlines() if ln.startswith("| 锚点覆盖率 (mean ± SD)")),
+        next(ln for ln in text.splitlines() if ln.startswith("| 锚点覆盖率 (mean ± SD)")),
+    )
 
     # ---- 依据来源：只认轨迹审计给出的 source_counts ----
     src = stats.get("source_counts") or {}
-    c.check("依据来源随支持率统计一起产出",
-            src.get("hyper") == {"internal": 6, "external": 3, "none": 3}, src)
+    c.check(
+        "依据来源随支持率统计一起产出",
+        src.get("hyper") == {"internal": 6, "external": 3, "none": 3},
+        src,
+    )
 
     return c.report()
 

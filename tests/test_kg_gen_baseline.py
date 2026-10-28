@@ -55,8 +55,7 @@ def _check_timeout_patch(c, kg_gen_baseline) -> None:
         kg_gen_baseline._raise_dspy_read_timeout(1800.0)
 
         LM(model="openai/qwen3.5:9b")
-        c.check("补丁给没传 timeout 的 dspy.LM 注入超时",
-                seen.get("timeout") == 1800.0, seen)
+        c.check("补丁给没传 timeout 的 dspy.LM 注入超时", seen.get("timeout") == 1800.0, seen)
 
         LM(model="openai/qwen3.5:9b", timeout=42)
         c.check("调用方显式传的 timeout 不被覆盖", seen.get("timeout") == 42, seen)
@@ -76,7 +75,7 @@ def main() -> int:
     c = Checker("kg-gen 基线适配层")
 
     kg_gen_baseline = _load("kg_gen_baseline.py", "kg_gen_baseline")
-    baseline_comparison = _load("scripts/baseline_comparison.py", "baseline_comparison")
+    baseline_comparison = _load("scripts/evaluation/baseline_comparison.py", "baseline_comparison")
 
     graph = SimpleNamespace(
         entities={"IL-6", "bone loss", "tNF-alpha", "IL-6"},
@@ -90,51 +89,87 @@ def main() -> int:
     rels = res["binary_relations"]
 
     c.check("实体去重后为 3 个（IL-6 大小写重复只留一个）", len(nodes) == 3, len(nodes))
-    c.check("关系端点会补进实体表（TNF-alpha 只出现在 relations 里）",
-            "TNF-alpha" in {n["name"] for n in nodes})
-    c.check("二元关系 2 条、超边 0 条（kg-gen 不支持超边）",
-            len(rels) == 2 and len(res["hyperedges"]) == 0)
-    c.check("kg-gen 无类型体系 → 全部落兜底类别 Other",
-            {n["type"] for n in nodes} == {"Other"})
-    c.check("kg-gen 不做本体映射 → normalized_id 为 N/A",
-            {n["normalized_id"] for n in nodes} == {"N/A"})
-    c.check("三维质量分是占位值且 has_* 全为 False（实体）",
-            all(n["quality"]["has_confidence"] is False
-                and n["quality"]["has_clarity"] is False
-                and n["quality"]["has_relevance"] is False for n in nodes))
-    c.check("三维质量分是占位值且 has_* 全为 False（二元关系）",
-            all(r["has_confidence"] is False and r["has_clarity"] is False
-                and r["has_relevance"] is False for r in rels))
-    c.check("来源只标到文档级（chunk_ids 为空）",
-            nodes[0]["source_files"] == [{"file": "foo.md", "chunk_ids": []}])
-    c.check("关系端点类型同样是 Other",
-            {r["head_type"] for r in rels} | {r["tail_type"] for r in rels} == {"Other"})
-    c.check("统计块口径与项目一致",
-            res["statistics"]["total_entities"] == 3
-            and res["statistics"]["total_binary_relations"] == 2
-            and res["statistics"]["total_hyperedges"] == 0)
+    c.check(
+        "关系端点会补进实体表（TNF-alpha 只出现在 relations 里）",
+        "TNF-alpha" in {n["name"] for n in nodes},
+    )
+    c.check(
+        "二元关系 2 条、超边 0 条（kg-gen 不支持超边）",
+        len(rels) == 2 and len(res["hyperedges"]) == 0,
+    )
+    c.check("kg-gen 无类型体系 → 全部落兜底类别 Other", {n["type"] for n in nodes} == {"Other"})
+    c.check(
+        "kg-gen 不做本体映射 → normalized_id 为 N/A", {n["normalized_id"] for n in nodes} == {"N/A"}
+    )
+    c.check(
+        "三维质量分是占位值且 has_* 全为 False（实体）",
+        all(
+            n["quality"]["has_confidence"] is False
+            and n["quality"]["has_clarity"] is False
+            and n["quality"]["has_relevance"] is False
+            for n in nodes
+        ),
+    )
+    c.check(
+        "三维质量分是占位值且 has_* 全为 False（二元关系）",
+        all(
+            r["has_confidence"] is False
+            and r["has_clarity"] is False
+            and r["has_relevance"] is False
+            for r in rels
+        ),
+    )
+    c.check(
+        "来源只标到文档级（chunk_ids 为空）",
+        nodes[0]["source_files"] == [{"file": "foo.md", "chunk_ids": []}],
+    )
+    c.check(
+        "关系端点类型同样是 Other",
+        {r["head_type"] for r in rels} | {r["tail_type"] for r in rels} == {"Other"},
+    )
+    c.check(
+        "统计块口径与项目一致",
+        res["statistics"]["total_entities"] == 3
+        and res["statistics"]["total_binary_relations"] == 2
+        and res["statistics"]["total_hyperedges"] == 0,
+    )
 
     # 关键：对比表必须把这些占位值判为 N/A（占位），不能算进均值
-    c.check("对比表把 kg-gen 的实体质量分识别为占位值",
-            baseline_comparison._placeholder_mask(res, "entity", "confidence") is True)
-    c.check("对比表把 kg-gen 的二元关系质量分识别为占位值",
-            baseline_comparison._placeholder_mask(res, "binary", "relevance") is True)
+    c.check(
+        "对比表把 kg-gen 的实体质量分识别为占位值",
+        baseline_comparison._placeholder_mask(res, "entity", "confidence") is True,
+    )
+    c.check(
+        "对比表把 kg-gen 的二元关系质量分识别为占位值",
+        baseline_comparison._placeholder_mask(res, "binary", "relevance") is True,
+    )
 
     # 适配层自身的口径：模型串与 api_base 的拼法
-    c.check("LiteLLM 模型串为 {provider}/{model}",
-            kg_gen_baseline.litellm_model_string("openai", "qwen3.5:9b") == "openai/qwen3.5:9b")
-    c.check("模型串已带 provider 前缀时不重复拼",
-            kg_gen_baseline.litellm_model_string("openai", "openai/x") == "openai/x")
-    c.check("openai provider 保留 /v1（Ollama 的 OpenAI 兼容口）",
-            kg_gen_baseline.litellm_api_base("http://h:11434/v1", "openai") == "http://h:11434/v1")
-    c.check("ollama_chat provider 去掉 /v1（走原生 /api/chat）",
-            kg_gen_baseline.litellm_api_base("http://h:11434/v1", "ollama_chat") == "http://h:11434")
+    c.check(
+        "LiteLLM 模型串为 {provider}/{model}",
+        kg_gen_baseline.litellm_model_string("openai", "qwen3.5:9b") == "openai/qwen3.5:9b",
+    )
+    c.check(
+        "模型串已带 provider 前缀时不重复拼",
+        kg_gen_baseline.litellm_model_string("openai", "openai/x") == "openai/x",
+    )
+    c.check(
+        "openai provider 保留 /v1（Ollama 的 OpenAI 兼容口）",
+        kg_gen_baseline.litellm_api_base("http://h:11434/v1", "openai") == "http://h:11434/v1",
+    )
+    c.check(
+        "ollama_chat provider 去掉 /v1（走原生 /api/chat）",
+        kg_gen_baseline.litellm_api_base("http://h:11434/v1", "ollama_chat") == "http://h:11434",
+    )
 
     # Table 7 的列必须接上 kg-gen
-    c.check("baseline_comparison 支持 --kg-gen 列",
-            any("--kg-gen" in a for a in baseline_comparison.main.__doc__ or [])
-            or "kg_gen" in baseline_comparison.main_async.__code__.co_names
-            or "--kg-gen" in (ROOT / "scripts" / "baseline_comparison.py").read_text(encoding="utf-8"))
+    c.check(
+        "baseline_comparison 支持 --kg-gen 列",
+        any("--kg-gen" in a for a in baseline_comparison.main.__doc__ or [])
+        or "kg_gen" in baseline_comparison.main_async.__code__.co_names
+        or "--kg-gen"
+        in (ROOT / "scripts" / "evaluation" / "baseline_comparison.py").read_text(encoding="utf-8"),
+    )
 
     _check_timeout_patch(c, kg_gen_baseline)
 

@@ -25,8 +25,8 @@ NO_TOOL_CALL_RETRY_PROMPT = (
     "Do not answer from memory without tool output."
 )
 
-MODE_SUPPORT = "support"          # 表 6：断言是否被证据支持（二元）
-MODE_EXTRACTION = "extraction"    # 表 5：抽取是否正确（三档）
+MODE_SUPPORT = "support"  # 表 6：断言是否被证据支持（二元）
+MODE_EXTRACTION = "extraction"  # 表 5：抽取是否正确（三档）
 
 JUDGMENT_SUPPORTED = "supported"
 JUDGMENT_UNSUPPORTED = "unsupported"
@@ -38,7 +38,10 @@ JUDGMENT_UNKNOWN = "unknown"
 JUDGMENTS_SUPPORT: Tuple[str, ...] = (JUDGMENT_SUPPORTED, JUDGMENT_UNSUPPORTED)
 #: 表 5 的加权正确率 = (correct + 0.5 × partial) / n
 JUDGMENTS_EXTRACTION: Tuple[str, ...] = (
-    JUDGMENT_CORRECT, JUDGMENT_PARTIAL, JUDGMENT_INCORRECT, JUDGMENT_UNKNOWN,
+    JUDGMENT_CORRECT,
+    JUDGMENT_PARTIAL,
+    JUDGMENT_INCORRECT,
+    JUDGMENT_UNKNOWN,
 )
 
 #: 超边最少成员数；不足此值不算超边，不计入任何统计。
@@ -81,7 +84,7 @@ def select_relevant(text: str, query: str, budget: int = REF_BUDGET_CHARS) -> st
     if len(text) <= budget:
         return text
 
-    chunks = [text[i:i + REF_CHUNK_CHARS] for i in range(0, len(text), REF_CHUNK_CHARS)]
+    chunks = [text[i : i + REF_CHUNK_CHARS] for i in range(0, len(text), REF_CHUNK_CHARS)]
     terms = [t for t in _query_terms(query) if len(t) > 1]
     if not terms:
         return text[:budget]
@@ -118,7 +121,7 @@ def _query_terms(query: str) -> List[str]:
     terms: List[str] = []
     for w in words:
         if re.fullmatch(r"[\u4e00-\u9fff]+", w):
-            terms.extend(w[i:i + 2] for i in range(max(1, len(w) - 1)))
+            terms.extend(w[i : i + 2] for i in range(max(1, len(w) - 1)))
         else:
             terms.append(w)
     return terms
@@ -148,24 +151,42 @@ def is_valid_unit(kind: str, item: Dict[str, Any]) -> bool:
     return not invalid_reason(kind, item)
 
 
-def is_valid_assertion(kind: str, head: str = "", relation: str = "",
-                       tail: str = "", entities: Optional[Sequence[str]] = None,
-                       description: str = "") -> bool:
+def is_valid_assertion(
+    kind: str,
+    head: str = "",
+    relation: str = "",
+    tail: str = "",
+    entities: Optional[Sequence[str]] = None,
+    description: str = "",
+) -> bool:
     """按字段判断断言是否有效（解析阶段与执行器共用同一口径）。"""
     if kind == "hyperedge":
-        return is_valid_unit("hyperedge", {
-            "entities": list(entities or []), "description": description})
+        return is_valid_unit(
+            "hyperedge", {"entities": list(entities or []), "description": description}
+        )
     return is_valid_unit("binary", {"head": head, "tail": tail})
 
 
 __all__ = [
-    "DEFAULT_VERIFY_ITERATIONS", "DEFAULT_ENABLE_WEB_SEARCH",
-    "DEFAULT_NO_TOOL_CALL_RETRY", "NO_TOOL_CALL_RETRY_PROMPT",
-    "MODE_SUPPORT", "MODE_EXTRACTION",
-    "select_relevant", "REF_BUDGET_CHARS",
-    "JUDGMENT_SUPPORTED", "JUDGMENT_UNSUPPORTED",
-    "JUDGMENT_CORRECT", "JUDGMENT_PARTIAL", "JUDGMENT_INCORRECT", "JUDGMENT_UNKNOWN",
-    "JUDGMENTS_SUPPORT", "JUDGMENTS_EXTRACTION", "MIN_HYPEREDGE_MEMBERS",
+    "DEFAULT_VERIFY_ITERATIONS",
+    "DEFAULT_ENABLE_WEB_SEARCH",
+    "DEFAULT_NO_TOOL_CALL_RETRY",
+    "NO_TOOL_CALL_RETRY_PROMPT",
+    "MODE_SUPPORT",
+    "MODE_EXTRACTION",
+    "select_relevant",
+    "REF_BUDGET_CHARS",
+    "JUDGMENT_SUPPORTED",
+    "JUDGMENT_UNSUPPORTED",
+    "JUDGMENT_CORRECT",
+    "JUDGMENT_PARTIAL",
+    "JUDGMENT_INCORRECT",
+    "JUDGMENT_UNKNOWN",
+    "JUDGMENTS_SUPPORT",
+    "JUDGMENTS_EXTRACTION",
+    "MIN_HYPEREDGE_MEMBERS",
     "EVIDENCE_DISCIPLINE",
-    "invalid_reason", "is_valid_unit", "is_valid_assertion",
+    "invalid_reason",
+    "is_valid_unit",
+    "is_valid_assertion",
 ]

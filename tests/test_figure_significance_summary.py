@@ -5,6 +5,7 @@
 P4 vs P1 的三条「数量」项（δ = −1.00 / −0.94 / −0.94，论文正文直接引用）在摘要里
 一条都没出现。这个摘要正是写正文时会照抄的东西，漏项比报错更危险。
 """
+
 from __future__ import annotations
 
 import sys
@@ -13,8 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scripts.figure_ablation_significance import (  # noqa: E402
-    resolve_report, significant_items,
+from scripts.figures.figure_ablation_significance import (  # noqa: E402
+    resolve_report,
+    significant_items,
 )
 from tests.checker import Checker  # noqa: E402
 
@@ -48,13 +50,18 @@ def main() -> int:
 
     items = significant_items(rep, "P1")
     c.check("p_holm = 0.0 的项要出现在摘要里", len(items) == 3, items)
-    c.check("数量项在其中且 δ 按两位小数给出",
-            any("实体数量(δ=-1.00, p=0.0000)" == x for x in items), items)
-    c.check("不显著的项不出现",
-            not any("实体清晰度" in x for x in items), items)
+    c.check(
+        "数量项在其中且 δ 按两位小数给出",
+        any("实体数量(δ=-1.00, p=0.0000)" == x for x in items),
+        items,
+    )
+    c.check("不显著的项不出现", not any("实体清晰度" in x for x in items), items)
 
-    c.check("p_holm 为 None 的项被当作不显著", significant_items(rep, "P2") == [],
-            significant_items(rep, "P2"))
+    c.check(
+        "p_holm 为 None 的项被当作不显著",
+        significant_items(rep, "P2") == [],
+        significant_items(rep, "P2"),
+    )
     c.check("配置不存在时返回空表", significant_items(rep, "P9") == [])
 
     # ---- 两种落盘布局都要认 ----
@@ -65,15 +72,21 @@ def main() -> int:
         # 扁平布局
         (tdp / "sig_preprocess.json").write_text("{}", encoding="utf-8")
         got_flat = resolve_report(tdp, "sig_preprocess")
-        c.check("认得扁平布局 <dir>/sig_preprocess.json",
-                got_flat == tdp / "sig_preprocess.json", str(got_flat))
+        c.check(
+            "认得扁平布局 <dir>/sig_preprocess.json",
+            got_flat == tdp / "sig_preprocess.json",
+            str(got_flat),
+        )
         # 子目录布局（集群上的样子）
         sub = tdp / "sig_postprocess"
         sub.mkdir()
         (sub / "ablation_significance.json").write_text("{}", encoding="utf-8")
         got_nested = resolve_report(tdp, "sig_postprocess")
-        c.check("认得子目录布局 <dir>/sig_postprocess/ablation_significance.json",
-                got_nested == sub / "ablation_significance.json", str(got_nested))
+        c.check(
+            "认得子目录布局 <dir>/sig_postprocess/ablation_significance.json",
+            got_nested == sub / "ablation_significance.json",
+            str(got_nested),
+        )
         # 两种都没有 -> 明确报错，而不是静默用错文件
         try:
             resolve_report(tdp, "sig_missing")

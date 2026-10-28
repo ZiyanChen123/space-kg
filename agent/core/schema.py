@@ -21,22 +21,20 @@ class NormalizedRelation(BaseModel):
     normalized_relation: str = Field(
         default="",
         description="Normalized relation phrase, keeping the head-to-tail direction; keep "
-                    "the original wording when unsure"
+        "the original wording when unsure",
     )
 
 
 class BatchItem(BaseModel):
     index: int = Field(default=0, description="1-based index of the input relation")
     normalized_relation: str = Field(
-        default="",
-        description="Normalized relation phrase, direction preserved"
+        default="", description="Normalized relation phrase, direction preserved"
     )
 
 
 class BatchNormalizeResult(BaseModel):
     results: List[BatchItem] = Field(
-        default_factory=list,
-        description="Normalization result for each input relation"
+        default_factory=list, description="Normalization result for each input relation"
     )
 
 
@@ -68,7 +66,8 @@ Example: {{"normalized_relation": "inhibits"}}"""
 
 NORMALIZE_BATCH_PROMPT = (
     "Normalize each relation phrase below. Output a valid JSON object with a single key 'results'.\n\n"
-    + RULES + "\n\n"
+    + RULES
+    + "\n\n"
     "Relations:\n{relations_block}\n\n"
     "Return ONLY valid JSON. Do NOT include any explanation or markdown.\n"
     'Example: {{"results": [{{"index": 1, "normalized_relation": "inhibits"}}]}}'
@@ -138,8 +137,8 @@ def _merge_sources(keep: Any, drop: Any) -> None:
     else:
         keep.evidence_sentence = merged
 
-class SchemaAlignmentAgent(BaseAgent):
 
+class SchemaAlignmentAgent(BaseAgent):
     def __init__(self, llm_factory: LLMFactory, config: Dict[str, Any]):
         super().__init__(llm_factory, config, name="SchemaAlignmentAgent")
         scfg = PipelineConfig().agent_chain.get("schema_alignment", {})
@@ -147,7 +146,9 @@ class SchemaAlignmentAgent(BaseAgent):
         self.temperature = config.get("temperature", scfg.get("temperature", 0.0))
         self.timeout = config.get("timeout", scfg.get("timeout", 30.0))
         self.batch_size = int(scfg.get("batch_size", config.get("batch_size", 20)))
-        self.batch_concurrency = int(scfg.get("batch_concurrency", config.get("batch_concurrency", 3)))
+        self.batch_concurrency = int(
+            scfg.get("batch_concurrency", config.get("batch_concurrency", 3))
+        )
 
         self._stats = {"total": 0, "changed": 0, "kept": 0, "deduped": 0, "llm_calls": 0}
 
@@ -157,9 +158,11 @@ class SchemaAlignmentAgent(BaseAgent):
         keep_r: Dict[tuple, Any] = {}
         for r in relations:
             if isinstance(r, dict):
-                key = (str(r.get("head", "")).strip().lower(),
-                        str(r.get("relation", "")).strip().lower(),
-                        str(r.get("tail", "")).strip().lower())
+                key = (
+                    str(r.get("head", "")).strip().lower(),
+                    str(r.get("relation", "")).strip().lower(),
+                    str(r.get("tail", "")).strip().lower(),
+                )
             else:
                 key = (r.head.strip().lower(), r.relation.strip().lower(), r.tail.strip().lower())
             score = _r3(r)
@@ -178,9 +181,17 @@ class SchemaAlignmentAgent(BaseAgent):
         keep_h: Dict[tuple, Any] = {}
         for h in hyperedges:
             if isinstance(h, dict):
-                names = sorted({(n or "").strip().lower() for n in (h.get("entities") or []) if n and str(n).strip()})
+                names = sorted(
+                    {
+                        (n or "").strip().lower()
+                        for n in (h.get("entities") or [])
+                        if n and str(n).strip()
+                    }
+                )
             else:
-                names = sorted({(n or "").strip().lower() for n in (h.entities or []) if n and str(n).strip()})
+                names = sorted(
+                    {(n or "").strip().lower() for n in (h.entities or []) if n and str(n).strip()}
+                )
             key = tuple(names)
             if not key:
                 continue
@@ -217,25 +228,35 @@ class SchemaAlignmentAgent(BaseAgent):
             response = await self._call_llm(
                 structured_llm,
                 [
-                    SystemMessage(content="You are a biomedical relation normalization expert. Always output valid JSON."),
-                    HumanMessage(content=prompt)
+                    SystemMessage(
+                        content="You are a biomedical relation normalization expert. Always output valid JSON."
+                    ),
+                    HumanMessage(content=prompt),
                 ],
             )
 
             # 处理返回结果（可能是 Pydantic 对象或 dict）
-            if hasattr(response, 'results'):
-                results_dict = {item.index: item.normalized_relation for item in (response.results or [])}
-                return [(results_dict.get(i + 1) or r).strip() for i, (r, _h, _t) in enumerate(rows)]
+            if hasattr(response, "results"):
+                results_dict = {
+                    item.index: item.normalized_relation for item in (response.results or [])
+                }
+                return [
+                    (results_dict.get(i + 1) or r).strip() for i, (r, _h, _t) in enumerate(rows)
+                ]
 
-            if isinstance(response, dict) and 'results' in response:
+            if isinstance(response, dict) and "results" in response:
                 results_dict = {}
-                for item in response.get('results', []):
-                    if isinstance(item, dict) and 'index' in item:
-                        results_dict[item['index']] = item.get('normalized_relation', '').strip()
+                for item in response.get("results", []):
+                    if isinstance(item, dict) and "index" in item:
+                        results_dict[item["index"]] = item.get("normalized_relation", "").strip()
                 if results_dict:
-                    return [results_dict.get(i + 1, r).strip() for i, (r, _h, _t) in enumerate(rows)]
+                    return [
+                        results_dict.get(i + 1, r).strip() for i, (r, _h, _t) in enumerate(rows)
+                    ]
 
-            logger.warning(f"[{self.name}] batch normalize: no results extracted, falling back per-relation")
+            logger.warning(
+                f"[{self.name}] batch normalize: no results extracted, falling back per-relation"
+            )
             results = []
             for r, h, t in rows:
                 results.append(await self._normalize_single(r, h, t))
@@ -248,7 +269,9 @@ class SchemaAlignmentAgent(BaseAgent):
                 results.append(await self._normalize_single(r, h, t))
             return results
 
-    async def _normalize_single(self, relation: str, head_type: str = "", tail_type: str = "") -> str:
+    async def _normalize_single(
+        self, relation: str, head_type: str = "", tail_type: str = ""
+    ) -> str:
         if not relation or not relation.strip():
             return relation
 
@@ -264,18 +287,20 @@ class SchemaAlignmentAgent(BaseAgent):
             response = await self._call_llm(
                 structured_llm,
                 [
-                    SystemMessage(content="You are a biomedical relation normalization expert. Always output valid JSON."),
-                    HumanMessage(content=prompt)
+                    SystemMessage(
+                        content="You are a biomedical relation normalization expert. Always output valid JSON."
+                    ),
+                    HumanMessage(content=prompt),
                 ],
             )
 
-            if hasattr(response, 'normalized_relation'):
+            if hasattr(response, "normalized_relation"):
                 result = (response.normalized_relation or "").strip()
                 if result:
                     return result
 
-            if isinstance(response, dict) and 'normalized_relation' in response:
-                result = response.get('normalized_relation', "").strip()
+            if isinstance(response, dict) and "normalized_relation" in response:
+                result = response.get("normalized_relation", "").strip()
                 if result:
                     return result
 
@@ -283,14 +308,16 @@ class SchemaAlignmentAgent(BaseAgent):
             if isinstance(response, str):
                 try:
                     data = json.loads(response)
-                    if isinstance(data, dict) and 'normalized_relation' in data:
-                        result = data['normalized_relation'].strip()
+                    if isinstance(data, dict) and "normalized_relation" in data:
+                        result = data["normalized_relation"].strip()
                         if result:
                             return result
                 except json.JSONDecodeError:
                     pass
 
-            logger.warning(f"[{self.name}] single normalize: could not extract result, keeping original: {cleaned}")
+            logger.warning(
+                f"[{self.name}] single normalize: could not extract result, keeping original: {cleaned}"
+            )
             return cleaned
 
         except Exception as e:
@@ -322,9 +349,10 @@ class SchemaAlignmentAgent(BaseAgent):
                     pbar.update(1)
 
         if pending:
+
             def _chunks(lst, n):
                 for i in range(0, len(lst), n):
-                    yield lst[i:i + n]
+                    yield lst[i : i + n]
 
             async def process_group(group):
                 async with semaphore:
@@ -373,4 +401,3 @@ class SchemaAlignmentAgent(BaseAgent):
             b["relation"] = norm
         else:
             b.relation = norm
-

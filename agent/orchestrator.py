@@ -22,6 +22,7 @@ from .config import PipelineConfig
 from .logging_utils import silence_noisy_libs
 from .core.resolution import ConflictResolutionAgent
 from .core.verdict_cache import get_verdict_cache
+from src.kgstore import SQLiteKGStore, is_db_path, load_kg
 
 if TYPE_CHECKING:
     from .base_agent import BaseAgent as BaseAgentType
@@ -82,7 +83,6 @@ def _ensure_registry():
 
 
 class KGOrchestrator:
-
     def __init__(
         self,
         kg_global_path: str = None,
@@ -96,7 +96,7 @@ class KGOrchestrator:
         self.agent_sequence: List[str] = []
 
         if kg_global_path is None:
-            kg_global_path = os.getenv("KG_GLOBAL_PATH", "data/final/kg_global.json")
+            kg_global_path = os.getenv("KG_GLOBAL_PATH") or str(self.config.path("final_kg"))
         self.kg_global_path = Path(kg_global_path)
         self._global_kg: Dict[str, Any] = {
             "knowledge_nodes": [],
@@ -122,8 +122,10 @@ class KGOrchestrator:
         # cache/embeddings/embeddings.json，而「只命中单篇缓存」的重建场景
         # （100 篇 × 每篇一个 orchestrator）根本用不到任何智能体。
         # 真正需要时由 _ensure_agents() 构造，见 run_pipeline / _run_global_dedup。
-        logger.info(f"KGOrchestrator initialized: global_kg={self.kg_global_path}, "
-                    f"strict_mode={self._strict_mode}（智能体按需构造）")
+        logger.info(
+            f"KGOrchestrator initialized: global_kg={self.kg_global_path}, "
+            f"strict_mode={self._strict_mode}（智能体按需构造）"
+        )
 
     def _ensure_agents(self) -> None:
         """按需构造智能体集合（幂等）。"""
@@ -133,8 +135,7 @@ class KGOrchestrator:
     def _load_global_kg(self):
         if self.kg_global_path.exists():
             try:
-                with open(self.kg_global_path, "r", encoding="utf-8") as f:
-                    self._global_kg = json.load(f)
+                self._global_kg = load_kg(self.kg_global_path)
                 self._global_kg_loaded = True
             except Exception as e:
                 logger.warning(f"Failed to load global KG: {e}")
@@ -159,8 +160,12 @@ class KGOrchestrator:
         # 导致同一篇文档在 12 个消融配置下的多份缓存无法区分，原文回溯失效。
         self._stamp_global_metadata()
         try:
-            with open(self.kg_global_path, "w", encoding="utf-8") as f:
-                json.dump(self._global_kg, f, ensure_ascii=False, indent=2)
+            if is_db_path(self.kg_global_path):
+                with SQLiteKGStore(self.kg_global_path) as store:
+                    store.replace_all(self._global_kg)
+            else:
+                with open(self.kg_global_path, "w", encoding="utf-8") as f:
+                    json.dump(self._global_kg, f, ensure_ascii=False, indent=2)
         except Exception as e:
             logger.warning(f"Failed to save global KG: {e}")
 
@@ -208,8 +213,17 @@ class KGOrchestrator:
     #: cache stores; the run-control keys (mode, ablation flags, ...) are owned by
     #: run_pipeline and must never be restored from a cache file.
     _DOCUMENT_METADATA_KEYS = (
-        "input_path", "text_length", "file_type", "llm_metadata", "llm_doi",
-        "title", "authors", "journal", "pub_date", "doi", "abstract",
+        "input_path",
+        "text_length",
+        "file_type",
+        "llm_metadata",
+        "llm_doi",
+        "title",
+        "authors",
+        "journal",
+        "pub_date",
+        "doi",
+        "abstract",
     )
 
     def _get_stage_files(self, stem: str) -> Dict[str, Path]:
@@ -220,9 +234,11 @@ class KGOrchestrator:
             "chunks": self.config.path("processed_chunks") / f"{stem}{suffix}_chunks.json",
             "summaries": self.config.path("processed_summaries") / f"{stem}{suffix}_summaries.json",
             "entities": self.config.path("processed_entities") / f"{stem}{suffix}_entities.json",
-            "normalized": self.config.path("processed_normalized") / f"{stem}{suffix}_entities_normalized.json",
+            "normalized": self.config.path("processed_normalized")
+            / f"{stem}{suffix}_entities_normalized.json",
             "annotated": self.config.path("processed_annotated") / f"{stem}{suffix}_annotated.json",
-            "binary_relations": self.config.path("processed_binary") / f"{stem}{suffix}_binary.json",
+            "binary_relations": self.config.path("processed_binary")
+            / f"{stem}{suffix}_binary.json",
             "hyperedges": self.config.path("processed_hyper") / f"{stem}{suffix}_hyper.json",
             "kg": self.config.path("final") / f"{stem}{suffix}_kg.json",
         }
@@ -248,9 +264,7 @@ class KGOrchestrator:
         except Exception as e:
             logger.warning(f"Failed to save stage result to {file_path}: {e}")
 
-    def _load_stage_result(
-        self, file_path: Path, stage_name: str, io: IntermediateOutput
-    ) -> bool:
+    def _load_stage_result(self, file_path: Path, stage_name: str, io: IntermediateOutput) -> bool:
         if not file_path.exists():
             return False
 
@@ -501,18 +515,24 @@ class KGOrchestrator:
         }
 
         if name == "ingestion":
-            agent_cfg["extract_llm_metadata"] = self.config._cfg.get(
-                "ingestion", {}
-            ).get("llm_metadata", True)
+            agent_cfg["extract_llm_metadata"] = self.config._cfg.get("ingestion", {}).get(
+                "llm_metadata", True
+            )
 
         if name == "annotator":
             if position == "pre_extraction":
                 agent_cfg["mode"] = "pre_extraction"
-                agent_cfg["enable_pubtator"] = self.config._cfg.get("pubtator", {}).get("enable", True)
-                agent_cfg["enable_bioportal"] = self.config._cfg.get("bioportal", {}).get("enable", True)
+                agent_cfg["enable_pubtator"] = self.config._cfg.get("pubtator", {}).get(
+                    "enable", True
+                )
+                agent_cfg["enable_bioportal"] = self.config._cfg.get("bioportal", {}).get(
+                    "enable", True
+                )
                 agent_cfg["pubtator_proxy"] = self.config._cfg.get("pubtator", {}).get("proxy")
                 agent_cfg["bioportal_proxy"] = self.config._cfg.get("bioportal", {}).get("proxy")
-                agent_cfg["bioportal_api_key"] = self.config._cfg.get("bioportal", {}).get("api_key")
+                agent_cfg["bioportal_api_key"] = self.config._cfg.get("bioportal", {}).get(
+                    "api_key"
+                )
                 agent_cfg["max_concurrent_requests"] = 3
                 agent_cfg["api_timeout"] = 30.0
             elif position == "post_extraction":
@@ -529,19 +549,28 @@ class KGOrchestrator:
             agent_cfg["medium_threshold"] = ac.get("medium_threshold", 0.35)
             agent_cfg["max_correction_attempts"] = ac.get("max_correction_attempts", 2)
             agent_cfg["max_concurrent"] = ac.get("max_concurrent", 4)
-            agent_cfg["signal_weights"] = ac.get("signal_weights", {
-                "llm": 0.40,
-                "evidence": 0.25,
-                "type_match": 0.20,
-                "relation_clarity": 0.15,
-            })
+            agent_cfg["signal_weights"] = ac.get(
+                "signal_weights",
+                {
+                    "llm": 0.40,
+                    "evidence": 0.25,
+                    "type_match": 0.20,
+                    "relation_clarity": 0.15,
+                },
+            )
 
         elif name == "dedup":
             agent_cfg["kg_global_path"] = str(self.kg_global_path)
             dd_cfg = self.config.deduplication
-            agent_cfg["entity_similarity_threshold"] = dd_cfg.get("entity_similarity_threshold", 0.9)
-            agent_cfg["binary_similarity_threshold"] = dd_cfg.get("binary_similarity_threshold", 0.85)
-            agent_cfg["hyperedge_similarity_threshold"] = dd_cfg.get("hyperedge_similarity_threshold", 0.85)
+            agent_cfg["entity_similarity_threshold"] = dd_cfg.get(
+                "entity_similarity_threshold", 0.9
+            )
+            agent_cfg["binary_similarity_threshold"] = dd_cfg.get(
+                "binary_similarity_threshold", 0.85
+            )
+            agent_cfg["hyperedge_similarity_threshold"] = dd_cfg.get(
+                "hyperedge_similarity_threshold", 0.85
+            )
             agent_cfg["use_embedding"] = dd_cfg.get("use_embedding", True)
             agent_cfg["embedding_model"] = dd_cfg.get("embedding_model", "BAAI/bge-m3")
             agent_cfg["max_candidates"] = dd_cfg.get("max_candidates", 200)
@@ -549,7 +578,9 @@ class KGOrchestrator:
             agent_cfg["entity_max_group_size"] = dd_cfg.get("entity_max_group_size", 30)
             agent_cfg["binary_max_group_size"] = dd_cfg.get("binary_max_group_size", 30)
             agent_cfg["hyperedge_max_group_size"] = dd_cfg.get("hyperedge_max_group_size", 30)
-            agent_cfg["use_global_conflict_resolution"] = dd_cfg.get("use_global_conflict_resolution", True)
+            agent_cfg["use_global_conflict_resolution"] = dd_cfg.get(
+                "use_global_conflict_resolution", True
+            )
 
         elif name == "entity_extraction":
             ee_cfg = self.config.entity_extraction
@@ -636,7 +667,9 @@ class KGOrchestrator:
         io.entities = [KGEntity.from_dict(e) if isinstance(e, dict) else e for e in entities]
 
         binary = self._global_kg.get("binary_relations", [])
-        io.binary_relations = [BinaryRelation.from_dict(b) if isinstance(b, dict) else b for b in binary]
+        io.binary_relations = [
+            BinaryRelation.from_dict(b) if isinstance(b, dict) else b for b in binary
+        ]
 
         hyper = self._global_kg.get("hyperedges", [])
         io.hyperedges = [Hyperedge.from_dict(h) if isinstance(h, dict) else h for h in hyper]
@@ -649,12 +682,16 @@ class KGOrchestrator:
                 e.to_dict() if hasattr(e, "to_dict") else e for e in merged_nodes
             ]
 
-        binary_result = result.final_binary or result.aligned_binary or result.binary_relations or []
+        binary_result = (
+            result.final_binary or result.aligned_binary or result.binary_relations or []
+        )
         self._global_kg["binary_relations"] = [
             b.to_dict() if hasattr(b, "to_dict") else b for b in binary_result
         ]
 
-        hyper_result = result.final_hyperedges or result.aligned_hyperedges or result.hyperedges or []
+        hyper_result = (
+            result.final_hyperedges or result.aligned_hyperedges or result.hyperedges or []
+        )
         self._global_kg["hyperedges"] = [
             h.to_dict() if hasattr(h, "to_dict") else h for h in hyper_result
         ]
@@ -670,29 +707,40 @@ class KGOrchestrator:
 
         if mode != "skip":
             use_llm = mode == "llm"
-            logger.info(f"[Orchestrator] Running standalone global conflict resolution "
-                        f"(use_llm={use_llm}) on merged KG...")
+            logger.info(
+                f"[Orchestrator] Running standalone global conflict resolution "
+                f"(use_llm={use_llm}) on merged KG..."
+            )
             binary_list = self._global_kg.get("binary_relations", [])
             if binary_list:
                 try:
-                    binary_objs = [BinaryRelation.from_dict(b) if isinstance(b, dict) else b for b in binary_list]
+                    binary_objs = [
+                        BinaryRelation.from_dict(b) if isinstance(b, dict) else b
+                        for b in binary_list
+                    ]
                     resolved = await ConflictResolutionAgent.resolve_globally(
                         binary_objs, self.llm_factory, use_llm=use_llm
                     )
                     self._global_kg["binary_relations"] = [b.to_dict() for b in resolved]
                 except Exception as e:
-                    logger.warning(f"[Orchestrator] Global conflict resolution for binary failed: {e}")
+                    logger.warning(
+                        f"[Orchestrator] Global conflict resolution for binary failed: {e}"
+                    )
 
             hyper_list = self._global_kg.get("hyperedges", [])
             if hyper_list:
                 try:
-                    hyper_objs = [Hyperedge.from_dict(h) if isinstance(h, dict) else h for h in hyper_list]
+                    hyper_objs = [
+                        Hyperedge.from_dict(h) if isinstance(h, dict) else h for h in hyper_list
+                    ]
                     resolved = await ConflictResolutionAgent.resolve_hyperedges_globally(
                         hyper_objs, self.llm_factory, use_llm=use_llm
                     )
                     self._global_kg["hyperedges"] = [h.to_dict() for h in resolved]
                 except Exception as e:
-                    logger.warning(f"[Orchestrator] Global conflict resolution for hyperedges failed: {e}")
+                    logger.warning(
+                        f"[Orchestrator] Global conflict resolution for hyperedges failed: {e}"
+                    )
 
         verdict_cache.save()
         metadata = self._global_kg.setdefault("metadata", {})
@@ -712,7 +760,9 @@ class KGOrchestrator:
         self._ensure_agents()
         dedup_agent = self.agents.get("dedup")
         if dedup_agent is None:
-            raise RuntimeError("DedupAgent 不可用（agent.chain.dedup.enabled=false？），无法保证拼装口径")
+            raise RuntimeError(
+                "DedupAgent 不可用（agent.chain.dedup.enabled=false？），无法保证拼装口径"
+            )
         dedup_agent.assert_embeddings_ready()
 
     def _build_result(self, io: IntermediateOutput) -> Dict:
@@ -775,15 +825,16 @@ class KGOrchestrator:
 
         if not io.entities:
             raise RuntimeError(
-                f"Phase 1 validation failed: no entities extracted. "
-                f"Segments: {len(io.segments)}"
+                f"Phase 1 validation failed: no entities extracted. Segments: {len(io.segments)}"
             )
 
-        logger.info(f"[Pipeline] Phase 1 validation passed: "
-                   f"text={len(io.raw_text)} chars, "
-                   f"segments={len(io.segments)}, "
-                   f"relevant={len(io.relevant_segments)}, "
-                   f"entities={len(io.entities)}")
+        logger.info(
+            f"[Pipeline] Phase 1 validation passed: "
+            f"text={len(io.raw_text)} chars, "
+            f"segments={len(io.segments)}, "
+            f"relevant={len(io.relevant_segments)}, "
+            f"entities={len(io.entities)}"
+        )
 
     def _validate_phase2(self, io: IntermediateOutput):
         entities_exist = len(io.entities) > 0 or len(io.normalized_entities) > 0
@@ -802,10 +853,12 @@ class KGOrchestrator:
             )
             return
 
-        logger.info(f"[Pipeline] Phase 2 validation passed: "
-                   f"entities={len(io.entities)}, "
-                   f"binary={len(io.binary_relations)}, "
-                   f"hyper={len(io.hyperedges)}")
+        logger.info(
+            f"[Pipeline] Phase 2 validation passed: "
+            f"entities={len(io.entities)}, "
+            f"binary={len(io.binary_relations)}, "
+            f"hyper={len(io.hyperedges)}"
+        )
 
     async def run_pipeline(
         self,
@@ -842,7 +895,7 @@ class KGOrchestrator:
             kg_file = stage_files.get("kg")
             if kg_file and kg_file.exists() and self._is_cache_valid(kg_file, min_entries=1):
                 try:
-                    with open(kg_file, 'r', encoding='utf-8') as f:
+                    with open(kg_file, "r", encoding="utf-8") as f:
                         kg_data = json.load(f)
                     logger.info(f"SKIPPED (kg exists): {Path(input_path).name}")
                     return kg_data
@@ -879,7 +932,7 @@ class KGOrchestrator:
                 "no_annotator": no_annotator,
                 "skipped": False,
                 "skip_reason": "",
-                "doi": Path(input_path).stem.replace('_', '/'),
+                "doi": Path(input_path).stem.replace("_", "/"),
             },
         )
 
@@ -899,11 +952,13 @@ class KGOrchestrator:
             if not no_summarizer and "summarizer" in self.agents:
                 pre_agents.append("summarizer")
 
-            pre_agents.extend([
-                "entity_extraction",
-                "normalization",
-                "annotator_post",
-            ])
+            pre_agents.extend(
+                [
+                    "entity_extraction",
+                    "normalization",
+                    "annotator_post",
+                ]
+            )
 
             skip_post_annotator = False
 
@@ -924,12 +979,17 @@ class KGOrchestrator:
                 if name in stage_map and not force:
                     key, stage = stage_map[name]
                     cache = stage_files.get(key)
-                    loaded = bool(cache) and self._is_cache_valid(cache, min_entries=1) \
+                    loaded = (
+                        bool(cache)
+                        and self._is_cache_valid(cache, min_entries=1)
                         and self._load_stage_result(cache, stage, io)
+                    )
                     if loaded:
                         if name in ("entity_extraction", "normalization"):
                             skip_post_annotator = True
-                            logger.info(f"[Orchestrator] Skipping post-annotator due to cache: {name}")
+                            logger.info(
+                                f"[Orchestrator] Skipping post-annotator due to cache: {name}"
+                            )
                         elif name == "chunker" and not io.relevant_segments and io.segments:
                             logger.warning(
                                 f"[Pipeline] Cached chunks but no relevant segments "
@@ -947,7 +1007,7 @@ class KGOrchestrator:
                 t_a = time.time()
                 io = await agent.process(io)
 
-                if hasattr(agent, 'get_token_usage'):
+                if hasattr(agent, "get_token_usage"):
                     token_usage = agent.get_token_usage()
                     io.total_tokens += token_usage.get("total", 0)
                     if io.agent_log:
@@ -1000,18 +1060,18 @@ class KGOrchestrator:
                         {"entities": [e.to_dict() for e in io.normalized_entities]},
                     )
 
-                logger.info(f"  {name} completed in {time.time()-t_a:.2f}s")
+                logger.info(f"  {name} completed in {time.time() - t_a:.2f}s")
 
             if not skip_post_annotator and "annotator_post" in self.agents:
                 t_a = time.time()
                 io = await self.agents["annotator_post"].process(io)
-                if hasattr(self.agents["annotator_post"], 'get_token_usage'):
+                if hasattr(self.agents["annotator_post"], "get_token_usage"):
                     token_usage = self.agents["annotator_post"].get_token_usage()
                     io.total_tokens += token_usage.get("total", 0)
                     if io.agent_log:
                         io.agent_log[-1]["tokens"] = token_usage
                     self.agents["annotator_post"].reset_token_usage()
-                logger.info(f"  annotator_post completed in {time.time()-t_a:.2f}s")
+                logger.info(f"  annotator_post completed in {time.time() - t_a:.2f}s")
             elif skip_post_annotator:
                 logger.info("[Orchestrator] Skipped annotator_post (data loaded from cache)")
 
@@ -1032,10 +1092,16 @@ class KGOrchestrator:
             if not force:
                 b_cache = stage_files.get("binary_relations")
                 h_cache = stage_files.get("hyperedges")
-                b_ok = bool(b_cache) and self._is_cache_valid(b_cache, min_entries=1) \
+                b_ok = (
+                    bool(b_cache)
+                    and self._is_cache_valid(b_cache, min_entries=1)
                     and self._load_stage_result(b_cache, "binary_relations", io)
-                h_ok = bool(h_cache) and self._is_cache_valid(h_cache, min_entries=1) \
+                )
+                h_ok = (
+                    bool(h_cache)
+                    and self._is_cache_valid(h_cache, min_entries=1)
                     and self._load_stage_result(h_cache, "hyperedges", io)
+                )
                 if b_ok or h_ok:
                     relations_from_cache = True
                     logger.info(
@@ -1048,50 +1114,58 @@ class KGOrchestrator:
                 logger.info("[Orchestrator] Skipped relation_extraction (loaded from cache)")
             else:
                 io = await rel_agent.process(io)
-                if hasattr(rel_agent, 'get_token_usage'):
+                if hasattr(rel_agent, "get_token_usage"):
                     token_usage = rel_agent.get_token_usage()
                     io.total_tokens += token_usage.get("total", 0)
                     if io.agent_log:
                         io.agent_log[-1]["tokens"] = token_usage
                     rel_agent.reset_token_usage()
-                logger.info(f"  relation_extraction (initial) completed in {time.time()-t_a:.2f}s")
+                logger.info(
+                    f"  relation_extraction (initial) completed in {time.time() - t_a:.2f}s"
+                )
 
                 if schema_agent is not None:
                     t_a = time.time()
                     io = await schema_agent.process(io)
-                    if hasattr(schema_agent, 'get_token_usage'):
+                    if hasattr(schema_agent, "get_token_usage"):
                         token_usage = schema_agent.get_token_usage()
                         io.total_tokens += token_usage.get("total", 0)
                         if io.agent_log:
                             io.agent_log[-1]["tokens"] = token_usage
                         schema_agent.reset_token_usage()
-                    logger.info(f"  schema_alignment (initial) completed in {time.time()-t_a:.2f}s")
+                    logger.info(
+                        f"  schema_alignment (initial) completed in {time.time() - t_a:.2f}s"
+                    )
 
                 # 落盘关系阶段输出（抽取 + 规范化之后）
                 self._save_stage_result(
                     stage_files["binary_relations"],
-                    {"binary_relations": [
-                        b.to_dict() if hasattr(b, "to_dict") else b
-                        for b in (io.aligned_binary or io.binary_relations or [])
-                    ]},
+                    {
+                        "binary_relations": [
+                            b.to_dict() if hasattr(b, "to_dict") else b
+                            for b in (io.aligned_binary or io.binary_relations or [])
+                        ]
+                    },
                 )
                 self._save_stage_result(
                     stage_files["hyperedges"],
-                    {"hyperedges": [
-                        h.to_dict() if hasattr(h, "to_dict") else h
-                        for h in (io.aligned_hyperedges or io.hyperedges or [])
-                    ]},
+                    {
+                        "hyperedges": [
+                            h.to_dict() if hasattr(h, "to_dict") else h
+                            for h in (io.aligned_hyperedges or io.hyperedges or [])
+                        ]
+                    },
                 )
 
             t_a = time.time()
             io = await evaluator.process(io)
-            if hasattr(evaluator, 'get_token_usage'):
+            if hasattr(evaluator, "get_token_usage"):
                 token_usage = evaluator.get_token_usage()
                 io.total_tokens += token_usage.get("total", 0)
                 if io.agent_log:
                     io.agent_log[-1]["tokens"] = token_usage
                 evaluator.reset_token_usage()
-            logger.info(f"  evaluator (initial) completed in {time.time()-t_a:.2f}s")
+            logger.info(f"  evaluator (initial) completed in {time.time() - t_a:.2f}s")
 
             self._validate_phase1(io)
 
@@ -1111,7 +1185,9 @@ class KGOrchestrator:
                         logger.info(f"  Chunk {chunk_id} is low quality: overall={overall:.3f}")
 
                 if low_quality_chunks:
-                    logger.info(f"[Pipeline] Found {len(low_quality_chunks)} low-quality chunks, re-extracting...")
+                    logger.info(
+                        f"[Pipeline] Found {len(low_quality_chunks)} low-quality chunks, re-extracting..."
+                    )
 
                     diagnosis_lines = []
                     for chunk_id in low_quality_chunks:
@@ -1121,100 +1197,123 @@ class KGOrchestrator:
                             f"entity_avg={q.get('entity_avg', 0):.2f}, "
                             f"relation_avg={q.get('relation_avg', 0):.2f}"
                         )
-                    diagnosis = "Previous extraction had low quality for the following chunks:\n" + "\n".join(diagnosis_lines)
+                    diagnosis = (
+                        "Previous extraction had low quality for the following chunks:\n"
+                        + "\n".join(diagnosis_lines)
+                    )
                     diagnosis += "\nPlease re-extract entities and relations with higher precision. Focus on: 1) accurate entity types, 2) clear evidence sentences, 3) specific relation verbs."
 
                     entity_agent = self.agents.get("entity_extraction")
-                    if entity_agent and hasattr(entity_agent, 'set_diagnosis'):
+                    if entity_agent and hasattr(entity_agent, "set_diagnosis"):
                         entity_agent.set_diagnosis(diagnosis)
-                    if hasattr(rel_agent, 'set_diagnosis'):
+                    if hasattr(rel_agent, "set_diagnosis"):
                         rel_agent.set_diagnosis(diagnosis)
 
                     if entity_agent:
                         t_a = time.time()
-                        io = await entity_agent.process(io, target_chunk_ids=low_quality_chunks, diagnosis=diagnosis)
-                        if hasattr(entity_agent, 'get_token_usage'):
+                        io = await entity_agent.process(
+                            io, target_chunk_ids=low_quality_chunks, diagnosis=diagnosis
+                        )
+                        if hasattr(entity_agent, "get_token_usage"):
                             token_usage = entity_agent.get_token_usage()
                             io.total_tokens += token_usage.get("total", 0)
                             if io.agent_log:
                                 io.agent_log[-1]["tokens"] = token_usage
                             entity_agent.reset_token_usage()
-                        logger.info(f"  entity_extraction (block re-run) completed in {time.time()-t_a:.2f}s")
+                        logger.info(
+                            f"  entity_extraction (block re-run) completed in {time.time() - t_a:.2f}s"
+                        )
 
                     norm_agent = self.agents.get("normalization")
                     if norm_agent is not None:
-                        logger.info("[Orchestrator] Re-normalizing all entities after block re-extraction...")
+                        logger.info(
+                            "[Orchestrator] Re-normalizing all entities after block re-extraction..."
+                        )
                         t_a = time.time()
                         io = await norm_agent.process(io)
-                        if hasattr(norm_agent, 'get_token_usage'):
+                        if hasattr(norm_agent, "get_token_usage"):
                             token_usage = norm_agent.get_token_usage()
                             io.total_tokens += token_usage.get("total", 0)
                             if io.agent_log:
                                 io.agent_log[-1]["tokens"] = token_usage
                             norm_agent.reset_token_usage()
-                        logger.info(f"  normalization (re-run) completed in {time.time()-t_a:.2f}s")
+                        logger.info(
+                            f"  normalization (re-run) completed in {time.time() - t_a:.2f}s"
+                        )
                     else:
-                        logger.warning("[Orchestrator] Normalization agent not available, skipping re-normalization")
+                        logger.warning(
+                            "[Orchestrator] Normalization agent not available, skipping re-normalization"
+                        )
 
                     t_a = time.time()
-                    io = await rel_agent.process(io, target_chunk_ids=low_quality_chunks, diagnosis=diagnosis)
-                    if hasattr(rel_agent, 'get_token_usage'):
+                    io = await rel_agent.process(
+                        io, target_chunk_ids=low_quality_chunks, diagnosis=diagnosis
+                    )
+                    if hasattr(rel_agent, "get_token_usage"):
                         token_usage = rel_agent.get_token_usage()
                         io.total_tokens += token_usage.get("total", 0)
                         if io.agent_log:
                             io.agent_log[-1]["tokens"] = token_usage
                         rel_agent.reset_token_usage()
-                    logger.info(f"  relation_extraction (block re-run) completed in {time.time()-t_a:.2f}s")
+                    logger.info(
+                        f"  relation_extraction (block re-run) completed in {time.time() - t_a:.2f}s"
+                    )
 
                     if schema_agent is not None:
                         t_a = time.time()
                         io = await schema_agent.process(io)
-                        if hasattr(schema_agent, 'get_token_usage'):
+                        if hasattr(schema_agent, "get_token_usage"):
                             token_usage = schema_agent.get_token_usage()
                             io.total_tokens += token_usage.get("total", 0)
                             if io.agent_log:
                                 io.agent_log[-1]["tokens"] = token_usage
                             schema_agent.reset_token_usage()
-                        logger.info(f"  schema_alignment (block re-run) completed in {time.time()-t_a:.2f}s")
+                        logger.info(
+                            f"  schema_alignment (block re-run) completed in {time.time() - t_a:.2f}s"
+                        )
 
                     t_a = time.time()
                     io = await evaluator.process(io)
-                    if hasattr(evaluator, 'get_token_usage'):
+                    if hasattr(evaluator, "get_token_usage"):
                         token_usage = evaluator.get_token_usage()
                         io.total_tokens += token_usage.get("total", 0)
                         if io.agent_log:
                             io.agent_log[-1]["tokens"] = token_usage
                         evaluator.reset_token_usage()
-                    logger.info(f"  evaluator (block re-run) completed in {time.time()-t_a:.2f}s")
+                    logger.info(f"  evaluator (block re-run) completed in {time.time() - t_a:.2f}s")
 
-                    if entity_agent and hasattr(entity_agent, 'clear_diagnosis'):
+                    if entity_agent and hasattr(entity_agent, "clear_diagnosis"):
                         entity_agent.clear_diagnosis()
-                    if hasattr(rel_agent, 'clear_diagnosis'):
+                    if hasattr(rel_agent, "clear_diagnosis"):
                         rel_agent.clear_diagnosis()
 
                     block_iterations += 1
                 else:
-                    logger.info("[Pipeline] All chunks have acceptable quality, skipping block-level correction.")
+                    logger.info(
+                        "[Pipeline] All chunks have acceptable quality, skipping block-level correction."
+                    )
 
             if enable_correction:
                 logger.info("[Pipeline] Starting OBJECT-LEVEL correction (rewrite/delete)...")
 
                 t_a = time.time()
                 io = await evaluator.process(io)
-                if hasattr(evaluator, 'get_token_usage'):
+                if hasattr(evaluator, "get_token_usage"):
                     token_usage = evaluator.get_token_usage()
                     io.total_tokens += token_usage.get("total", 0)
                     if io.agent_log:
                         io.agent_log[-1]["tokens"] = token_usage
                     evaluator.reset_token_usage()
-                logger.info(f"  evaluator (object-level) completed in {time.time()-t_a:.2f}s")
+                logger.info(f"  evaluator (object-level) completed in {time.time() - t_a:.2f}s")
 
                 eval_stats = io.metadata.get("evaluation_stats", {})
                 medium_count = eval_stats.get("medium", 0)
                 if medium_count > 0:
-                    logger.info(f"[Pipeline] {medium_count} medium items remaining, running second object-level correction...")
+                    logger.info(
+                        f"[Pipeline] {medium_count} medium items remaining, running second object-level correction..."
+                    )
                     io = await evaluator.process(io)
-                    if hasattr(evaluator, 'get_token_usage'):
+                    if hasattr(evaluator, "get_token_usage"):
                         token_usage = evaluator.get_token_usage()
                         io.total_tokens += token_usage.get("total", 0)
                         if io.agent_log:
@@ -1223,18 +1322,24 @@ class KGOrchestrator:
 
                 norm_agent = self.agents.get("normalization")
                 if norm_agent is not None:
-                    logger.info("[Orchestrator] Re-normalizing entities after object-level corrections...")
+                    logger.info(
+                        "[Orchestrator] Re-normalizing entities after object-level corrections..."
+                    )
                     t_a = time.time()
                     io = await norm_agent.process(io)
-                    if hasattr(norm_agent, 'get_token_usage'):
+                    if hasattr(norm_agent, "get_token_usage"):
                         token_usage = norm_agent.get_token_usage()
                         io.total_tokens += token_usage.get("total", 0)
                         if io.agent_log:
                             io.agent_log[-1]["tokens"] = token_usage
                         norm_agent.reset_token_usage()
-                    logger.info(f"  normalization (final refresh) completed in {time.time()-t_a:.2f}s")
+                    logger.info(
+                        f"  normalization (final refresh) completed in {time.time() - t_a:.2f}s"
+                    )
                 else:
-                    logger.warning("[Orchestrator] Normalization agent not available, skipping final refresh")
+                    logger.warning(
+                        "[Orchestrator] Normalization agent not available, skipping final refresh"
+                    )
 
             else:
                 logger.info("  Correction disabled: single pass, no iterative refinement")
@@ -1247,13 +1352,15 @@ class KGOrchestrator:
                     logger.info("[Orchestrator] Running dedup on single paper result...")
                     try:
                         io = await dedup_agent.process(io, no_conflict=True)
-                        if hasattr(dedup_agent, 'get_token_usage'):
+                        if hasattr(dedup_agent, "get_token_usage"):
                             token_usage = dedup_agent.get_token_usage()
                             io.total_tokens += token_usage.get("total", 0)
                             if io.agent_log:
                                 io.agent_log[-1]["tokens"] = token_usage
                             dedup_agent.reset_token_usage()
-                        logger.info(f"[Orchestrator] Dedup completed: {len(io.deduplication_map)} merges")
+                        logger.info(
+                            f"[Orchestrator] Dedup completed: {len(io.deduplication_map)} merges"
+                        )
                     except Exception as e:
                         logger.warning(f"[Orchestrator] Dedup failed: {e}")
             else:
@@ -1275,7 +1382,9 @@ class KGOrchestrator:
                         io.final_binary = resolved_binary
                         io.aligned_binary = resolved_binary
                         io.binary_relations = resolved_binary
-                        logger.info(f"[Orchestrator] Conflict resolution completed for {len(resolved_binary)} binary relations")
+                        logger.info(
+                            f"[Orchestrator] Conflict resolution completed for {len(resolved_binary)} binary relations"
+                        )
                     except Exception as e:
                         logger.warning(f"[Orchestrator] Conflict resolution failed for binary: {e}")
 
@@ -1287,12 +1396,20 @@ class KGOrchestrator:
                         io.final_hyperedges = resolved_hyper
                         io.aligned_hyperedges = resolved_hyper
                         io.hyperedges = resolved_hyper
-                        logger.info(f"[Orchestrator] Conflict resolution completed for {len(resolved_hyper)} hyperedges")
+                        logger.info(
+                            f"[Orchestrator] Conflict resolution completed for {len(resolved_hyper)} hyperedges"
+                        )
                     except Exception as e:
-                        logger.warning(f"[Orchestrator] Conflict resolution failed for hyperedges: {e}")
+                        logger.warning(
+                            f"[Orchestrator] Conflict resolution failed for hyperedges: {e}"
+                        )
 
-                binary_after = len(io.final_binary or io.aligned_binary or io.binary_relations or [])
-                hyper_after = len(io.final_hyperedges or io.aligned_hyperedges or io.hyperedges or [])
+                binary_after = len(
+                    io.final_binary or io.aligned_binary or io.binary_relations or []
+                )
+                hyper_after = len(
+                    io.final_hyperedges or io.aligned_hyperedges or io.hyperedges or []
+                )
 
                 conflict_stats = {
                     "binary_candidates": binary_before,
@@ -1301,8 +1418,10 @@ class KGOrchestrator:
                     "hyperedge_discarded": max(0, hyper_before - hyper_after),
                 }
                 io.metadata["conflict_stats"] = conflict_stats
-                logger.info(f"[Orchestrator] Conflict stats: binary {conflict_stats['binary_discarded']}/{conflict_stats['binary_candidates']} discarded, "
-                           f"hyperedge {conflict_stats['hyperedge_discarded']}/{conflict_stats['hyperedge_candidates']} discarded")
+                logger.info(
+                    f"[Orchestrator] Conflict stats: binary {conflict_stats['binary_discarded']}/{conflict_stats['binary_candidates']} discarded, "
+                    f"hyperedge {conflict_stats['hyperedge_discarded']}/{conflict_stats['hyperedge_candidates']} discarded"
+                )
             else:
                 logger.info("[Orchestrator] Conflict resolution disabled by ablation flag")
 
@@ -1331,7 +1450,7 @@ class KGOrchestrator:
                 ) from e
             logger.error(f"Pipeline FAILED: {e}")
             raise
-        
+
     def run_sync(
         self,
         input_path: str,
@@ -1348,7 +1467,12 @@ class KGOrchestrator:
     ) -> Dict:
         return asyncio.run(
             self.run_pipeline(
-                input_path, domain, output_path, force, max_iterations, mode,
+                input_path,
+                domain,
+                output_path,
+                force,
+                max_iterations,
+                mode,
                 no_correction=no_correction,
                 no_conflict=no_conflict,
                 no_dedup=no_dedup,
@@ -1361,7 +1485,7 @@ class KGOrchestrator:
         return list(self.agent_sequence)
 
     def print_statistics(self):
-        print(f"\nKG Orchestrator Statistics\n{'='*40}")
+        print(f"\nKG Orchestrator Statistics\n{'=' * 40}")
         print(f"  Total runs: {self._total_runs}")
         print(f"  Total time: {self._total_time:.1f}s")
         print(f"  Agents: {' -> '.join(self.agent_sequence)}")
@@ -1381,7 +1505,12 @@ async def run_pipeline(
     no_annotator: bool = False,
 ) -> Dict:
     return await KGOrchestrator().run_pipeline(
-        input_path, domain, output_path, force, max_iterations, mode,
+        input_path,
+        domain,
+        output_path,
+        force,
+        max_iterations,
+        mode,
         no_correction=no_correction,
         no_conflict=no_conflict,
         no_dedup=no_dedup,

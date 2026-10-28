@@ -54,9 +54,9 @@ class Distribution:
         return d
 
 
-def describe(values: Sequence[float], level: float = 0.95,
-             bootstrap: int = DEFAULT_BOOTSTRAP,
-             seed: int = 42) -> Distribution:
+def describe(
+    values: Sequence[float], level: float = 0.95, bootstrap: int = DEFAULT_BOOTSTRAP, seed: int = 42
+) -> Distribution:
     """描述一组观测，并给出 bootstrap 置信区间。"""
     vals = [float(v) for v in values if v is not None and not _is_nan(v)]
     n = len(vals)
@@ -89,9 +89,13 @@ def _is_nan(v: Any) -> bool:
         return True
 
 
-def bootstrap_ci(values: Sequence[float], level: float = 0.95,
-                 n_boot: int = DEFAULT_BOOTSTRAP, seed: int = 42,
-                 statistic: str = "mean") -> tuple:
+def bootstrap_ci(
+    values: Sequence[float],
+    level: float = 0.95,
+    n_boot: int = DEFAULT_BOOTSTRAP,
+    seed: int = 42,
+    statistic: str = "mean",
+) -> tuple:
     """bootstrap 置信区间（百分位法）。n < 2 时退化为点估计。"""
     vals = [float(v) for v in values if v is not None and not _is_nan(v)]
     n = len(vals)
@@ -129,6 +133,23 @@ def wilson_interval(successes: int, n: int, level: float = 0.95) -> tuple:
     center = (p + z * z / (2 * n)) / denom
     margin = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
     return (max(0.0, center - margin), min(1.0, center + margin))
+
+
+def fisher_two_sided(a: int, n1: int, b: int, n2: int) -> float:
+    """2×2 列联表的 Fisher 精确检验（双侧，按 p ≤ p_obs 求和）。
+
+    ``a/n1`` 与 ``b/n2`` 分别是两组的发生数 / 总数。
+    """
+    total, row1, col1 = n1 + n2, a + b, n1
+    if total <= 0 or col1 <= 0 or row1 <= 0:
+        return 1.0
+
+    def pmf(x: int) -> float:
+        return math.comb(col1, x) * math.comb(total - col1, row1 - x) / math.comb(total, row1)
+
+    lo, hi = max(0, row1 - (total - col1)), min(row1, col1)
+    p_obs = pmf(a)
+    return sum(pmf(x) for x in range(lo, hi + 1) if pmf(x) <= p_obs * (1 + 1e-9))
 
 
 def cliffs_delta(a: Sequence[float], b: Sequence[float]) -> float:
@@ -245,7 +266,9 @@ def paired_test(a: Sequence[float], b: Sequence[float]) -> Dict[str, Any]:
     return out
 
 
-def holm_bonferroni(p_values: Sequence[Optional[float]], alpha: float = DEFAULT_ALPHA) -> List[Optional[float]]:
+def holm_bonferroni(
+    p_values: Sequence[Optional[float]], alpha: float = DEFAULT_ALPHA
+) -> List[Optional[float]]:
     """Holm–Bonferroni 逐步校正，返回校正后的 p 值（原顺序）。
 
     两两方法比较会产生 m = C(k,2) 次检验，不校正会让假阳性率显著膨胀。
@@ -289,13 +312,11 @@ def summarize_metric(
     adjusted = holm_bonferroni(pvals, alpha=level and DEFAULT_ALPHA)
     for res, adj in zip(comparisons, adjusted):
         res["p_value_holm"] = adj
-        res["significant_after_holm"] = (adj is not None and adj < DEFAULT_ALPHA)
+        res["significant_after_holm"] = adj is not None and adj < DEFAULT_ALPHA
 
     out: Dict[str, Any] = {"distributions": dists, "comparisons": comparisons}
     if baseline and baseline in per_method_values:
-        out["vs_baseline"] = [
-            c for c in comparisons if baseline in (c["method_a"], c["method_b"])
-        ]
+        out["vs_baseline"] = [c for c in comparisons if baseline in (c["method_a"], c["method_b"])]
     return out
 
 
@@ -319,6 +340,7 @@ __all__ = [
     "describe",
     "bootstrap_ci",
     "wilson_interval",
+    "fisher_two_sided",
     "cliffs_delta",
     "cohens_d",
     "interpret_effect",

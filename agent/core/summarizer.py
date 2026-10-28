@@ -21,8 +21,9 @@ class SummaryItem(BaseModel):
 
 
 class SummaryList(BaseModel):
-    summaries: List[SummaryItem] = Field(default_factory=list,
-                                         description="Summaries of all segments")
+    summaries: List[SummaryItem] = Field(
+        default_factory=list, description="Summaries of all segments"
+    )
 
 
 def _get_text(s) -> str:
@@ -32,7 +33,6 @@ def _get_text(s) -> str:
 
 
 class SummarizerAgent(BaseAgent):
-
     def __init__(self, llm_factory: LLMFactory, config: Dict[str, Any]):
         super().__init__(llm_factory, config, name="SummarizerAgent")
         scfg = PipelineConfig().agent_chain.get("summarizer", {})
@@ -48,7 +48,9 @@ class SummarizerAgent(BaseAgent):
         self.min_process_chars = scfg.get("min_process_chars", 50)
 
         self._decisions: Dict[str, int] = {
-            "condensed": 0, "passed": 0, "fallback_original": 0,
+            "condensed": 0,
+            "passed": 0,
+            "fallback_original": 0,
         }
 
         self.system_prompt = (
@@ -81,10 +83,12 @@ class SummarizerAgent(BaseAgent):
             return io
 
         if len(text_sources) > self.max_segments:
-            text_sources = text_sources[:self.max_segments]
+            text_sources = text_sources[: self.max_segments]
 
         if io.summaries and len(io.summaries) > 0:
-            logger.info(f"[{self.name}] Summaries already exist ({len(io.summaries)} items), skipping")
+            logger.info(
+                f"[{self.name}] Summaries already exist ({len(io.summaries)} items), skipping"
+            )
             return io
 
         pending = []
@@ -93,12 +97,14 @@ class SummarizerAgent(BaseAgent):
             if not content or len(content) < self.min_process_chars:
                 continue
             if self.max_input_length > 0 and len(content) > self.max_input_length:
-                content = content[:self.max_input_length] + "..."
+                content = content[: self.max_input_length] + "..."
             chunk_index = s.get("chunk_index", idx) if isinstance(s, dict) else idx
-            pending.append({
-                "content": content,
-                "chunk_index": chunk_index,
-            })
+            pending.append(
+                {
+                    "content": content,
+                    "chunk_index": chunk_index,
+                }
+            )
 
         if not pending:
             logger.warning(f"[{self.name}] No texts with sufficient length to process")
@@ -110,12 +116,14 @@ class SummarizerAgent(BaseAgent):
         new_summaries = []
         for i, out in enumerate(outputs):
             text = out["text"]
-            new_summaries.append({
-                "summary": text,
-                "chunk_index": i,
-                "parent_chunk_index": out.get("parent_chunk_index"),
-                "decision": out.get("decision"),
-            })
+            new_summaries.append(
+                {
+                    "summary": text,
+                    "chunk_index": i,
+                    "parent_chunk_index": out.get("parent_chunk_index"),
+                    "decision": out.get("decision"),
+                }
+            )
 
         io.summaries = new_summaries
         io.metadata["summarizer_split_enabled"] = False
@@ -126,8 +134,7 @@ class SummarizerAgent(BaseAgent):
         elapsed = time.time() - t_start
         self._log_step(
             io,
-            f"Produced {len(io.summaries)} summaries from {len(pending)} segments "
-            f"({elapsed:.2f}s)",
+            f"Produced {len(io.summaries)} summaries from {len(pending)} segments ({elapsed:.2f}s)",
             elapsed,
         )
         return io
@@ -135,7 +142,7 @@ class SummarizerAgent(BaseAgent):
     async def _condense_batches(self, items: List[Dict]) -> List[Dict]:
         if not items:
             return []
-        batches = [items[i:i + self.batch_size] for i in range(0, len(items), self.batch_size)]
+        batches = [items[i : i + self.batch_size] for i in range(0, len(items), self.batch_size)]
         semaphore = asyncio.Semaphore(self.max_concurrent_batches)
 
         from ..logging_utils import make_progress
@@ -161,11 +168,13 @@ class SummarizerAgent(BaseAgent):
             if isinstance(result, BaseException):
                 logger.warning(f"[{self.name}] Condense batch {idx + 1} failed: {result}")
                 for item in batch:
-                    outputs.append({
-                        "text": item["content"],
-                        "parent_chunk_index": item["chunk_index"],
-                        "decision": "fallback_original",
-                    })
+                    outputs.append(
+                        {
+                            "text": item["content"],
+                            "parent_chunk_index": item["chunk_index"],
+                            "decision": "fallback_original",
+                        }
+                    )
                     self._decisions["fallback_original"] += 1
                 continue
             outputs.extend(result)
@@ -176,9 +185,7 @@ class SummarizerAgent(BaseAgent):
             return []
         texts = [item["content"] for item in items]
         indices = [item["chunk_index"] for item in items]
-        numbered_texts = "\n\n".join([
-            f"[Segment {i + 1}]\n{t}" for i, t in enumerate(texts)
-        ])
+        numbered_texts = "\n\n".join([f"[Segment {i + 1}]\n{t}" for i, t in enumerate(texts)])
 
         prompt = f"""Condense each of the following {len(texts)} text segments.
 
@@ -199,10 +206,13 @@ Return a JSON object with a "summaries" array, each item holding:
         try:
             llm = self._build_llm(temperature=self.temperature)
             structured_llm = llm.with_structured_output(SummaryList, include_raw=True)
-            response = await self._call_llm(structured_llm, [
-                SystemMessage(content=self.system_prompt),
-                HumanMessage(content=prompt),
-            ])
+            response = await self._call_llm(
+                structured_llm,
+                [
+                    SystemMessage(content=self.system_prompt),
+                    HumanMessage(content=prompt),
+                ],
+            )
 
             summary_map = {item.index: item.summary for item in response.summaries}
 
@@ -213,21 +223,25 @@ Return a JSON object with a "summaries" array, each item holding:
                     self._decisions["condensed"] += 1
                 else:
                     self._decisions["passed"] += 1
-                outputs.append({
-                    "text": summary,
-                    "parent_chunk_index": chunk_index,
-                    "decision": "condensed" if summary != text else "passed",
-                })
+                outputs.append(
+                    {
+                        "text": summary,
+                        "parent_chunk_index": chunk_index,
+                        "decision": "condensed" if summary != text else "passed",
+                    }
+                )
             return outputs
 
         except Exception as e:
             logger.warning(f"[{self.name}] Structured condensation failed: {e}")
             outputs = []
             for idx, chunk_index in enumerate(indices):
-                outputs.append({
-                    "text": texts[idx],
-                    "parent_chunk_index": chunk_index,
-                    "decision": "fallback_original",
-                })
+                outputs.append(
+                    {
+                        "text": texts[idx],
+                        "parent_chunk_index": chunk_index,
+                        "decision": "fallback_original",
+                    }
+                )
                 self._decisions["fallback_original"] += 1
             return outputs

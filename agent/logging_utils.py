@@ -27,20 +27,22 @@ def redact_secrets(value: Any) -> Any:
     """递归把密钥字段的值换成 ``***``（保留"填过没有"这个信息）。"""
     if isinstance(value, dict):
         return {
-            k: (_REDACTED if any(h in str(k).lower() for h in _SECRET_HINTS)
-                else redact_secrets(v))
+            k: (_REDACTED if any(h in str(k).lower() for h in _SECRET_HINTS) else redact_secrets(v))
             for k, v in value.items()
         }
     if isinstance(value, (list, tuple)):
         return [redact_secrets(v) for v in value]
     return value
 
+
 # ============================================================
 # 彩色输出支持（跨平台）
 # ============================================================
 
+
 class Colors:
     """ANSI 颜色代码，自动检测终端支持"""
+
     RESET = "\033[0m"
     BOLD = "\033[1m"
     DIM = "\033[2m"
@@ -75,6 +77,7 @@ class Colors:
         if sys.platform == "win32":
             try:
                 import ctypes
+
                 kernel32 = ctypes.windll.kernel32
                 handle = kernel32.GetStdHandle(-11)
                 mode = ctypes.c_ulong()
@@ -101,6 +104,7 @@ class Colors:
 # ============================================================
 # 自定义日志格式化器
 # ============================================================
+
 
 class ColoredFormatter(logging.Formatter):
     """简洁彩色日志格式化器"""
@@ -269,14 +273,16 @@ def setup_logging(verbose: bool = False, log_file: Optional[str] = None) -> None
     # 文件输出（无颜色）
     if log_file:
         from pathlib import Path
+
         log_path = Path(log_file)
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        file_handler = logging.FileHandler(log_path, encoding='utf-8')
+        file_handler = logging.FileHandler(log_path, encoding="utf-8")
         file_handler.setLevel(logging.DEBUG)
-        file_handler.setFormatter(logging.Formatter(
-            "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-            datefmt="%Y-%m-%d %H:%M:%S"
-        ))
+        file_handler.setFormatter(
+            logging.Formatter(
+                "%(asctime)s - %(name)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+            )
+        )
         root_logger.addHandler(file_handler)
 
     silence_noisy_libs()
@@ -295,6 +301,7 @@ def setup_logging(verbose: bool = False, log_file: Optional[str] = None) -> None
 # 进度条
 # ============================================================
 
+
 def progress_enabled() -> bool:
     force = os.getenv("FORCE_PROGRESS", "").strip().lower()
     if force in ("1", "true", "yes", "on"):
@@ -310,6 +317,7 @@ def make_progress(desc: str, total: int, unit: str = "项", leave: bool = False)
 
     try:
         from tqdm import tqdm
+
         return tqdm(
             total=total,
             desc=desc,
@@ -325,6 +333,7 @@ def make_progress(desc: str, total: int, unit: str = "项", leave: bool = False)
 # ============================================================
 # 简洁打印函数（无 emoji，无花哨边框）
 # ============================================================
+
 
 def print_header(title: str, logger: Optional[logging.Logger] = None) -> None:
     """打印标题头"""
@@ -389,11 +398,16 @@ def print_info(message: str, logger: Optional[logging.Logger] = None) -> None:
         print(msg)
 
 
-def print_metric(label: str, value: Any, width: int = 20, logger: Optional[logging.Logger] = None) -> None:
+def print_metric(
+    label: str, value: Any, width: int = 20, logger: Optional[logging.Logger] = None
+) -> None:
     """打印键值对"""
     if Colors.enabled():
         label_colored = Colors.colorize(f"{label:>{width}}", Colors.BRIGHT_WHITE)
-        value_colored = Colors.colorize(str(value), Colors.GREEN if isinstance(value, (int, float)) and value > 0 else Colors.WHITE)
+        value_colored = Colors.colorize(
+            str(value),
+            Colors.GREEN if isinstance(value, (int, float)) and value > 0 else Colors.WHITE,
+        )
         output = f"  {label_colored} : {value_colored}"
     else:
         output = f"  {label:>{width}} : {value}"
@@ -403,12 +417,13 @@ def print_metric(label: str, value: Any, width: int = 20, logger: Optional[loggi
         print(output)
 
 
-def print_stats(stats: Dict[str, Any], title: str = "Statistics", logger: Optional[logging.Logger] = None) -> None:
+def print_stats(
+    stats: Dict[str, Any], title: str = "Statistics", logger: Optional[logging.Logger] = None
+) -> None:
     """打印统计信息块"""
     print_subheader(title, logger)
     for key, value in stats.items():
         print_metric(key, value, width=20, logger=logger)
-
 
 
 # ============================================================

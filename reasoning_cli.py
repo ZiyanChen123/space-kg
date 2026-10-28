@@ -4,13 +4,13 @@
 
 用法:
     # 单条查询 (完整超图)
-    python reasoning_cli.py --query "Does microgravity cause bone loss?" --kg data/final/kg_global_Q8.json
+    python reasoning_cli.py --query "Does microgravity cause bone loss?" --kg data/final/kg_global_Q8.db
 
     # 批量查询（从文件读取）
-    python reasoning_cli.py --batch --queries queries.txt --kg data/final/kg_global_Q8.json --output results.csv
+    python reasoning_cli.py --batch --queries queries.txt --kg data/final/kg_global_Q8.db --output results.csv
 
     # 超边贡献对比（自动剥离超边）
-    python reasoning_cli.py --batch --queries queries.txt --kg data/final/kg_global_Q8.json --compare-hyperedge --output results.csv
+    python reasoning_cli.py --batch --queries queries.txt --kg data/final/kg_global_Q8.db --compare-hyperedge --output results.csv
 
     # RAG 基线（纯向量检索，不查图） 
     python reasoning_cli.py --rag --query "Does microgravity cause bone loss?" --top-k 5
@@ -23,7 +23,7 @@
         --output output/web_react.json
 
     # 详细模式
-    python reasoning_cli.py --query "What drugs can treat osteoporosis?" --kg data/final/kg_global_Q8.json --verbose --output result.json
+    python reasoning_cli.py --query "What drugs can treat osteoporosis?" --kg data/final/kg_global_Q8.db --verbose --output result.json
 """
 
 import sys
@@ -50,6 +50,7 @@ except ImportError as e:
     sys.exit(1)
 
 # ----------------------------- RAG 实现 -----------------------------
+
 
 def jsonable(obj: Any) -> Any:
     """递归把 dataclass / 自定义对象转成可 `json.dump` 的结构。
@@ -94,9 +95,9 @@ class SimpleRAG:
         self.llm_factory = llm_factory
         self.top_k = top_k
         self.source = source
-        self.summaries = []          # 所有检索文本
-        self.metadatas = []          # 对应的元数据（源文件、块索引）
-        self.embeddings = None       # numpy 矩阵 (N, dim)
+        self.summaries = []  # 所有检索文本
+        self.metadatas = []  # 对应的元数据（源文件、块索引）
+        self.embeddings = None  # numpy 矩阵 (N, dim)
         self._embedding_cache = EmbeddingCache()
         self._initialized = False
         self._loaded_source = ""
@@ -109,17 +110,19 @@ class SimpleRAG:
         count = 0
         for f in files:
             try:
-                with open(f, 'r', encoding='utf-8') as fp:
+                with open(f, "r", encoding="utf-8") as fp:
                     data = json.load(fp)
                 for item in data.get("summaries", []):
                     text = item.get("summary", "")
                     if text and len(text) > 10:
                         self.summaries.append(text)
-                        self.metadatas.append({
-                            "source_file": f.stem,
-                            "chunk_index": item.get("chunk_index", -1),
-                            "origin": "summary",
-                        })
+                        self.metadatas.append(
+                            {
+                                "source_file": f.stem,
+                                "chunk_index": item.get("chunk_index", -1),
+                                "origin": "summary",
+                            }
+                        )
                         count += 1
             except Exception as e:
                 print(f"[RAG] 读取 {f.name} 失败: {e}")
@@ -134,7 +137,7 @@ class SimpleRAG:
         count = 0
         for f in files:
             try:
-                with open(f, 'r', encoding='utf-8') as fp:
+                with open(f, "r", encoding="utf-8") as fp:
                     data = json.load(fp)
                 chunks = data.get("chunks") or data.get("items") or []
                 for item in chunks:
@@ -149,11 +152,13 @@ class SimpleRAG:
                     # 截断过长分块，避免上下文超限
                     if len(text) > 25:
                         self.summaries.append(text[:2000])
-                        self.metadatas.append({
-                            "source_file": f.stem,
-                            "chunk_index": idx,
-                            "origin": "chunk",
-                        })
+                        self.metadatas.append(
+                            {
+                                "source_file": f.stem,
+                                "chunk_index": idx,
+                                "origin": "chunk",
+                            }
+                        )
                         count += 1
             except Exception as e:
                 print(f"[RAG] 读取 {f.name} 失败: {e}")
@@ -177,8 +182,7 @@ class SimpleRAG:
             "summary" if n_sum and not n_chunk else ("chunk" if n_chunk else "none")
         )
         if not self.summaries:
-            print(f"[RAG] 警告: 未加载到任何检索语料 "
-                  f"(summaries={n_sum}, chunks={n_chunk})")
+            print(f"[RAG] 警告: 未加载到任何检索语料 (summaries={n_sum}, chunks={n_chunk})")
             print("       请确认 data/processed/summaries/ 或 data/processed/chunks/ 下有数据")
         else:
             print(f"[RAG] 加载了 {len(self.summaries)} 条检索文本（来源: {self._loaded_source}）")
@@ -198,6 +202,7 @@ class SimpleRAG:
         embedding_client = self.llm_factory.create_embedding()
         # 缓存键包含来源、条数与内容指纹，避免语料变化后误用旧索引
         import hashlib as _hashlib
+
         fp = _hashlib.md5()
         fp.update(self._loaded_source.encode())
         fp.update(str(len(self.summaries)).encode())
@@ -220,7 +225,7 @@ class SimpleRAG:
         batch_size = 32
         all_embeds = []
         for i in range(0, len(self.summaries), batch_size):
-            batch = self.summaries[i:i+batch_size]
+            batch = self.summaries[i : i + batch_size]
             try:
                 embeds = embedding_client.embed_documents(batch)
                 all_embeds.extend(embeds)
@@ -229,7 +234,7 @@ class SimpleRAG:
                 for t in batch:
                     all_embeds.append(embedding_client.embed_query(t))
             if (i + batch_size) % 128 == 0:
-                print(f"[RAG] 向量化进度: {i+len(batch)}/{len(self.summaries)}")
+                print(f"[RAG] 向量化进度: {i + len(batch)}/{len(self.summaries)}")
 
         self.embeddings = np.array(all_embeds, dtype=np.float32)
         # L2 归一化
@@ -257,16 +262,18 @@ class SimpleRAG:
         similarities = np.dot(self.embeddings, q_vec)
 
         # 取 top_k
-        top_indices = np.argsort(similarities)[-self.top_k:][::-1]
+        top_indices = np.argsort(similarities)[-self.top_k :][::-1]
 
         results = []
         for idx in top_indices:
             if similarities[idx] > 0.1:  # 阈值，避免乱匹配
-                results.append({
-                    "text": self.summaries[idx],
-                    "metadata": self.metadatas[idx],
-                    "score": float(similarities[idx])
-                })
+                results.append(
+                    {
+                        "text": self.summaries[idx],
+                        "metadata": self.metadatas[idx],
+                        "score": float(similarities[idx]),
+                    }
+                )
         return results
 
     async def answer(self, query: str) -> Dict:
@@ -278,14 +285,13 @@ class SimpleRAG:
                 "query": query,
                 "answer": "未找到相关上下文。",
                 "contexts": [],
-                "error": "No relevant contexts found"
+                "error": "No relevant contexts found",
             }
 
         # 构建上下文
-        context_text = "\n\n---\n\n".join([
-            f"[来源: {d['metadata'].get('source_file', 'unknown')}]\n{d['text']}"
-            for d in docs
-        ])
+        context_text = "\n\n---\n\n".join(
+            [f"[来源: {d['metadata'].get('source_file', 'unknown')}]\n{d['text']}" for d in docs]
+        )
 
         prompt = f"""Answer the question from the literature passages below.
 Say so when the passages hold nothing relevant.
@@ -321,7 +327,7 @@ Answer requirements:
                 "answer": answer,
                 "assertions": [a.to_dict() for a in parse_assertions(payload)],
                 "contexts": docs,
-                "error": None
+                "error": None,
             }
         except Exception as e:
             return {
@@ -329,17 +335,20 @@ Answer requirements:
                 "answer": f"LLM 调用失败: {e}",
                 "assertions": [],
                 "contexts": docs,
-                "error": str(e)
+                "error": str(e),
             }
 
 
 # ----------------------------- 原有函数 -----------------------------
 
+
 def load_kg(kg_path: Path) -> Dict:
+    """读取知识图谱（``.db`` 或 ``.json``），只返回推理需要的三个数组。"""
     if not kg_path.exists():
         raise FileNotFoundError(f"KG file not found: {kg_path}")
-    with open(kg_path, 'r', encoding='utf-8') as f:
-        kg_data = json.load(f)
+    from src.kgstore import load_kg as _load_store
+
+    kg_data = _load_store(kg_path)
     return {
         "knowledge_nodes": kg_data.get("knowledge_nodes", []),
         "binary_relations": kg_data.get("binary_relations", []),
@@ -358,12 +367,13 @@ def strip_hyperedges(kg_data: Dict) -> Dict:
 def load_queries(file_path: Path) -> List[str]:
     if not file_path.exists():
         raise FileNotFoundError(f"Queries file not found: {file_path}")
-    with open(file_path, 'r', encoding='utf-8') as f:
+    with open(file_path, "r", encoding="utf-8") as f:
         queries = [line.strip() for line in f if line.strip()]
     return queries
 
 
 # ----------------------------- 实验运行器 -----------------------------
+
 
 class ReasoningExperiment:
     def __init__(
@@ -428,33 +438,35 @@ class ReasoningExperiment:
 
         # 收口成纯 dict/标量：supported_assertions 里是断言 dataclass，
         # 直接交给 json.dump 会 TypeError（命令行没有 FastAPI 的 jsonable_encoder）。
-        return jsonable({
-            "query": query,
-            "use_hyperedge": use_hyperedge,
-            "matched_entities": matched_entities,
-            "assertion_support_rate": audit.get("support_rate"),
-            # 严格口径（不剔除"与问题无关"的断言）：出表 6 时与条件口径并列报告
-            "assertion_support_rate_all": audit.get("support_rate_all"),
-            "n_assertions": audit.get("n_total", 0),
-            "n_assertions_all": audit.get("n_total_all", 0),
-            "n_supported": audit.get("n_supported", 0),
-            "n_supported_all": audit.get("n_supported_all", 0),
-            # 「结论能否由这些断言推出」：与支持率是两个量，达标率要同时看两者
-            "argument_established": result.get("argument_established"),
-            "source_counts": audit.get("source_counts"),
-            "audit_items": audit.get("items", []),
-            "anchor_coverage_rate": exec_result.get("anchor_coverage_rate", 0.0),
-            "iterations": result.get("stats", {}).get("iterations", 0),
-            "elapsed_seconds": result.get("stats", {}).get("elapsed_seconds", 0.0),
-            "matched_binary_count": len(exec_result.get("matched_binary", [])),
-            "matched_hyperedge_count": len(exec_result.get("matched_hyperedges", [])),
-            "nl_summary": result.get("nl", ""),
-            "hypothesis": result.get("hypothesis", {}),
-            "mechanism_retrieval": result.get("mechanism_retrieval") or {"enabled": False},
-            "generation_external_access": bool(result.get("generation_external_access")),
-            "intent": result.get("intent") or {},
-            "raw_result": result,
-        })
+        return jsonable(
+            {
+                "query": query,
+                "use_hyperedge": use_hyperedge,
+                "matched_entities": matched_entities,
+                "assertion_support_rate": audit.get("support_rate"),
+                # 严格口径（不剔除"与问题无关"的断言）：出表 6 时与条件口径并列报告
+                "assertion_support_rate_all": audit.get("support_rate_all"),
+                "n_assertions": audit.get("n_total", 0),
+                "n_assertions_all": audit.get("n_total_all", 0),
+                "n_supported": audit.get("n_supported", 0),
+                "n_supported_all": audit.get("n_supported_all", 0),
+                # 「结论能否由这些断言推出」：与支持率是两个量，达标率要同时看两者
+                "argument_established": result.get("argument_established"),
+                "source_counts": audit.get("source_counts"),
+                "audit_items": audit.get("items", []),
+                "anchor_coverage_rate": exec_result.get("anchor_coverage_rate", 0.0),
+                "iterations": result.get("stats", {}).get("iterations", 0),
+                "elapsed_seconds": result.get("stats", {}).get("elapsed_seconds", 0.0),
+                "matched_binary_count": len(exec_result.get("matched_binary", [])),
+                "matched_hyperedge_count": len(exec_result.get("matched_hyperedges", [])),
+                "nl_summary": result.get("nl", ""),
+                "hypothesis": result.get("hypothesis", {}),
+                "mechanism_retrieval": result.get("mechanism_retrieval") or {"enabled": False},
+                "generation_external_access": bool(result.get("generation_external_access")),
+                "intent": result.get("intent") or {},
+                "raw_result": result,
+            }
+        )
 
     async def run_batch(
         self,
@@ -467,11 +479,12 @@ class ReasoningExperiment:
         total = len(queries)
 
         from tqdm import tqdm
+
         pbar = tqdm(total=total, desc="推理进度", disable=not self.verbose)
 
         for i, query in enumerate(queries):
             if self.verbose:
-                print(f"\n[{i+1}/{total}] Query: {query}")
+                print(f"\n[{i + 1}/{total}] Query: {query}")
 
             if rag_mode:
                 result = await self.run_rag(query, top_k)
@@ -487,8 +500,10 @@ class ReasoningExperiment:
                 if rag_mode:
                     print(f"  RAG 回答: {result.get('rag_result', {}).get('answer', '')[:100]}...")
                 else:
-                    print(f"  断言支持率: {result['assertion_support_rate']:.2%}"
-                          f" ({result['n_supported']}/{result['n_assertions']})")
+                    print(
+                        f"  断言支持率: {result['assertion_support_rate']:.2%}"
+                        f" ({result['n_supported']}/{result['n_assertions']})"
+                    )
             pbar.update(1)
 
         pbar.close()
@@ -498,13 +513,13 @@ class ReasoningExperiment:
         self,
         queries: List[str],
     ) -> Tuple[List[Dict], List[Dict]]:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print("Running comparison: WITH hyperedges vs WITHOUT hyperedges")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
         print(f"Queries: {len(queries)}")
         print(f"Max iterations: {self.max_iterations}")
         print(f"Assertion support threshold: {self.assertion_threshold}")
-        print(f"{'='*60}\n")
+        print(f"{'=' * 60}\n")
 
         print("[Phase 1] Running with hyperedges...")
         with_hyper = await self.run_batch(queries, use_hyperedge=True)
@@ -515,24 +530,37 @@ class ReasoningExperiment:
 
 # ----------------------------- 导出函数 -----------------------------
 
+
 def export_results_csv(results: List[Dict], output_path: Path, experiment_name: str = "reasoning"):
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fieldnames = [
-        "query_index", "query", "use_hyperedge", "is_rag",
-        "assertion_support_rate", "n_assertions", "n_supported",
-        "iterations", "elapsed_seconds",
-        "matched_binary_count", "matched_hyperedge_count",
+        "query_index",
+        "query",
+        "use_hyperedge",
+        "is_rag",
+        "assertion_support_rate",
+        "n_assertions",
+        "n_supported",
+        "iterations",
+        "elapsed_seconds",
+        "matched_binary_count",
+        "matched_hyperedge_count",
         "anchor_coverage_rate",
     ]
-    with open(output_path, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction='ignore')
+    with open(output_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(results)
     print(f"CSV results saved to: {output_path}")
 
 
-def export_comparison_report(with_hyper: List[Dict], no_hyper: List[Dict], output_path: Path,
-                             assertion_threshold: float = 0.6, max_iterations: int = 3):
+def export_comparison_report(
+    with_hyper: List[Dict],
+    no_hyper: List[Dict],
+    output_path: Path,
+    assertion_threshold: float = 0.6,
+    max_iterations: int = 3,
+):
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     def compute_stats(results: List[Dict]) -> Dict:
@@ -543,7 +571,7 @@ def export_comparison_report(with_hyper: List[Dict], no_hyper: List[Dict], outpu
         return {
             "count": n,
             "assertion_support_rate_mean": sum(rates) / n,
-                "iterations_mean": sum(r["iterations"] for r in results) / n,
+            "iterations_mean": sum(r["iterations"] for r in results) / n,
             "assertion_support_rate_min": min(rates),
             "assertion_support_rate_max": max(rates),
             "num_achieved_threshold": sum(
@@ -558,15 +586,18 @@ def export_comparison_report(with_hyper: List[Dict], no_hyper: List[Dict], outpu
     if stats_with and stats_no:
         gain = {
             "assertion_support_rate_gain": (
-                stats_with["assertion_support_rate_mean"]
-                - stats_no["assertion_support_rate_mean"]
+                stats_with["assertion_support_rate_mean"] - stats_no["assertion_support_rate_mean"]
             ),
             "assertion_support_rate_gain_pct": (
-                (stats_with["assertion_support_rate_mean"]
-                 - stats_no["assertion_support_rate_mean"])
-                / max(stats_no["assertion_support_rate_mean"], 0.001) * 100
+                (
+                    stats_with["assertion_support_rate_mean"]
+                    - stats_no["assertion_support_rate_mean"]
+                )
+                / max(stats_no["assertion_support_rate_mean"], 0.001)
+                * 100
             ),
-            "threshold_improvement": stats_with["num_achieved_threshold"] - stats_no["num_achieved_threshold"],
+            "threshold_improvement": stats_with["num_achieved_threshold"]
+            - stats_no["num_achieved_threshold"],
         }
 
     report = {
@@ -582,7 +613,7 @@ def export_comparison_report(with_hyper: List[Dict], no_hyper: List[Dict], outpu
         "without_hyperedge": {"summary": stats_no, "details": no_hyper},
         "gain": gain,
     }
-    with open(output_path, 'w', encoding='utf-8') as f:
+    with open(output_path, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
     print(f"Comparison report saved to: {output_path}")
 
@@ -592,19 +623,26 @@ def export_comparison_report(with_hyper: List[Dict], no_hyper: List[Dict], outpu
         print("=" * 60)
         print(f"\n{'Metric':<28} {'With Hyperedges':<18} {'Without Hyperedges':<18} {'Gain':<15}")
         print("-" * 82)
-        print(f"{'Assertion support rate':<28} {stats_with['assertion_support_rate_mean']:.3f}"
-              f"{' '*12} {stats_no['assertion_support_rate_mean']:.3f}"
-              f"{' '*12} {gain['assertion_support_rate_gain']:+.3f}"
-              f" ({gain['assertion_support_rate_gain_pct']:+.1f}%)")
-        print(f"{'Iterations (mean)':<28} {stats_with['iterations_mean']:.2f}"
-              f"{' '*12} {stats_no['iterations_mean']:.2f}")
-        print(f"{'Achieved threshold':<28} {stats_with['num_achieved_threshold']:>2}/{len(with_hyper)}"
-              f"{' '*12} {stats_no['num_achieved_threshold']:>2}/{len(no_hyper)}"
-              f"{' '*12} +{gain['threshold_improvement']}")
+        print(
+            f"{'Assertion support rate':<28} {stats_with['assertion_support_rate_mean']:.3f}"
+            f"{' ' * 12} {stats_no['assertion_support_rate_mean']:.3f}"
+            f"{' ' * 12} {gain['assertion_support_rate_gain']:+.3f}"
+            f" ({gain['assertion_support_rate_gain_pct']:+.1f}%)"
+        )
+        print(
+            f"{'Iterations (mean)':<28} {stats_with['iterations_mean']:.2f}"
+            f"{' ' * 12} {stats_no['iterations_mean']:.2f}"
+        )
+        print(
+            f"{'Achieved threshold':<28} {stats_with['num_achieved_threshold']:>2}/{len(with_hyper)}"
+            f"{' ' * 12} {stats_no['num_achieved_threshold']:>2}/{len(no_hyper)}"
+            f"{' ' * 12} +{gain['threshold_improvement']}"
+        )
         print("=" * 60)
 
 
 # ----------------------------- 主入口 -----------------------------
+
 
 async def main():
     parser = argparse.ArgumentParser(
@@ -613,7 +651,7 @@ async def main():
         epilog="""
 Examples:
   # 单条查询 (完整超图)
-  python reasoning_cli.py --query "Does microgravity cause bone loss?" --kg data/final/kg_global_Q8.json
+  python reasoning_cli.py --query "Does microgravity cause bone loss?" --kg data/final/kg_global_Q8.db
 
   # RAG 基线 (纯向量检索，不查图)
   python reasoning_cli.py --rag --query "Does microgravity cause bone loss?" --top-k 5
@@ -622,48 +660,105 @@ Examples:
   python reasoning_cli.py --batch --rag --queries queries.txt --top-k 5 --output rag_results.csv
 
   # 超边贡献对比
-  python reasoning_cli.py --batch --queries queries.txt --kg data/final/kg_global_Q8.json --compare-hyperedge --output results.csv
-        """
+  python reasoning_cli.py --batch --queries queries.txt --kg data/final/kg_global_Q8.db --compare-hyperedge --output results.csv
+        """,
     )
 
     parser.add_argument("--query", "-q", type=str, help="Single natural language query")
     parser.add_argument("--batch", action="store_true", help="Batch mode: read queries from file")
-    parser.add_argument("--queries", "-Q", type=str, help="Path to queries file (one query per line)")
-    parser.add_argument("--kg", "-k", type=str, default="data/final/kg_global_agent.json", help="Path to KG JSON file")
-    parser.add_argument("--compare-hyperedge", action="store_true", help="Run comparison with and without hyperedges")
-    parser.add_argument("--iterations", "-i", type=int, default=3, help="Maximum reasoning iterations (default: 3)")
-    parser.add_argument("--threshold", "-t", type=float, default=0.6, help="断言支持率达标阈值，达到即终止迭代（默认: 0.6）")
-    parser.add_argument("--output", "-o", type=str, default="output/reasoning_result.json", help="Output path for results (JSON or CSV)")
+    parser.add_argument(
+        "--queries", "-Q", type=str, help="Path to queries file (one query per line)"
+    )
+    parser.add_argument(
+        "--kg",
+        "-k",
+        type=str,
+        default="data/final/kg_global_agent.json",
+        help="Path to KG file (.db or .json)",
+    )
+    parser.add_argument(
+        "--compare-hyperedge",
+        action="store_true",
+        help="Run comparison with and without hyperedges",
+    )
+    parser.add_argument(
+        "--iterations", "-i", type=int, default=3, help="Maximum reasoning iterations (default: 3)"
+    )
+    parser.add_argument(
+        "--threshold",
+        "-t",
+        type=float,
+        default=0.6,
+        help="断言支持率达标阈值，达到即终止迭代（默认: 0.6）",
+    )
+    parser.add_argument(
+        "--output",
+        "-o",
+        type=str,
+        default="output/reasoning_result.json",
+        help="Output path for results (JSON or CSV)",
+    )
     parser.add_argument("--verbose", "-v", action="store_true", help="Print detailed output")
 
     # ====== 新增 RAG 参数 ======
-    parser.add_argument("--rag", action="store_true", help="Use pure vector retrieval (RAG) baseline, no KG query")
-    parser.add_argument("--top-k", type=int, default=5, help="Number of top chunks to retrieve for RAG (default: 5)")
-    parser.add_argument("--rag-source", choices=["auto", "summary", "chunk"], default="auto",
-                        help="RAG 检索语料来源：auto（摘要优先，缺失回退分块）/ summary / chunk")
+    parser.add_argument(
+        "--rag", action="store_true", help="Use pure vector retrieval (RAG) baseline, no KG query"
+    )
+    parser.add_argument(
+        "--top-k", type=int, default=5, help="Number of top chunks to retrieve for RAG (default: 5)"
+    )
+    parser.add_argument(
+        "--rag-source",
+        choices=["auto", "summary", "chunk"],
+        default="auto",
+        help="RAG 检索语料来源：auto（摘要优先，缺失回退分块）/ summary / chunk",
+    )
 
     # ====== 生成前机制证据检索（把核验者的工具公开给生成器） ======
-    parser.add_argument("--mechanism-retrieval", dest="mechanism_retrieval",
-                        action="store_true", default=None,
-                        help="生成假说前先检索一轮分子机制证据（与核验同一套工具：知识超图 / "
-                             "文献 / 联网），并把检索结果注入生成提示词。不传时按 "
-                             "config/pipeline.yaml 的 reasoning.mechanism_retrieval.enabled 决定")
-    parser.add_argument("--no-mechanism-retrieval", dest="mechanism_retrieval",
-                        action="store_false", default=None,
-                        help="关闭生成前机制证据检索（无检索对照臂）")
-    parser.add_argument("--mechanism-retrieval-tool-calls", type=int, default=None,
-                        help="机制检索的工具调用次数上限（默认取配置，8；提示词要求至少 3 次）")
-    parser.add_argument("--no-mechanism-web", action="store_true", default=None,
-                        help="机制检索禁用通用联网检索（只用图谱与文献）")
-    parser.add_argument("--no-mechanism-external", action="store_true", default=None,
-                        help="机制检索不用任何外部工具（只用本研究图谱），"
-                             "用于对照外部知识对推理的影响")
+    parser.add_argument(
+        "--mechanism-retrieval",
+        dest="mechanism_retrieval",
+        action="store_true",
+        default=None,
+        help="生成假说前先检索一轮分子机制证据（与核验同一套工具：知识超图 / "
+        "文献 / 联网），并把检索结果注入生成提示词。不传时按 "
+        "config/pipeline.yaml 的 reasoning.mechanism_retrieval.enabled 决定",
+    )
+    parser.add_argument(
+        "--no-mechanism-retrieval",
+        dest="mechanism_retrieval",
+        action="store_false",
+        default=None,
+        help="关闭生成前机制证据检索（无检索对照臂）",
+    )
+    parser.add_argument(
+        "--mechanism-retrieval-tool-calls",
+        type=int,
+        default=None,
+        help="机制检索的工具调用次数上限（默认取配置，8；提示词要求至少 3 次）",
+    )
+    parser.add_argument(
+        "--no-mechanism-web",
+        action="store_true",
+        default=None,
+        help="机制检索禁用通用联网检索（只用图谱与文献）",
+    )
+    parser.add_argument(
+        "--no-mechanism-external",
+        action="store_true",
+        default=None,
+        help="机制检索不用任何外部工具（只用本研究图谱），用于对照外部知识对推理的影响",
+    )
 
     # ====== 新增：ReAct 联网检索基线 ======
-    parser.add_argument("--web", action="store_true",
-                        help="使用 ReAct 联网检索基线（Tavily + PubMed + 外部知识图谱）而非知识图谱推理")
-    parser.add_argument("--web-iterations", type=int, default=8,
-                        help="ReAct 基线的最大迭代轮次（默认 8）")
+    parser.add_argument(
+        "--web",
+        action="store_true",
+        help="使用 ReAct 联网检索基线（Tavily + PubMed + 外部知识图谱）而非知识图谱推理",
+    )
+    parser.add_argument(
+        "--web-iterations", type=int, default=8, help="ReAct 基线的最大迭代轮次（默认 8）"
+    )
     add_llm_cli_args(parser)
 
     args = parser.parse_args()
@@ -680,31 +775,32 @@ Examples:
             print(f"ERROR: 联网检索基线不可用: {e}")
             sys.exit(1)
 
-        queries = ([args.query] if args.query
-                   else load_queries(Path(args.queries)))
+        queries = [args.query] if args.query else load_queries(Path(args.queries))
         print(f"[联网检索基线] {len(queries)} 个问题，ReAct 最大轮次 {args.web_iterations}")
 
         factory = LLMFactory(endpoint=getattr(args, "endpoint", None))
-        web_agent = WebSearchAgent(
-            llm_factory=factory, max_iterations=args.web_iterations
-        )
+        web_agent = WebSearchAgent(llm_factory=factory, max_iterations=args.web_iterations)
         results = []
         for i, q in enumerate(queries):
-            print(f"\n[{i+1}/{len(queries)}] {q}")
+            print(f"\n[{i + 1}/{len(queries)}] {q}")
             r = await web_agent.answer(q)
-            print(f"  工具调用 {r.n_tool_calls} 次 / {r.elapsed_seconds}s"
-                  + (f" / ERR {r.error}" if r.error else ""))
+            print(
+                f"  工具调用 {r.n_tool_calls} 次 / {r.elapsed_seconds}s"
+                + (f" / ERR {r.error}" if r.error else "")
+            )
             print(f"  工具: {[s.get('tool') for s in r.steps if s.get('type') == 'tool_call']}")
             print(f"  回答: {(r.answer or '')[:200]}...")
             results.append(r.to_dict())
 
         output_path = Path(args.output)
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(output_path, 'w', encoding='utf-8') as f:
+        with open(output_path, "w", encoding="utf-8") as f:
             json.dump(results, f, ensure_ascii=False, indent=2, default=str)
         print(f"\n结果已保存: {output_path}")
-        print("提示：用 scripts/evaluate_comparison.py 核验这些回答输出的断言，"
-              "并按论文表 6 的口径统计外部断言支持率。")
+        print(
+            "提示：用 scripts/evaluation/evaluate_comparison.py 核验这些回答输出的断言，"
+            "并按论文表 6 的口径统计外部断言支持率。"
+        )
         return
 
     if args.rag and not args.kg:
@@ -729,32 +825,38 @@ Examples:
                 print(f"Loaded {len(queries)} queries for RAG")
                 results = []
                 for i, q in enumerate(queries):
-                    print(f"[{i+1}/{len(queries)}] RAG query: {q}")
+                    print(f"[{i + 1}/{len(queries)}] RAG query: {q}")
                     res = await rag.answer(q)
-                    results.append({
-                        "query_index": i,
-                        "query": q,
-                        "answer": res.get("answer"),
-                        "contexts": res.get("contexts"),
-                        "error": res.get("error"),
-                    })
+                    results.append(
+                        {
+                            "query_index": i,
+                            "query": q,
+                            "answer": res.get("answer"),
+                            "contexts": res.get("contexts"),
+                            "error": res.get("error"),
+                        }
+                    )
                 output_path = Path(args.output)
-                if output_path.suffix == '.csv':
+                if output_path.suffix == ".csv":
                     # 导出 CSV
                     output_path.parent.mkdir(parents=True, exist_ok=True)
-                    with open(output_path, 'w', newline='', encoding='utf-8') as f:
-                        writer = csv.DictWriter(f, fieldnames=["query_index", "query", "answer", "error"])
+                    with open(output_path, "w", newline="", encoding="utf-8") as f:
+                        writer = csv.DictWriter(
+                            f, fieldnames=["query_index", "query", "answer", "error"]
+                        )
                         writer.writeheader()
                         for r in results:
-                            writer.writerow({
-                                "query_index": r["query_index"],
-                                "query": r["query"],
-                                "answer": r["answer"],
-                                "error": r["error"]
-                            })
+                            writer.writerow(
+                                {
+                                    "query_index": r["query_index"],
+                                    "query": r["query"],
+                                    "answer": r["answer"],
+                                    "error": r["error"],
+                                }
+                            )
                     print(f"RAG results saved to: {output_path}")
                 else:
-                    with open(output_path, 'w', encoding='utf-8') as f:
+                    with open(output_path, "w", encoding="utf-8") as f:
                         json.dump(results, f, ensure_ascii=False, indent=2, default=str)
                     print(f"RAG results saved to: {output_path}")
                 return
@@ -770,12 +872,12 @@ Examples:
             print(f"\n[Query]\n  {args.query}")
             print(f"\n[Answer]\n  {res.get('answer')}")
             print(f"\n[Retrieved Contexts ({len(res.get('contexts', []))})]")
-            for i, ctx in enumerate(res.get('contexts', [])[:3]):
-                print(f"  [{i+1}] Score: {ctx.get('score', 0):.3f}")
+            for i, ctx in enumerate(res.get("contexts", [])[:3]):
+                print(f"  [{i + 1}] Score: {ctx.get('score', 0):.3f}")
                 print(f"      Source: {ctx.get('metadata', {}).get('source_file', 'unknown')}")
                 print(f"      Text: {ctx.get('text', '')[:150]}...")
             if args.output:
-                with open(Path(args.output), 'w', encoding='utf-8') as f:
+                with open(Path(args.output), "w", encoding="utf-8") as f:
                     json.dump(res, f, ensure_ascii=False, indent=2)
                 print(f"\nResult saved to: {args.output}")
             return
@@ -793,8 +895,7 @@ Examples:
                 None if args.no_mechanism_web is None else not args.no_mechanism_web
             ),
             mechanism_retrieval_external=(
-                None if args.no_mechanism_external is None
-                else not args.no_mechanism_external
+                None if args.no_mechanism_external is None else not args.no_mechanism_external
             ),
         )
 
@@ -808,10 +909,14 @@ Examples:
             if args.compare_hyperedge:
                 with_hyper, no_hyper = await experiment.run_comparison(queries)
                 output_path = Path(args.output)
-                if output_path.suffix == '.json':
+                if output_path.suffix == ".json":
                     export_comparison_report(with_hyper, no_hyper, output_path)
                 else:
-                    csv_path = output_path.with_suffix('.csv') if output_path.suffix != '.csv' else output_path
+                    csv_path = (
+                        output_path.with_suffix(".csv")
+                        if output_path.suffix != ".csv"
+                        else output_path
+                    )
                     with_hyper_csv = csv_path.parent / f"{csv_path.stem}_with_hyper.csv"
                     no_hyper_csv = csv_path.parent / f"{csv_path.stem}_no_hyper.csv"
                     export_results_csv(with_hyper, with_hyper_csv, "with_hyperedge")
@@ -820,16 +925,20 @@ Examples:
                     print(f"  With hyperedges: {with_hyper_csv.name}")
                     print(f"  Without hyperedges: {no_hyper_csv.name}")
                     json_path = csv_path.parent / f"{csv_path.stem}_report.json"
-                    export_comparison_report(with_hyper, no_hyper, json_path,
-                                             assertion_threshold=args.threshold,
-                                             max_iterations=args.iterations)
+                    export_comparison_report(
+                        with_hyper,
+                        no_hyper,
+                        json_path,
+                        assertion_threshold=args.threshold,
+                        max_iterations=args.iterations,
+                    )
             else:
                 results = await experiment.run_batch(queries, use_hyperedge=True)
                 output_path = Path(args.output)
-                if output_path.suffix == '.csv':
+                if output_path.suffix == ".csv":
                     export_results_csv(results, output_path, "batch")
                 else:
-                    with open(output_path, 'w', encoding='utf-8') as f:
+                    with open(output_path, "w", encoding="utf-8") as f:
                         json.dump(results, f, ensure_ascii=False, indent=2, default=str)
                     print(f"Results saved to: {output_path}")
                 if results:
@@ -838,9 +947,11 @@ Examples:
                     print("BATCH SUMMARY")
                     print("=" * 50)
                     print(f"  Total queries: {len(results)}")
-                    print(f"  Avg internal assertion support rate: {sum(rates)/len(rates):.3f}")
-                    print(f"  Achieved threshold ({args.threshold}): "
-                          f"{sum(1 for c in rates if c >= args.threshold)}/{len(results)}")
+                    print(f"  Avg internal assertion support rate: {sum(rates) / len(rates):.3f}")
+                    print(
+                        f"  Achieved threshold ({args.threshold}): "
+                        f"{sum(1 for c in rates if c >= args.threshold)}/{len(results)}"
+                    )
                     print("=" * 50)
             return
 
@@ -851,7 +962,7 @@ Examples:
 
         result = await experiment.run_single(args.query, use_hyperedge=True)
         output_path = Path(args.output)
-        with open(output_path, 'w', encoding='utf-8') as f:
+        with open(output_path, "w", encoding="utf-8") as f:
             json.dump(result, f, ensure_ascii=False, indent=2, default=str)
         print(f"Result saved to: {output_path}")
 
@@ -862,15 +973,20 @@ Examples:
         print(f"  {result['query']}")
         print("\n[Execution Result]")
         rate = result.get("assertion_support_rate")
-        print(f"  Assertion support rate (trajectory audit): "
-              f"{rate:.2%} ({result['n_supported']}/{result['n_assertions']})"
-              if rate is not None else "  Assertion support rate: no auditable assertion")
+        print(
+            f"  Assertion support rate (trajectory audit): "
+            f"{rate:.2%} ({result['n_supported']}/{result['n_assertions']})"
+            if rate is not None
+            else "  Assertion support rate: no auditable assertion"
+        )
         src = result.get("source_counts") or {}
-        print(f"  Evidence source: internal {src.get('internal', 0)} · "
-              f"external {src.get('external', 0)} · none {src.get('none', 0)}")
+        print(
+            f"  Evidence source: internal {src.get('internal', 0)} · "
+            f"external {src.get('external', 0)} · none {src.get('none', 0)}"
+        )
         print(f"  Iterations:{result['iterations']}")
         print(f"  Matched entities: {len(result['matched_entities'])}")
-        if result['matched_entities']:
+        if result["matched_entities"]:
             print(f"  Matched: {', '.join(result['matched_entities'][:10])}")
         print("\n[Summary]")
         print(f"  {result['nl_summary'][:200]}...")
@@ -883,6 +999,7 @@ Examples:
         print(f"\nERROR: {type(e).__name__}: {e}")
         if args.verbose:
             import traceback
+
             traceback.print_exc()
         sys.exit(1)
 

@@ -30,27 +30,37 @@ class TripleScore(BaseModel):
 
 
 class CorrectionOutput(BaseModel):
-    action: str = Field(default="rewrite", description="'rewrite' to improve the item, or 'delete' to discard it")
+    action: str = Field(
+        default="rewrite", description="'rewrite' to improve the item, or 'delete' to discard it"
+    )
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
     clarity: float = Field(default=0.0, ge=0.0, le=1.0)
     relevance: float = Field(default=0.0, ge=0.0, le=1.0)
     evidence_sentence: str = Field(default="", description="Improved evidence sentence")
-    relation: Optional[str] = Field(default=None, description="Improved relation phrase (binary only)")
-    description: Optional[str] = Field(default=None, description="Improved description (hyperedge only)")
+    relation: Optional[str] = Field(
+        default=None, description="Improved relation phrase (binary only)"
+    )
+    description: Optional[str] = Field(
+        default=None, description="Improved description (hyperedge only)"
+    )
     name: Optional[str] = Field(default=None, description="Improved entity name (entity only)")
-    entity_type: Optional[str] = Field(default=None, description="Improved entity type (entity only)")
-    entity_description: Optional[str] = Field(default=None, description="Improved entity description (entity only)")
+    entity_type: Optional[str] = Field(
+        default=None, description="Improved entity type (entity only)"
+    )
+    entity_description: Optional[str] = Field(
+        default=None, description="Improved entity description (entity only)"
+    )
     reasoning: str = Field(default="", description="Reasoning for the chosen action")
 
-    @field_validator('action')
+    @field_validator("action")
     @classmethod
     def validate_action(cls, v: str) -> str:
         v = (v or "").lower().strip()
-        if v not in ['rewrite', 'delete']:
+        if v not in ["rewrite", "delete"]:
             return "rewrite"
         return v
 
-    @field_validator('entity_type')
+    @field_validator("entity_type")
     @classmethod
     def validate_entity_type(cls, v: Optional[str]) -> Optional[str]:
         """把修正后的实体类型收敛到合法类型键（未知 → 兜底类别 ``Other``）。
@@ -74,11 +84,10 @@ class EvalResult:
     issues: List[str] = field(default_factory=list)
     suggestions: List[str] = field(default_factory=list)
     chunk_id: Optional[int] = None
-    correction_failed: bool = False   # 新增：标记修正是否失败
+    correction_failed: bool = False  # 新增：标记修正是否失败
 
 
 class EvaluatorAgent(BaseAgent):
-
     def __init__(self, llm_factory: LLMFactory, config: Dict[str, Any]):
         super().__init__(llm_factory, config, name="EvaluatorAgent")
         self.high_threshold = config.get("high_threshold", 0.6)
@@ -89,7 +98,15 @@ class EvaluatorAgent(BaseAgent):
         # These were awaited one at a time, so a paper with 500 such items took 500
         # sequential round-trips. 4 matches the documented LM Studio concurrency.
         self.max_concurrent = max(1, int(config.get("max_concurrent", 4)))
-        self._stats = {"high": 0, "medium": 0, "low": 0, "corrected": 0, "deleted": 0, "failed": 0, "correction_failed": 0}
+        self._stats = {
+            "high": 0,
+            "medium": 0,
+            "low": 0,
+            "corrected": 0,
+            "deleted": 0,
+            "failed": 0,
+            "correction_failed": 0,
+        }
 
     async def _gather(self, func, items: List[Any]) -> List[Any]:
         """Run ``func`` over ``items`` concurrently, bounded by ``max_concurrent``."""
@@ -104,7 +121,7 @@ class EvaluatorAgent(BaseAgent):
         return await asyncio.gather(*(worker(item) for item in items))
 
     def _ensure_properties(self, item: Any) -> None:
-        if hasattr(item, 'properties'):
+        if hasattr(item, "properties"):
             if item.properties is None:
                 item.properties = {}
             elif not isinstance(item.properties, dict):
@@ -152,7 +169,9 @@ class EvaluatorAgent(BaseAgent):
                             "relation_count": 0,
                             "hyperedge_count": 0,
                         }
-                    chunk_quality[chunk_id]["relation_scores"].append((b.confidence + b.clarity + b.relevance) / 3)
+                    chunk_quality[chunk_id]["relation_scores"].append(
+                        (b.confidence + b.clarity + b.relevance) / 3
+                    )
                     chunk_quality[chunk_id]["relation_count"] += 1
 
         hyperedges = io.aligned_hyperedges or io.hyperedges
@@ -168,13 +187,19 @@ class EvaluatorAgent(BaseAgent):
                             "relation_count": 0,
                             "hyperedge_count": 0,
                         }
-                    chunk_quality[chunk_id]["hyperedge_scores"].append((h.confidence + h.clarity + h.relevance) / 3)
+                    chunk_quality[chunk_id]["hyperedge_scores"].append(
+                        (h.confidence + h.clarity + h.relevance) / 3
+                    )
                     chunk_quality[chunk_id]["hyperedge_count"] += 1
 
         for chunk_id, data in chunk_quality.items():
             data["entity_avg"] = sum(data["entity_scores"]) / max(1, len(data["entity_scores"]))
-            data["relation_avg"] = sum(data["relation_scores"]) / max(1, len(data["relation_scores"]))
-            data["hyperedge_avg"] = sum(data["hyperedge_scores"]) / max(1, len(data["hyperedge_scores"]))
+            data["relation_avg"] = sum(data["relation_scores"]) / max(
+                1, len(data["relation_scores"])
+            )
+            data["hyperedge_avg"] = sum(data["hyperedge_scores"]) / max(
+                1, len(data["hyperedge_scores"])
+            )
             all_scores = data["entity_scores"] + data["relation_scores"] + data["hyperedge_scores"]
             data["overall"] = sum(all_scores) / max(1, len(all_scores))
 
@@ -197,11 +222,20 @@ class EvaluatorAgent(BaseAgent):
             issues.append("missing_evidence")
             suggestions.append("Quote exact sentence from source as evidence.")
 
-        if isinstance(item, BinaryRelation) and item.relation.lower() in ["affects", "related", "associated", "involved", "influences", "modulates"]:
+        if isinstance(item, BinaryRelation) and item.relation.lower() in [
+            "affects",
+            "related",
+            "associated",
+            "involved",
+            "influences",
+            "modulates",
+        ]:
             issues.append("vague_relation")
             suggestions.append("Replace vague relation words with specific ones.")
 
-        if isinstance(item, (KGEntity, Hyperedge)) and (not item.description or len(item.description) < 10):
+        if isinstance(item, (KGEntity, Hyperedge)) and (
+            not item.description or len(item.description) < 10
+        ):
             issues.append("missing_description")
             suggestions.append("Add a clear, concise description.")
 
@@ -212,57 +246,63 @@ class EvaluatorAgent(BaseAgent):
         action_options = "Choose 'rewrite' to improve this item, or 'delete' if this item is completely wrong and should be removed from the KG."
 
         if isinstance(item, KGEntity):
-            return "\n".join([
-                "Correct or delete this biomedical entity based on the issues identified.",
-                "",
-                f"ENTITY: {item.name} ({item.entity_type})",
-                f"DESCRIPTION: {item.description}",
-                f"EVIDENCE: {item.evidence_sentence if item.evidence_sentence else 'Not provided'}",
-                f"SCORES: confidence={item.quality.confidence:.2f}, clarity={item.quality.clarity:.2f}, relevance={item.quality.relevance:.2f}",
-                f"ISSUES: {', '.join(result.issues)}",
-                f"SUGGESTIONS: {'; '.join(result.suggestions)}",
-                "",
-                f"{action_options}",
-                "",
-                "Output corrected JSON only:",
-                '{"action": "rewrite|delete", "name": "improved name", "entity_type": "improved type", "entity_description": "improved description", "confidence": 0.0-1.0, "clarity": 0.0-1.0, "relevance": 0.0-1.0, "evidence_sentence": "improved quote", "reasoning": "why this action"}'
-            ])
+            return "\n".join(
+                [
+                    "Correct or delete this biomedical entity based on the issues identified.",
+                    "",
+                    f"ENTITY: {item.name} ({item.entity_type})",
+                    f"DESCRIPTION: {item.description}",
+                    f"EVIDENCE: {item.evidence_sentence if item.evidence_sentence else 'Not provided'}",
+                    f"SCORES: confidence={item.quality.confidence:.2f}, clarity={item.quality.clarity:.2f}, relevance={item.quality.relevance:.2f}",
+                    f"ISSUES: {', '.join(result.issues)}",
+                    f"SUGGESTIONS: {'; '.join(result.suggestions)}",
+                    "",
+                    f"{action_options}",
+                    "",
+                    "Output corrected JSON only:",
+                    '{"action": "rewrite|delete", "name": "improved name", "entity_type": "improved type", "entity_description": "improved description", "confidence": 0.0-1.0, "clarity": 0.0-1.0, "relevance": 0.0-1.0, "evidence_sentence": "improved quote", "reasoning": "why this action"}',
+                ]
+            )
 
         elif isinstance(item, BinaryRelation):
-            return "\n".join([
-                "Correct or delete this biomedical relationship based on the issues identified.",
-                "",
-                f"RELATIONSHIP: {item.head} --[{item.relation}]--> {item.tail}",
-                f"HEAD TYPE: {item.head_type}, TAIL TYPE: {item.tail_type}",
-                f"EVIDENCE: {item.evidence_sentence if item.evidence_sentence else 'Not provided'}",
-                f"SCORES: confidence={item.confidence:.2f}, clarity={item.clarity:.2f}, relevance={item.relevance:.2f}",
-                f"ISSUES: {', '.join(result.issues)}",
-                f"SUGGESTIONS: {'; '.join(result.suggestions)}",
-                "",
-                f"{action_options}",
-                "",
-                "Output corrected JSON only:",
-                '{"action": "rewrite|delete", "relation": "improved relation word", "confidence": 0.0-1.0, "clarity": 0.0-1.0, "relevance": 0.0-1.0, "evidence_sentence": "improved quote", "reasoning": "why this action"}'
-            ])
+            return "\n".join(
+                [
+                    "Correct or delete this biomedical relationship based on the issues identified.",
+                    "",
+                    f"RELATIONSHIP: {item.head} --[{item.relation}]--> {item.tail}",
+                    f"HEAD TYPE: {item.head_type}, TAIL TYPE: {item.tail_type}",
+                    f"EVIDENCE: {item.evidence_sentence if item.evidence_sentence else 'Not provided'}",
+                    f"SCORES: confidence={item.confidence:.2f}, clarity={item.clarity:.2f}, relevance={item.relevance:.2f}",
+                    f"ISSUES: {', '.join(result.issues)}",
+                    f"SUGGESTIONS: {'; '.join(result.suggestions)}",
+                    "",
+                    f"{action_options}",
+                    "",
+                    "Output corrected JSON only:",
+                    '{"action": "rewrite|delete", "relation": "improved relation word", "confidence": 0.0-1.0, "clarity": 0.0-1.0, "relevance": 0.0-1.0, "evidence_sentence": "improved quote", "reasoning": "why this action"}',
+                ]
+            )
 
         else:
             entities_str = ", ".join(item.entities[:5])
             if len(item.entities) > 5:
-                entities_str += f" ... (+{len(item.entities)-5} more)"
-            return "\n".join([
-                "Correct or delete this biomedical hyperedge based on the issues identified.",
-                "",
-                f"HYPEREDGE: ({entities_str}) -> {item.description}",
-                f"EVIDENCE: {item.evidence_sentence if item.evidence_sentence else 'Not provided'}",
-                f"SCORES: confidence={item.confidence:.2f}, clarity={item.clarity:.2f}, relevance={item.relevance:.2f}",
-                f"ISSUES: {', '.join(result.issues)}",
-                f"SUGGESTIONS: {'; '.join(result.suggestions)}",
-                "",
-                f"{action_options}",
-                "",
-                "Output corrected JSON only:",
-                '{"action": "rewrite|delete", "description": "improved description", "confidence": 0.0-1.0, "clarity": 0.0-1.0, "relevance": 0.0-1.0, "evidence_sentence": "improved quote", "reasoning": "why this action"}'
-            ])
+                entities_str += f" ... (+{len(item.entities) - 5} more)"
+            return "\n".join(
+                [
+                    "Correct or delete this biomedical hyperedge based on the issues identified.",
+                    "",
+                    f"HYPEREDGE: ({entities_str}) -> {item.description}",
+                    f"EVIDENCE: {item.evidence_sentence if item.evidence_sentence else 'Not provided'}",
+                    f"SCORES: confidence={item.confidence:.2f}, clarity={item.clarity:.2f}, relevance={item.relevance:.2f}",
+                    f"ISSUES: {', '.join(result.issues)}",
+                    f"SUGGESTIONS: {'; '.join(result.suggestions)}",
+                    "",
+                    f"{action_options}",
+                    "",
+                    "Output corrected JSON only:",
+                    '{"action": "rewrite|delete", "description": "improved description", "confidence": 0.0-1.0, "clarity": 0.0-1.0, "relevance": 0.0-1.0, "evidence_sentence": "improved quote", "reasoning": "why this action"}',
+                ]
+            )
 
     async def _correct_item(self, result: EvalResult, item_type: str) -> Tuple[Optional[Any], str]:
         item = result.item
@@ -271,10 +311,15 @@ class EvaluatorAgent(BaseAgent):
         try:
             llm = self._build_llm(temperature=0.0)
             structured_llm = llm.with_structured_output(CorrectionOutput, include_raw=True)
-            response = await self._call_llm(structured_llm, [
-                SystemMessage(content="You are a biomedical knowledge correction expert. Choose 'rewrite' to improve the item or 'delete' to discard it."),
-                HumanMessage(content=prompt)
-            ])
+            response = await self._call_llm(
+                structured_llm,
+                [
+                    SystemMessage(
+                        content="You are a biomedical knowledge correction expert. Choose 'rewrite' to improve the item or 'delete' to discard it."
+                    ),
+                    HumanMessage(content=prompt),
+                ],
+            )
 
             if response is None:
                 return None, "failed"
@@ -332,7 +377,11 @@ class EvaluatorAgent(BaseAgent):
                         **item.properties,
                         "correction_applied": True,
                         "correction_reasoning": response.reasoning,
-                        "original_quality": {"confidence": item.confidence, "clarity": item.clarity, "relevance": item.relevance},
+                        "original_quality": {
+                            "confidence": item.confidence,
+                            "clarity": item.clarity,
+                            "relevance": item.relevance,
+                        },
                     },
                     source_files=[dict(x) for x in item.source_files],
                     corrected=True,
@@ -357,7 +406,11 @@ class EvaluatorAgent(BaseAgent):
                         **item.properties,
                         "correction_applied": True,
                         "correction_reasoning": response.reasoning,
-                        "original_quality": {"confidence": item.confidence, "clarity": item.clarity, "relevance": item.relevance},
+                        "original_quality": {
+                            "confidence": item.confidence,
+                            "clarity": item.clarity,
+                            "relevance": item.relevance,
+                        },
                     },
                     source_files=[dict(x) for x in item.source_files],
                     corrected=True,
@@ -377,10 +430,15 @@ class EvaluatorAgent(BaseAgent):
         try:
             llm = self._build_llm(temperature=0.0)
             structured_llm = llm.with_structured_output(TripleScore, include_raw=True)
-            response = await self._call_llm(structured_llm, [
-                SystemMessage(content="You are a quality scoring expert. Return confidence, clarity, and relevance scores between 0.0 and 1.0."),
-                HumanMessage(content=prompt)
-            ])
+            response = await self._call_llm(
+                structured_llm,
+                [
+                    SystemMessage(
+                        content="You are a quality scoring expert. Return confidence, clarity, and relevance scores between 0.0 and 1.0."
+                    ),
+                    HumanMessage(content=prompt),
+                ],
+            )
             return response.confidence, response.clarity, response.relevance
         except Exception as e:
             logger.warning(f"[{self.name}] LLM triple scoring failed: {e}")
@@ -393,12 +451,16 @@ class EvaluatorAgent(BaseAgent):
             conf = item.quality.confidence
             clarity = item.quality.clarity
             relevance = item.quality.relevance
-            has_complete = (item.quality.has_confidence and item.quality.has_clarity and item.quality.has_relevance)
+            has_complete = (
+                item.quality.has_confidence
+                and item.quality.has_clarity
+                and item.quality.has_relevance
+            )
         else:
             conf = item.confidence
             clarity = item.clarity
             relevance = item.relevance
-            has_complete = hasattr(item, 'is_complete') and item.is_complete()
+            has_complete = hasattr(item, "is_complete") and item.is_complete()
 
         if not has_complete or conf < 0.3 or clarity < 0.3 or relevance < 0.3:
             if isinstance(item, KGEntity):
@@ -453,7 +515,14 @@ class EvaluatorAgent(BaseAgent):
         if _ids:
             chunk_id = _ids[0]
 
-        return EvalResult(item=item, score=score, tier=tier, issues=issues, suggestions=suggestions, chunk_id=chunk_id)
+        return EvalResult(
+            item=item,
+            score=score,
+            tier=tier,
+            issues=issues,
+            suggestions=suggestions,
+            chunk_id=chunk_id,
+        )
 
     async def process(self, io: IntermediateOutput) -> IntermediateOutput:
         t_start = time.time()
@@ -463,7 +532,15 @@ class EvaluatorAgent(BaseAgent):
 
         enable_correction = io.metadata.get("enable_correction", False)
 
-        self._stats = {"high": 0, "medium": 0, "low": 0, "corrected": 0, "deleted": 0, "failed": 0, "correction_failed": 0}
+        self._stats = {
+            "high": 0,
+            "medium": 0,
+            "low": 0,
+            "corrected": 0,
+            "deleted": 0,
+            "failed": 0,
+            "correction_failed": 0,
+        }
 
         entity_results = await self._gather(self._evaluate_one, entities)
         for r in entity_results:
@@ -478,10 +555,14 @@ class EvaluatorAgent(BaseAgent):
             self._stats[r.tier] += 1
 
         if enable_correction:
-            all_medium = [r for r in entity_results + binary_results + hyper_results if r.tier == "medium"]
+            all_medium = [
+                r for r in entity_results + binary_results + hyper_results if r.tier == "medium"
+            ]
 
             if all_medium:
-                logger.info(f"[{self.name}] Correction enabled: correcting {len(all_medium)} medium items")
+                logger.info(
+                    f"[{self.name}] Correction enabled: correcting {len(all_medium)} medium items"
+                )
 
                 def _item_type(result: EvalResult) -> str:
                     if isinstance(result.item, KGEntity):
@@ -506,7 +587,9 @@ class EvaluatorAgent(BaseAgent):
                         self._stats["failed"] += 1
                         self._stats["correction_failed"] += 1
                         r.item.properties["correction_failed"] = True
-                        r.item.properties["correction_failed_reason"] = "LLM correction returned None or failed"
+                        r.item.properties["correction_failed_reason"] = (
+                            "LLM correction returned None or failed"
+                        )
                         corrected_map[id(r.item)] = r.item  # 保留原 item，但标记
                         r.correction_failed = True
 
@@ -556,13 +639,15 @@ class EvaluatorAgent(BaseAgent):
                 logger.info(f"[{self.name}] Correction enabled: no medium items to correct")
 
         else:
-            logger.info(f"[{self.name}] Correction disabled: keeping all items with penalty for medium")
+            logger.info(
+                f"[{self.name}] Correction disabled: keeping all items with penalty for medium"
+            )
             for r in entity_results + binary_results + hyper_results:
                 if r.tier == "medium":
                     if isinstance(r.item, KGEntity):
                         r.item.quality.confidence = max(r.item.quality.confidence * 0.8, 0.0)
                         r.item.properties["direct_mode_penalty"] = True
-                    elif hasattr(r.item, 'confidence'):
+                    elif hasattr(r.item, "confidence"):
                         r.item.confidence = max(r.item.confidence * 0.8, 0.0)
                         r.item.properties["direct_mode_penalty"] = True
 
@@ -573,8 +658,13 @@ class EvaluatorAgent(BaseAgent):
         io.metadata["final_hyper_count"] = len(io.final_hyperedges)
 
         elapsed = time.time() - t_start
-        logger.info(f"[{self.name}] correction_enabled={enable_correction}, HIGH={self._stats['high']}, MEDIUM={self._stats['medium']}, "
-                   f"LOW={self._stats['low']}, corrected={self._stats['corrected']}, deleted={self._stats['deleted']}, failed={self._stats['failed']}, correction_failed={self._stats['correction_failed']}")
-        self._log_step(io, f"kept {len(io.final_binary)+len(io.final_hyperedges)}, corrected {self._stats['corrected']}, deleted {self._stats['deleted']}, correction_failed={self._stats['correction_failed']}", elapsed)
+        logger.info(
+            f"[{self.name}] correction_enabled={enable_correction}, HIGH={self._stats['high']}, MEDIUM={self._stats['medium']}, "
+            f"LOW={self._stats['low']}, corrected={self._stats['corrected']}, deleted={self._stats['deleted']}, failed={self._stats['failed']}, correction_failed={self._stats['correction_failed']}"
+        )
+        self._log_step(
+            io,
+            f"kept {len(io.final_binary) + len(io.final_hyperedges)}, corrected {self._stats['corrected']}, deleted {self._stats['deleted']}, correction_failed={self._stats['correction_failed']}",
+            elapsed,
+        )
         return io
-

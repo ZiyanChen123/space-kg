@@ -13,7 +13,7 @@ external_verifier.py — 外部核验智能体（ReAct + 外部知识库工具�
 - ``support``（默认）：二元判定 ``supported / unsupported``。
   用于计算论文的**外部断言支持率**（假说断言中被外部证据支持的条数占比）。
 - ``extraction``：三档判定 ``correct / partial / incorrect``。
-  用于 ``scripts/verify_grounding.py`` 的事后抽取质量验证（论文表 5），
+  用于 ``scripts/kg/verify_grounding.py`` 的事后抽取质量验证（论文表 5），
   判定同样建立在外部工具证据之上，以提高判断准确率。
 
 共同约定
@@ -40,6 +40,7 @@ from ..llm_factory import LLMFactory
 from .assertion import Assertion, KIND_HYPEREDGE, normalize_sequence
 from .client import get_shared_client
 from .external_tools import ExternalEvidenceTools
+
 # 判定词表 / 默认参数 / 证据纪律 / 证据层版本都来自 protocol.py（唯一来源）
 from . import protocol as _protocol
 from .tool_protocol import build_tool_hint
@@ -62,7 +63,8 @@ EXTRACTION_JUDGMENTS = _protocol.JUDGMENTS_EXTRACTION
 # 提示词
 # ======================================================================
 
-SUPPORT_SYSTEM_PROMPT = """You independently verify whether a biomedical assertion is supported by
+SUPPORT_SYSTEM_PROMPT = (
+    """You independently verify whether a biomedical assertion is supported by
 external knowledge base evidence.
 
 The subject is a single assertion:
@@ -95,7 +97,9 @@ Judgment rules:
 - When the evidence points the opposite way (the assertion says inhibits, the record says
   activates), judge "unsupported" and set "conflicting" to true.
 
-""" + _protocol.EVIDENCE_DISCIPLINE + """
+"""
+    + _protocol.EVIDENCE_DISCIPLINE
+    + """
 Output this JSON only:
 {{
   "judgment": "supported or unsupported",
@@ -107,8 +111,10 @@ Output this JSON only:
   "reasoning": "one sentence on what the judgment rests on"
 }}
 """
+)
 
-EXTRACTION_SYSTEM_PROMPT = """You independently verify the quality of a knowledge unit extracted
+EXTRACTION_SYSTEM_PROMPT = (
+    """You independently verify the quality of a knowledge unit extracted
 from a paper. Given the unit and its source evidence sentence, decide whether the
 extraction holds, and cross-check it against external knowledge bases.
 
@@ -129,7 +135,9 @@ Judgment rules:
    - "incorrect": the source evidence contradicts the extraction, or external evidence
                   refutes it.
 
-""" + _protocol.EVIDENCE_DISCIPLINE + """
+"""
+    + _protocol.EVIDENCE_DISCIPLINE
+    + """
 Output this JSON only:
 {{
   "judgment": "correct or partial or incorrect",
@@ -140,11 +148,13 @@ Output this JSON only:
   "reasoning": "one sentence on what the judgment rests on"
 }}
 """
+)
 
 
 # ======================================================================
 # 结果结构
 # ======================================================================
+
 
 @dataclass
 class AssertionVerification:
@@ -201,6 +211,7 @@ class AssertionVerification:
 # ======================================================================
 # 智能体
 # ======================================================================
+
 
 class ExternalAssertionVerifier:
     """用一个独立的 ReAct 智能体逐条核验断言 / 知识单元。
@@ -273,7 +284,8 @@ class ExternalAssertionVerifier:
         except Exception as exc:
             logger.warning(
                 "[%s] LangGraph ReAct 构建失败，降级为手写循环: %s",
-                self.verifier_kind, exc,
+                self.verifier_kind,
+                exc,
             )
             graph = False
         self._graphs[mode] = graph
@@ -315,8 +327,13 @@ class ExternalAssertionVerifier:
             return AssertionVerification(statement="", assertion=assertion, error="核验对象为空")
 
         prompt = self._build_user_prompt(
-            statement, assertion=assertion, subject=subject, context=context,
-            tool_hint=tool_hint, evidence_sentence=evidence_sentence, mode=mode,
+            statement,
+            assertion=assertion,
+            subject=subject,
+            context=context,
+            tool_hint=tool_hint,
+            evidence_sentence=evidence_sentence,
+            mode=mode,
         )
         graph = self._build_graph(mode)
         try:
@@ -327,26 +344,34 @@ class ExternalAssertionVerifier:
 
             # 一次工具都不调就打回一次，要求先检索（不替它找证据）
             attempt = 0
-            while (verification.error is None
-                   and verification.n_tool_calls == 0
-                   and attempt < self.no_tool_call_retry):
+            while (
+                verification.error is None
+                and verification.n_tool_calls == 0
+                and attempt < self.no_tool_call_retry
+            ):
                 attempt += 1
-                logger.warning("[%s] 判定未调用任何工具，打回重试（第 %d 次）: %s",
-                               self.verifier_kind, attempt, statement[:60])
+                logger.warning(
+                    "[%s] 判定未调用任何工具，打回重试（第 %d 次）: %s",
+                    self.verifier_kind,
+                    attempt,
+                    statement[:60],
+                )
                 retry_prompt = prompt + "\n\n" + _protocol.NO_TOOL_CALL_RETRY_PROMPT
                 if graph:
                     verification = await self._run_langgraph(
-                        statement, assertion, retry_prompt, graph, mode)
+                        statement, assertion, retry_prompt, graph, mode
+                    )
                 else:
-                    verification = await self._run_manual(
-                        statement, assertion, retry_prompt, mode)
+                    verification = await self._run_manual(statement, assertion, retry_prompt, mode)
             verification.nudged = attempt
             verification.no_tool_call = verification.n_tool_calls == 0
         except Exception as exc:
             logger.error("[%s] 核验失败: %s", self.verifier_kind, exc, exc_info=True)
             verification = AssertionVerification(
-                statement=statement, assertion=assertion,
-                supported=False, error=f"{type(exc).__name__}: {exc}",
+                statement=statement,
+                assertion=assertion,
+                supported=False,
+                error=f"{type(exc).__name__}: {exc}",
             )
         return verification
 
@@ -442,7 +467,7 @@ class ExternalAssertionVerifier:
         n_calls = 0
         for msg in messages:
             if isinstance(msg, AIMessage):
-                for c in (getattr(msg, "tool_calls", None) or []):
+                for c in getattr(msg, "tool_calls", None) or []:
                     n_calls += 1
                     name = c.get("name")
                     if name and name not in tools_used:
@@ -466,7 +491,8 @@ class ExternalAssertionVerifier:
         # 避免把"模型话多"变成一条 unsupported。
         observations = "\n".join(
             f"[{getattr(m, 'name', '')}] {str(m.content)[:800]}"
-            for m in messages if isinstance(m, ToolMessage)
+            for m in messages
+            if isinstance(m, ToolMessage)
         )
         forced = await self._force_verdict(statement, assertion, prompt, observations, mode)
         if forced is not None:
@@ -617,8 +643,14 @@ Task:
         elif not isinstance(diagnosis, dict):
             diagnosis = {}
         # 诊断相关的可选字段一并收进 diagnosis，便于回馈 RCA
-        for extra in ("missing_evidence", "suggested_fix", "issue", "issues",
-                      "wrong_part", "why_not_supported"):
+        for extra in (
+            "missing_evidence",
+            "suggested_fix",
+            "issue",
+            "issues",
+            "wrong_part",
+            "why_not_supported",
+        ):
             if extra in data and extra not in diagnosis:
                 diagnosis[extra] = data[extra]
 
@@ -718,7 +750,9 @@ Task:
             g["n"] += 1
             g["n_supported"] += int(v.supported)
         for g in kinds.values():
-            g["external_assertion_support_rate"] = round(g["n_supported"] / g["n"], 4) if g["n"] else None
+            g["external_assertion_support_rate"] = (
+                round(g["n_supported"] / g["n"], 4) if g["n"] else None
+            )
 
         out = {
             "n_assertions": n,

@@ -66,16 +66,21 @@ def main() -> int:
     c.check("同名不同型的两条都不动", m3 == {}, m3)
 
     # 4) 只有一条、或名字为空 → 无映射
-    c.check("单个实体不产生映射",
-            s._deterministic_entity_merge_map([_ent("OnlyOne", "GENE")]) == {})
-    c.check("空名不参与合并",
-            s._deterministic_entity_merge_map([_ent("", "GENE"), _ent("  ", "GENE")]) == {})
+    c.check(
+        "单个实体不产生映射", s._deterministic_entity_merge_map([_ent("OnlyOne", "GENE")]) == {}
+    )
+    c.check(
+        "空名不参与合并",
+        s._deterministic_entity_merge_map([_ent("", "GENE"), _ent("  ", "GENE")]) == {},
+    )
 
     # 5) 有真实名称差异时不许误合（归一化只吃掉空白/连字符/下划线/大小写）
     ents5 = [_ent("IL-6", "CHEMICAL_OR_DRUG"), _ent("IL-8", "CHEMICAL_OR_DRUG")]
-    c.check("不同实体不被误合",
-            s._deterministic_entity_merge_map(ents5) == {},
-            s._deterministic_entity_merge_map(ents5))
+    c.check(
+        "不同实体不被误合",
+        s._deterministic_entity_merge_map(ents5) == {},
+        s._deterministic_entity_merge_map(ents5),
+    )
 
     return c.report()
 

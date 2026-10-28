@@ -15,9 +15,11 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Set
 from datetime import datetime
 
+
 @dataclass
 class BinaryHypothesis:
     """单条二元关系假说"""
+
     head: str
     relation: str
     tail: str
@@ -40,6 +42,7 @@ class BinaryHypothesis:
 @dataclass
 class HyperedgeHypothesis:
     """单条超边假说"""
+
     entities: List[str]
     description: str
     confidence: float = 0.0
@@ -59,7 +62,7 @@ class HyperedgeHypothesis:
 
 @dataclass
 class ExperimentDesign:
-    """"怎么做实验证明"的结构化答案。
+    """ "怎么做实验证明"的结构化答案。
 
     原来的提示词只让模型输出三元组和超边，**没有任何地方放实验设计** ——
     于是用户问"怎么做实验证明"，系统一个字都答不出来。
@@ -74,8 +77,10 @@ class ExperimentDesign:
 
     def to_dict(self) -> Dict:
         return {
-            "model_system": self.model_system, "intervention": self.intervention,
-            "readout": self.readout, "control": self.control,
+            "model_system": self.model_system,
+            "intervention": self.intervention,
+            "readout": self.readout,
+            "control": self.control,
             "expected_outcome": self.expected_outcome,
             "falsifiable_if": self.falsifiable_if,
         }
@@ -87,6 +92,7 @@ class ExperimentDesign:
 @dataclass
 class Hypothesis:
     """一份完整的解释：断言集合 + 结论 + 证据缺口 + 实验设计。"""
+
     query: str  # 原始用户问题
     observations: List[str]  # 观察到的实体列表
     binary_relations: List[BinaryHypothesis] = field(default_factory=list)
@@ -166,10 +172,14 @@ class Hypothesis:
         if not self.experiment_design.is_empty():
             d = self.experiment_design
             parts.append("\n实验设计:")
-            for label, val in (("模型系统", d.model_system), ("干预", d.intervention),
-                               ("读出", d.readout), ("对照", d.control),
-                               ("预期结果", d.expected_outcome),
-                               ("证伪条件", d.falsifiable_if)):
+            for label, val in (
+                ("模型系统", d.model_system),
+                ("干预", d.intervention),
+                ("读出", d.readout),
+                ("对照", d.control),
+                ("预期结果", d.expected_outcome),
+                ("证伪条件", d.falsifiable_if),
+            ):
                 if val:
                     parts.append(f"  - {label}: {val}")
 

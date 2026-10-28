@@ -39,11 +39,13 @@ _cfg: Dict[str, Any] = {}
 
 config_path = ROOT_DIR / "config" / "pipeline.yaml"
 if config_path.exists():
-    with open(config_path, 'r', encoding='utf-8') as f:
+    with open(config_path, "r", encoding="utf-8") as f:
         _cfg = yaml.safe_load(f) or {}
         BIOPORTAL_API_KEY = get_bioportal_api_key()
         MAX_CANDIDATES = _cfg.get("normalization", {}).get("max_candidates", MAX_CANDIDATES)
-        USE_LLM_VERIFICATION = _cfg.get("normalization", {}).get("use_llm_verification", USE_LLM_VERIFICATION)
+        USE_LLM_VERIFICATION = _cfg.get("normalization", {}).get(
+            "use_llm_verification", USE_LLM_VERIFICATION
+        )
 
 
 #: 实体类型归一化**只有一份实现**（``agent/config.py`` 的 ``normalize_entity_type``，
@@ -63,7 +65,7 @@ MAX_CONCURRENT_REQUESTS = 10
 NORMALIZATION_CACHE_DIR = ROOT_DIR / "cache" / "normalization"
 NORMALIZATION_CACHE_FILE = NORMALIZATION_CACHE_DIR / "results.json"
 NORMALIZATION_CACHE_VERSION = "v1"
-NORMALIZATION_FLUSH_EVERY = 200   # 每 N 次写入 flush 一次
+NORMALIZATION_FLUSH_EVERY = 200  # 每 N 次写入 flush 一次
 
 
 LLM_JUDGE_PROMPT = """You are a biomedical entity normalization expert.
@@ -118,19 +120,19 @@ def extract_source_from_id(ontology_id: str) -> str:
     if not ontology_id:
         return "unknown"
 
-    match = re.search(r'/obo/([A-Z]+)_', ontology_id)
+    match = re.search(r"/obo/([A-Z]+)_", ontology_id)
     if match:
         return match.group(1)
 
-    match = re.search(r'/ontology/([^/]+)/', ontology_id)
+    match = re.search(r"/ontology/([^/]+)/", ontology_id)
     if match:
         return match.group(1)
 
-    match = re.search(r'/([A-Z]{2,})_\d+$', ontology_id)
+    match = re.search(r"/([A-Z]{2,})_\d+$", ontology_id)
     if match:
         return match.group(1)
 
-    match = re.search(r'/obo/NCBIGene_(\d+)', ontology_id)
+    match = re.search(r"/obo/NCBIGene_(\d+)", ontology_id)
     if match:
         return "NCBIGene"
 
@@ -141,12 +143,32 @@ def extract_source_from_id(ontology_id: str) -> str:
         return "MESH"
 
     known_ontologies = [
-        "MESH", "SNOMEDCT", "LNC", "NCIT", "NDF-RT", "MEDDRA",
-        "OMIM", "EFO", "BAO", "MI", "MP", "HGNC", "PR", "CL",
-        "CHEBI", "GO", "DOID", "HP", "UBERON", "FMA", "OBI",
-        "NCBIGene", "IDOMAL", "MDM"
+        "MESH",
+        "SNOMEDCT",
+        "LNC",
+        "NCIT",
+        "NDF-RT",
+        "MEDDRA",
+        "OMIM",
+        "EFO",
+        "BAO",
+        "MI",
+        "MP",
+        "HGNC",
+        "PR",
+        "CL",
+        "CHEBI",
+        "GO",
+        "DOID",
+        "HP",
+        "UBERON",
+        "FMA",
+        "OBI",
+        "NCBIGene",
+        "IDOMAL",
+        "MDM",
     ]
-    path_parts = ontology_id.split('/')
+    path_parts = ontology_id.split("/")
     for part in path_parts:
         if part in known_ontologies:
             return part
@@ -217,7 +239,7 @@ class AsyncBioPortalClient:
                 if resp.status_code == 200:
                     return resp.json()
                 elif resp.status_code == 429:
-                    await asyncio.sleep(2 ** attempt)
+                    await asyncio.sleep(2**attempt)
                     continue
                 else:
                     return None
@@ -313,10 +335,12 @@ class LLMVerifier:
 
         try:
             structured_llm = llm.with_structured_output(Judgment)
-            response = await structured_llm.ainvoke([
-                SystemMessage(content="You are a biomedical entity normalization expert."),
-                HumanMessage(content=prompt)
-            ])
+            response = await structured_llm.ainvoke(
+                [
+                    SystemMessage(content="You are a biomedical entity normalization expert."),
+                    HumanMessage(content=prompt),
+                ]
+            )
             return response.same_concept, response.confidence, response.reasoning
         except Exception as e:
             return False, 0.0, f"LLM error: {e}"
@@ -353,20 +377,29 @@ class LLMVerifier:
 
         try:
             structured_llm = llm.with_structured_output(BatchJudgment)
-            response = await structured_llm.ainvoke([
-                SystemMessage(content="You are a biomedical entity normalization expert."),
-                HumanMessage(content=prompt),
-            ])
-            out = {r.candidate_index: (r.same_concept, r.confidence, r.reasoning)
-                   for r in (response.results or [])}
+            response = await structured_llm.ainvoke(
+                [
+                    SystemMessage(content="You are a biomedical entity normalization expert."),
+                    HumanMessage(content=prompt),
+                ]
+            )
+            out = {
+                r.candidate_index: (r.same_concept, r.confidence, r.reasoning)
+                for r in (response.results or [])
+            }
             return [out.get(i, (False, 0.0, "")) for i in range(len(candidates))]
         except Exception as e:
             logger.warning(f"Batch judge failed ({e}); falling back to per-candidate judge")
             out = []
             for c in candidates:
                 same, conf, rea = await self.judge(
-                    entity_name, entity_type, description, evidence_sentence,
-                    c.get("pref_label", ""), c.get("source", ""), c.get("definition", ""),
+                    entity_name,
+                    entity_type,
+                    description,
+                    evidence_sentence,
+                    c.get("pref_label", ""),
+                    c.get("source", ""),
+                    c.get("definition", ""),
                 )
                 out.append((same, conf, rea))
             return out
@@ -379,7 +412,9 @@ class LLMVerifier:
             return []
         llm = self._get_llm()
         if llm is None:
-            return [[(False, 0.0, "LLM not available")] * len(it["candidates"]) for it in entity_items]
+            return [
+                [(False, 0.0, "LLM not available")] * len(it["candidates"]) for it in entity_items
+            ]
 
         blocks = []
         for i, it in enumerate(entity_items):
@@ -392,7 +427,7 @@ class LLMVerifier:
             ]
             for j, c in enumerate(it["candidates"]):
                 lines.append(
-                    f"  Candidate {j}: \"{c.get('pref_label', '')}\" "
+                    f'  Candidate {j}: "{c.get("pref_label", "")}" '
                     f"({c.get('source', '')}) Definition: {c.get('definition', '') or 'Not available'}"
                 )
             blocks.append("\n".join(lines))
@@ -411,18 +446,24 @@ Rules:
 - Judge every candidate independently; produce one entry per (entity, candidate).
 
 Return ONLY JSON:
-{{"results": [{{"entity_index": <1-based entity number>, "candidate_index": <0-based candidate number>, "same_concept": true/false, "confidence": 0.0-1.0, "reasoning": "brief explanation"}}]}}""".format(entities_block="\n\n".join(blocks))
+{{"results": [{{"entity_index": <1-based entity number>, "candidate_index": <0-based candidate number>, "same_concept": true/false, "confidence": 0.0-1.0, "reasoning": "brief explanation"}}]}}""".format(
+            entities_block="\n\n".join(blocks)
+        )
 
         try:
             structured_llm = llm.with_structured_output(AllJudgments)
-            response = await structured_llm.ainvoke([
-                SystemMessage(content="You are a biomedical entity normalization expert."),
-                HumanMessage(content=prompt),
-            ])
+            response = await structured_llm.ainvoke(
+                [
+                    SystemMessage(content="You are a biomedical entity normalization expert."),
+                    HumanMessage(content=prompt),
+                ]
+            )
             grouped = {}
-            for r in (response.results or []):
+            for r in response.results or []:
                 grouped.setdefault(r.entity_index, {})[r.candidate_index] = (
-                    r.same_concept, r.confidence, r.reasoning
+                    r.same_concept,
+                    r.confidence,
+                    r.reasoning,
                 )
             out = []
             for i, it in enumerate(entity_items):
@@ -433,17 +474,22 @@ Return ONLY JSON:
             logger.warning(f"Multi-entity batch judge failed ({e}); falling back per-entity")
             out = []
             for it in entity_items:
-                out.append(await self.judge_candidates(
-                    it["entity_name"], it["entity_type"], it.get("description", ""),
-                    it.get("evidence", ""), it["candidates"],
-                ))
+                out.append(
+                    await self.judge_candidates(
+                        it["entity_name"],
+                        it["entity_type"],
+                        it.get("description", ""),
+                        it.get("evidence", ""),
+                        it["candidates"],
+                    )
+                )
             return out
 
 
 @dataclass
 class NormalizationResult:
     normalized_name: Optional[str] = None
-    status: str = "unmapped"   # "mapped", "unmapped", "disabled"
+    status: str = "unmapped"  # "mapped", "unmapped", "disabled"
     source: str = "none"
     ontology_id: str = ""
     cui: str = ""
@@ -494,7 +540,7 @@ class AsyncEntityNormalizer:
         if not NORMALIZATION_CACHE_FILE.exists():
             return
         try:
-            with open(NORMALIZATION_CACHE_FILE, 'r', encoding='utf-8') as f:
+            with open(NORMALIZATION_CACHE_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if data.get("version") != NORMALIZATION_CACHE_VERSION:
                 logger.info("[Normalizer] Disk cache version mismatch, ignoring old cache")
@@ -515,10 +561,9 @@ class AsyncEntityNormalizer:
                 "version": NORMALIZATION_CACHE_VERSION,
                 "results": self._disk_cache,
             }
-            tmp_fd, tmp_path = tempfile.mkstemp(
-                dir=str(NORMALIZATION_CACHE_DIR), suffix=".tmp")
+            tmp_fd, tmp_path = tempfile.mkstemp(dir=str(NORMALIZATION_CACHE_DIR), suffix=".tmp")
             try:
-                with os.fdopen(tmp_fd, 'w', encoding='utf-8') as f:
+                with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
                     json.dump(payload, f, ensure_ascii=False)
                 os.replace(tmp_path, NORMALIZATION_CACHE_FILE)
             except Exception:
@@ -564,7 +609,9 @@ class AsyncEntityNormalizer:
             to_remove = list(self._result_cache.keys())[:1000]
             for k in to_remove:
                 del self._result_cache[k]
-            logger.debug(f"Normalizer cache trimmed by {len(to_remove)} entries, current size: {len(self._result_cache)}")
+            logger.debug(
+                f"Normalizer cache trimmed by {len(to_remove)} entries, current size: {len(self._result_cache)}"
+            )
 
     async def normalize_entities_batch_voting(
         self,
@@ -590,18 +637,21 @@ class AsyncEntityNormalizer:
         async def search_one(e: Dict, normalized_type: str):
             async with sem:
                 matches = await self.bioportal_client.search_term(
-                    e.get("name", ""), max_results=self._max_candidates * 2)
+                    e.get("name", ""), max_results=self._max_candidates * 2
+                )
             candidates = []
-            for match in matches[:self._max_candidates]:
+            for match in matches[: self._max_candidates]:
                 pref_label = match.get("prefLabel", "")
                 if not pref_label:
                     continue
-                candidates.append({
-                    "match": match,
-                    "pref_label": pref_label,
-                    "source": extract_source_from_id(match.get("@id", "")),
-                    "definition": extract_definition(match),
-                })
+                candidates.append(
+                    {
+                        "match": match,
+                        "pref_label": pref_label,
+                        "source": extract_source_from_id(match.get("@id", "")),
+                        "definition": extract_definition(match),
+                    }
+                )
             return candidates
 
         searched = await asyncio.gather(*(search_one(e, t) for _i, e, t in need))
@@ -609,8 +659,12 @@ class AsyncEntityNormalizer:
         if not self._use_llm:
             for (i, e, t), cands in zip(need, searched):
                 result = NormalizationResult(
-                    normalized_name=e.get("name", ""), status="unmapped", source="none",
-                    verification_reasoning="LLM not available", match_type="none")
+                    normalized_name=e.get("name", ""),
+                    status="unmapped",
+                    source="none",
+                    verification_reasoning="LLM not available",
+                    match_type="none",
+                )
                 self._store_result(self._get_cache_key(e.get("name", ""), t), result)
                 results[i] = result
             return results
@@ -621,18 +675,24 @@ class AsyncEntityNormalizer:
             cache_key = self._get_cache_key(e.get("name", ""), t)
             if not cands:
                 result = NormalizationResult(
-                    normalized_name=e.get("name", ""), status="unmapped", source="none",
-                    verification_reasoning="No search results", match_type="none")
+                    normalized_name=e.get("name", ""),
+                    status="unmapped",
+                    source="none",
+                    verification_reasoning="No search results",
+                    match_type="none",
+                )
                 self._store_result(cache_key, result)
                 results[i] = result
                 continue
-            entity_items.append({
-                "entity_name": e.get("name", ""),
-                "entity_type": t,
-                "description": e.get("description", ""),
-                "evidence": e.get("evidence_sentence", ""),
-                "candidates": cands,
-            })
+            entity_items.append(
+                {
+                    "entity_name": e.get("name", ""),
+                    "entity_type": t,
+                    "description": e.get("description", ""),
+                    "evidence": e.get("evidence_sentence", ""),
+                    "candidates": cands,
+                }
+            )
             keep_idx.append(n)
 
         if not entity_items:
@@ -663,9 +723,12 @@ class AsyncEntityNormalizer:
                     break
             else:
                 result = NormalizationResult(
-                    normalized_name=e.get("name", ""), status="unmapped", source="none",
+                    normalized_name=e.get("name", ""),
+                    status="unmapped",
+                    source="none",
                     verification_reasoning=f"LLM rejected all {len(cands)} candidates",
-                    match_type="none")
+                    match_type="none",
+                )
                 self._store_result(cache_key, result)
                 results[i] = result
 
@@ -681,13 +744,14 @@ class AsyncEntityNormalizer:
 
 
 class NormalizationAgent(BaseAgent):
-
     def __init__(self, llm_factory: LLMFactory, config: Dict[str, Any]):
         super().__init__(llm_factory, config, name="NormalizationAgent")
 
         api_key = get_bioportal_api_key()
         if not api_key:
-            logger.warning("BioPortal API key not set. Normalization will be disabled (entities will be marked as 'disabled').")
+            logger.warning(
+                "BioPortal API key not set. Normalization will be disabled (entities will be marked as 'disabled')."
+            )
             self.enabled = False
             self.normalizer = None
             return
@@ -701,13 +765,17 @@ class NormalizationAgent(BaseAgent):
                 bioportal_client=AsyncBioPortalClient(api_key=api_key),
                 llm_factory=llm_factory,
             )
-            logger.info(f"[{self.name}] Normalizer initialized (LLM: ON, max_concurrent={self.max_concurrent}, unmapped_penalty={self.unmapped_penalty})")
+            logger.info(
+                f"[{self.name}] Normalizer initialized (LLM: ON, max_concurrent={self.max_concurrent}, unmapped_penalty={self.unmapped_penalty})"
+            )
         except Exception as e:
             raise RuntimeError(f"[{self.name}] Normalizer init failed: {e}") from e
 
     async def process(self, io: IntermediateOutput) -> IntermediateOutput:
         if not self.enabled:
-            logger.info(f"[{self.name}] Normalization disabled by missing API key. Marking all entities as 'disabled'.")
+            logger.info(
+                f"[{self.name}] Normalization disabled by missing API key. Marking all entities as 'disabled'."
+            )
             for e in io.entities:
                 if isinstance(e, KGEntity):
                     if e.properties is None:
@@ -738,29 +806,36 @@ class NormalizationAgent(BaseAgent):
         entity_dicts = []
         for entity in entities:
             if isinstance(entity, KGEntity):
-                entity_dicts.append({
-                    "name": entity.name,
-                    "type": entity.entity_type,
-                    "properties": entity.properties,
-                    "description": entity.description,
-                    "evidence_sentence": entity.evidence_sentence or "",
-                })
+                entity_dicts.append(
+                    {
+                        "name": entity.name,
+                        "type": entity.entity_type,
+                        "properties": entity.properties,
+                        "description": entity.description,
+                        "evidence_sentence": entity.evidence_sentence or "",
+                    }
+                )
             else:
                 entity_dicts.append(entity)
 
         from ..logging_utils import make_progress
 
         cfg = PipelineConfig()
-        batch_size = int(cfg.get_nested("normalization.batch_size", self.config.get("batch_size", 10)))
-        batch_concurrency = int(cfg.get_nested(
-            "normalization.batch_concurrency", self.config.get("batch_concurrency", 3)))
+        batch_size = int(
+            cfg.get_nested("normalization.batch_size", self.config.get("batch_size", 10))
+        )
+        batch_concurrency = int(
+            cfg.get_nested(
+                "normalization.batch_concurrency", self.config.get("batch_concurrency", 3)
+            )
+        )
 
         semaphore = asyncio.Semaphore(batch_concurrency)
         pbar = make_progress("Normalization", len(entity_dicts), "entity")
 
         def chunks(lst, n):
             for i in range(0, len(lst), n):
-                yield lst[i:i + n]
+                yield lst[i : i + n]
 
         groups = list(chunks(entity_dicts, batch_size))
 
@@ -792,7 +867,9 @@ class NormalizationAgent(BaseAgent):
                 elif not isinstance(entity.properties, dict):
                     entity.properties = {}
 
-                result = flat[idx] if idx < len(flat) and not isinstance(flat[idx], Exception) else None
+                result = (
+                    flat[idx] if idx < len(flat) and not isinstance(flat[idx], Exception) else None
+                )
 
                 if result and result.status == "mapped":
                     entity.normalized_name = result.normalized_name or entity.name
@@ -800,7 +877,9 @@ class NormalizationAgent(BaseAgent):
                     entity.properties["normalization_status"] = "mapped"
                     entity.properties["normalization_source"] = result.source or "N/A"
                     entity.properties["normalization_confidence"] = result.confidence or 0.0
-                    entity.properties["normalization_reasoning"] = result.verification_reasoning or ""
+                    entity.properties["normalization_reasoning"] = (
+                        result.verification_reasoning or ""
+                    )
                     entity.properties["normalization_match_type"] = result.match_type or "none"
 
                 else:
@@ -816,7 +895,9 @@ class NormalizationAgent(BaseAgent):
                             # 惩罚默认关闭（factor=1.0）：映射失败只记 unmapped，不再改置信度。
                             # 抽取置信度与映射质量是两个指标，混在一起会让跨组比较被映射率牵着走。
                             original_conf = entity.quality.confidence
-                            entity.quality.confidence = max(0.0, original_conf * self.unmapped_penalty)
+                            entity.quality.confidence = max(
+                                0.0, original_conf * self.unmapped_penalty
+                            )
                             entity.properties["normalization_penalized"] = True
                             entity.properties["original_confidence"] = original_conf
                             entity.properties["penalty_factor"] = self.unmapped_penalty
@@ -827,12 +908,16 @@ class NormalizationAgent(BaseAgent):
                         entity.properties["normalization_status"] = "unmapped"
                     else:
                         entity.properties["normalization_status"] = "disabled"
-                        entity.properties["normalization_reason"] = "BioPortal API key not configured"
+                        entity.properties["normalization_reason"] = (
+                            "BioPortal API key not configured"
+                        )
 
                     entity.normalized_name = entity.name
                     entity.normalized_id = "N/A"
                     if result:
-                        entity.properties["normalization_reasoning"] = result.verification_reasoning or "No result"
+                        entity.properties["normalization_reasoning"] = (
+                            result.verification_reasoning or "No result"
+                        )
 
                 output.append(entity)
             else:
@@ -841,11 +926,11 @@ class NormalizationAgent(BaseAgent):
         return output
 
     async def shutdown(self):
-        if hasattr(self, 'normalizer') and self.normalizer:
+        if hasattr(self, "normalizer") and self.normalizer:
             await self.normalizer.close()
 
     def __del__(self):
-        if hasattr(self, 'normalizer') and self.normalizer:
+        if hasattr(self, "normalizer") and self.normalizer:
             try:
                 logger.debug(f"[{self.name}] Normalizer will be closed when event loop ends.")
             except Exception:

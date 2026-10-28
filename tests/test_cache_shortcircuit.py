@@ -45,29 +45,47 @@ def main() -> int:
         final_dir.mkdir(parents=True, exist_ok=True)
         raw_dir.mkdir(parents=True, exist_ok=True)
 
-        md_file.write_text("# probe\n\nSome text long enough to be a document.\n",
-                           encoding="utf-8")
+        md_file.write_text("# probe\n\nSome text long enough to be a document.\n", encoding="utf-8")
         created.append(md_file)
 
-        kg_file.write_text(json.dumps({
-            "knowledge_nodes": [{"id": "ent_probe", "name": "probe", "type": "METHOD",
-                                 "source_files": [{"file": str(md_file), "chunk_ids": [0]}]}],
-            "binary_relations": [], "hyperedges": [],
-            "metadata": {"provenance_schema": "nested-v1"},
-        }, ensure_ascii=False), encoding="utf-8")
+        kg_file.write_text(
+            json.dumps(
+                {
+                    "knowledge_nodes": [
+                        {
+                            "id": "ent_probe",
+                            "name": "probe",
+                            "type": "METHOD",
+                            "source_files": [{"file": str(md_file), "chunk_ids": [0]}],
+                        }
+                    ],
+                    "binary_relations": [],
+                    "hyperedges": [],
+                    "metadata": {"provenance_schema": "nested-v1"},
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
         created.append(kg_file)
 
         os.environ["CACHE_SUFFIX"] = SUFFIX
         orch = KGOrchestrator(kg_global_path=str(final_dir / "__dsh_probe_global__.json"))
 
         c.check("构造 orchestrator 不再急切创建智能体", orch.agents == {}, list(orch.agents))
-        c.check("_ensure_agents 幂等且能补齐",
-                (orch._ensure_agents(), "dedup" in orch.agents)[1], list(orch.agents))
+        c.check(
+            "_ensure_agents 幂等且能补齐",
+            (orch._ensure_agents(), "dedup" in orch.agents)[1],
+            list(orch.agents),
+        )
 
         # 换一个干净实例，验证缓存命中路径什么都不做
         orch2 = KGOrchestrator(kg_global_path=str(final_dir / "__dsh_probe_global__.json"))
-        result = asyncio.run(orch2.run_pipeline(
-            str(md_file), mode="direct", no_dedup=True, no_summarizer=True, no_annotator=True))
+        result = asyncio.run(
+            orch2.run_pipeline(
+                str(md_file), mode="direct", no_dedup=True, no_summarizer=True, no_annotator=True
+            )
+        )
 
         c.check("缓存命中时返回缓存的 KG", result.get("knowledge_nodes"), result)
         c.check("缓存命中时**没有**构造任何智能体", orch2.agents == {}, list(orch2.agents))

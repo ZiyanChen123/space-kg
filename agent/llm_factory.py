@@ -24,6 +24,97 @@ else:
 #: （空串会抛 "Missing credentials"），所以没配密钥时用这个占位串。
 LOCAL_PLACEHOLDER_KEY = "local-no-key"
 
+#: 成本采集开关：指向一个 JSONL 文件路径即启用（不设则不写、不影响任何调用）。
+#: 每次 LLM 调用成功/失败各写一行，字段见 :func:`_usage_payload`。
+USAGE_LOG_ENV = "LLM_USAGE_LOG"
+_usage_lock = None
+
+
+def _record_line(payload: Dict[str, Any]) -> None:
+    """把一条调用记录追加到 ``LLM_USAGE_LOG``（未设置则什么都不做）。"""
+    path = os.getenv(USAGE_LOG_ENV, "").strip()
+    if not path:
+        return
+    try:
+        import json
+        import threading
+
+        global _usage_lock
+        if _usage_lock is None:
+            _usage_lock = threading.Lock()
+        line = json.dumps(payload, ensure_ascii=False)
+        with _usage_lock:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+    except Exception:  # noqa: BLE001 - 采集失败绝不能影响主流程
+        logger.debug("usage log failed", exc_info=True)
+
+
+def make_usage_callback(model_label: str = "", base_url: str = ""):
+    """构造一个 LangChain 回调，采集每次 LLM 调用的 token 与耗时。
+
+    为什么用回调而不是在 ``ainvoke`` 里记：流水线的大量调用走
+    ``with_structured_output``，返回值是解析后的对象，拿不到 usage；
+    回调在底层 chat 请求结束时被调用，两条路径都能覆盖。
+    """
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    class _UsageCallback(BaseCallbackHandler):
+        def __init__(self) -> None:
+            self._started: Dict[Any, float] = {}
+
+        def on_chat_model_start(self, serialized, messages, *, run_id=None, **kwargs):
+            self._started[run_id] = time.monotonic()
+
+        def on_llm_start(self, serialized, prompts, *, run_id=None, **kwargs):
+            self._started.setdefault(run_id, time.monotonic())
+
+        def on_llm_end(self, response, *, run_id=None, **kwargs):
+            started = self._started.pop(run_id, None)
+            elapsed_ms = (time.monotonic() - started) * 1000.0 if started else 0.0
+            llm_output = getattr(response, "llm_output", None) or {}
+            usage = dict(llm_output.get("token_usage") or {})
+            if not usage:
+                for gen in getattr(response, "generations", []) or []:
+                    for g in gen:
+                        msg = getattr(g, "message", None)
+                        meta = getattr(msg, "usage_metadata", None)
+                        if meta:
+                            usage = {
+                                "prompt_tokens": meta.get("input_tokens"),
+                                "completion_tokens": meta.get("output_tokens"),
+                                "total_tokens": meta.get("total_tokens"),
+                            }
+                        if usage:
+                            break
+                    if usage:
+                        break
+            _record_line({
+                "ts": time.time(),
+                "model": llm_output.get("model_name") or model_label,
+                "base_url": base_url,
+                "elapsed_ms": round(elapsed_ms, 1),
+                "ok": True,
+                "error": "",
+                "prompt_tokens": usage.get("prompt_tokens"),
+                "completion_tokens": usage.get("completion_tokens"),
+                "total_tokens": usage.get("total_tokens"),
+            })
+
+        def on_llm_error(self, error, *, run_id=None, **kwargs):
+            started = self._started.pop(run_id, None)
+            elapsed_ms = (time.monotonic() - started) * 1000.0 if started else 0.0
+            _record_line({
+                "ts": time.time(),
+                "model": model_label,
+                "base_url": base_url,
+                "elapsed_ms": round(elapsed_ms, 1),
+                "ok": False,
+                "error": f"{type(error).__name__}: {error}"[:200],
+            })
+
+    return _UsageCallback()
+
 
 @dataclass
 class LLMEndpoint:
@@ -43,8 +134,12 @@ class LLMEndpoint:
     def describe(self) -> Dict[str, Any]:
         key = self.api_key or ""
         masked = f"{key[:6]}…{key[-4:]}" if len(key) > 12 else ("***" if key else "")
-        return {"base_url": self.base_url or "", "model": self.model or "",
-                "api_key": masked, "has_api_key": bool(key)}
+        return {
+            "base_url": self.base_url or "",
+            "model": self.model or "",
+            "api_key": masked,
+            "has_api_key": bool(key),
+        }
 
 
 class _RetryingChat:
@@ -95,9 +190,7 @@ class _RetryingChat:
         return False
 
     async def ainvoke(self, *args, **kwargs):
-        last: BaseException = RuntimeError(
-            f"LLM call gave up after {self._max_attempts} attempts"
-        )
+        last: BaseException = RuntimeError(f"LLM call gave up after {self._max_attempts} attempts")
         for attempt in range(1, self._max_attempts + 1):
             try:
                 return await self._llm.ainvoke(*args, **kwargs)
@@ -106,15 +199,18 @@ class _RetryingChat:
                 if attempt >= self._max_attempts or not self._is_retryable(exc):
                     raise
                 delay = self._base_delay * (2 ** (attempt - 1))
-                logger.warning("LLM 调用失败（%s），%.1fs 后重试 %d/%d",
-                               type(exc).__name__, delay, attempt, self._max_attempts)
+                logger.warning(
+                    "LLM 调用失败（%s），%.1fs 后重试 %d/%d",
+                    type(exc).__name__,
+                    delay,
+                    attempt,
+                    self._max_attempts,
+                )
                 await asyncio.sleep(delay)
         raise last
 
     def invoke(self, *args, **kwargs):
-        last: BaseException = RuntimeError(
-            f"LLM call gave up after {self._max_attempts} attempts"
-        )
+        last: BaseException = RuntimeError(f"LLM call gave up after {self._max_attempts} attempts")
         for attempt in range(1, self._max_attempts + 1):
             try:
                 return self._llm.invoke(*args, **kwargs)
@@ -149,10 +245,7 @@ class LLMFactory:
             or "http://localhost:11434/v1"
         )
         self.llm_model = (
-            ep.model
-            or os.getenv("LLM_MODEL")
-            or os.getenv("LOCAL_MODEL")
-            or "qwen3.5:9b"
+            ep.model or os.getenv("LLM_MODEL") or os.getenv("LOCAL_MODEL") or "qwen3.5:9b"
         )
         if ep.api_key is not None:
             # 空串也当成"没配"：OpenAI 客户端不接受空 api_key（会抛 Missing credentials），
@@ -170,10 +263,11 @@ class LLMFactory:
         self._env_base_url = os.getenv("LLM_BASE_URL") or os.getenv("LOCAL_BASE_URL") or ""
 
         # 嵌入模型：与 LLM 分开配置
-        self.embedding_base_url = os.getenv("EMBEDDING_BASE_URL") or os.getenv("SILICONFLOW_BASE_URL")
-        self.embedding_api_keys = (
-            self._load_api_keys("EMBEDDING_API_KEY")
-            or self._load_api_keys("SILICONFLOW_API_KEY")
+        self.embedding_base_url = os.getenv("EMBEDDING_BASE_URL") or os.getenv(
+            "SILICONFLOW_BASE_URL"
+        )
+        self.embedding_api_keys = self._load_api_keys("EMBEDDING_API_KEY") or self._load_api_keys(
+            "SILICONFLOW_API_KEY"
         )
         self.embedding_model = os.getenv("EMBEDDING_MODEL", "BAAI/bge-m3")
 
@@ -226,6 +320,7 @@ class LLMFactory:
         if timeout is None:
             try:
                 from .config import PipelineConfig
+
                 timeout = PipelineConfig().get_llm_timeout()
             except Exception:
                 timeout = 600.0
@@ -252,8 +347,13 @@ class LLMFactory:
         # One client per distinct configuration: building a fresh ChatOpenAI per call
         # leaked a new httpx connection pool every time, none of them ever closed.
         cache_key = (
-            model, base_url, api_key, temperature,
-            timeout, max_tokens, max_retries,
+            model,
+            base_url,
+            api_key,
+            temperature,
+            timeout,
+            max_tokens,
+            max_retries,
             tuple(sorted((extra_body or {}).items())),
         )
         cached = self._llm_cache.get(cache_key)
@@ -270,6 +370,10 @@ class LLMFactory:
                 max_retries=max_retries,
                 extra_body=extra_body,
                 max_tokens=max_tokens,
+                callbacks=[make_usage_callback(model, base_url)],
+                # 关系抽取等环节走流式（astream + 跑飞守卫）；不显式要 usage 时，
+                # OpenAI 兼容口不会在流里返回 token 统计，成本采集会缺一半数据。
+                stream_options={"include_usage": True},
             )
         )
         self._llm_cache[cache_key] = client
@@ -309,13 +413,17 @@ class LLMFactory:
 # 命令行接入点参数（各脚本共用，避免每个入口各写一份）
 # ======================================================================
 
+
 def add_llm_cli_args(parser) -> None:
-    parser.add_argument("--base-url", default=None,
-                        help="OpenAI 兼容接口地址，如 http://gpu01:11434/v1（默认取 config/.env）")
-    parser.add_argument("--api-key", default=None,
-                        help="接口密钥（默认取 config/.env；本地 Ollama 可留空）")
-    parser.add_argument("--model", default=None,
-                        help="模型名（默认取 config/.env）")
+    parser.add_argument(
+        "--base-url",
+        default=None,
+        help="OpenAI 兼容接口地址，如 http://gpu01:11434/v1（默认取 config/.env）",
+    )
+    parser.add_argument(
+        "--api-key", default=None, help="接口密钥（默认取 config/.env；本地 Ollama 可留空）"
+    )
+    parser.add_argument("--model", default=None, help="模型名（默认取 config/.env）")
 
 
 def endpoint_from_args(args) -> Optional[LLMEndpoint]:

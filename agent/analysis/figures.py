@@ -56,33 +56,36 @@ def _mpl():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    plt.rcParams.update({
-        "figure.dpi": 140,
-        # 位图导出 600 dpi：论文排版与汇报投影都要经得起放大，300 dpi 在 4K 屏上偏软。
-        # SVG / PDF 是矢量，与这个值无关。
-        "savefig.dpi": 600,
-        "savefig.bbox": "tight",
-        "font.size": 9,
-        "axes.titlesize": 10,
-        "axes.labelsize": 9,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.grid": True,
-        "grid.alpha": 0.25,
-        "grid.linewidth": 0.5,
-        "legend.frameon": False,
-        "legend.fontsize": 8,
-        "xtick.labelsize": 8.5,
-        "ytick.labelsize": 8.5,
-    })
+    plt.rcParams.update(
+        {
+            "figure.dpi": 140,
+            # 位图导出 600 dpi：论文排版与汇报投影都要经得起放大，300 dpi 在 4K 屏上偏软。
+            # SVG / PDF 是矢量，与这个值无关。
+            "savefig.dpi": 600,
+            "savefig.bbox": "tight",
+            "font.size": 9,
+            "axes.titlesize": 10,
+            "axes.labelsize": 9,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.grid": True,
+            "grid.alpha": 0.25,
+            "grid.linewidth": 0.5,
+            "legend.frameon": False,
+            "legend.fontsize": 8,
+            "xtick.labelsize": 8.5,
+            "ytick.labelsize": 8.5,
+        }
+    )
     if FONT_FAMILY:
         plt.rcParams["font.family"] = FONT_FAMILY
         plt.rcParams["axes.unicode_minus"] = False
     return plt
 
 
-def save_figure(fig, out_dir: Path, name: str,
-                formats: Sequence[str] = ("svg", "pdf", "png")) -> Dict[str, str]:
+def save_figure(
+    fig, out_dir: Path, name: str, formats: Sequence[str] = ("svg", "pdf", "png")
+) -> Dict[str, str]:
     """把图保存为多种格式，返回 {格式: 路径}。"""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -139,8 +142,14 @@ def violin_by_method(
     fig, ax = plt.subplots(figsize=(max(3.4, 1.15 * len(methods) + 1.4), 3.4))
 
     positions = np.arange(1, len(methods) + 1)
-    parts = ax.violinplot(data, positions=positions, widths=0.72,
-                          showmeans=False, showmedians=False, showextrema=False)
+    parts = ax.violinplot(
+        data,
+        positions=positions,
+        widths=0.72,
+        showmeans=False,
+        showmedians=False,
+        showextrema=False,
+    )
     for i, body in enumerate(parts["bodies"]):
         color = colors.get(methods[i], "#7a7a7a")
         body.set_facecolor(color)
@@ -148,10 +157,16 @@ def violin_by_method(
         body.set_edgecolor(color)
         body.set_linewidth(1.0)
 
-    bp = ax.boxplot(data, positions=positions, widths=0.18, patch_artist=True,
-                    showfliers=False, medianprops={"color": "#222", "linewidth": 1.2},
-                    whiskerprops={"color": "#555", "linewidth": 0.8},
-                    capprops={"color": "#555", "linewidth": 0.8})
+    bp = ax.boxplot(
+        data,
+        positions=positions,
+        widths=0.18,
+        patch_artist=True,
+        showfliers=False,
+        medianprops={"color": "#222", "linewidth": 1.2},
+        whiskerprops={"color": "#555", "linewidth": 0.8},
+        capprops={"color": "#555", "linewidth": 0.8},
+    )
     for i, box in enumerate(bp["boxes"]):
         color = colors.get(methods[i], "#7a7a7a")
         box.set_facecolor(color)
@@ -163,17 +178,31 @@ def violin_by_method(
         rng = np.random.default_rng(seed)
         for i, vals in enumerate(data):
             jitter = rng.uniform(-0.10, 0.10, size=len(vals))
-            ax.scatter(np.full(len(vals), positions[i]) + jitter, vals,
-                       s=7, color="#2b2b2b", alpha=0.45, linewidths=0, zorder=3)
+            ax.scatter(
+                np.full(len(vals), positions[i]) + jitter,
+                vals,
+                s=7,
+                color="#2b2b2b",
+                alpha=0.45,
+                linewidths=0,
+                zorder=3,
+            )
 
     means = [float(np.mean(v)) for v in data]
-    ax.scatter(positions, means, marker="D", s=18, color="white",
-               edgecolors="#111", linewidths=0.8, zorder=4,
-               label="mean")
+    ax.scatter(
+        positions,
+        means,
+        marker="D",
+        s=18,
+        color="white",
+        edgecolors="#111",
+        linewidths=0.8,
+        zorder=4,
+        label="mean",
+    )
 
     ax.set_xticks(positions)
-    ax.set_xticklabels([labels.get(m, m) for m in methods],
-                       rotation=0, ha="center")
+    ax.set_xticklabels([labels.get(m, m) for m in methods], rotation=0, ha="center")
     ax.set_ylabel(ylabel)
     ax.set_title(title)
     if ylim:
@@ -181,9 +210,15 @@ def violin_by_method(
     ax.legend(loc="lower right")
 
     for i, vals in enumerate(data):
-        ax.annotate(f"n={len(vals)}", (positions[i], ax.get_ylim()[0]),
-                    textcoords="offset points", xytext=(0, 4),
-                    ha="center", fontsize=7, color="#666")
+        ax.annotate(
+            f"n={len(vals)}",
+            (positions[i], ax.get_ylim()[0]),
+            textcoords="offset points",
+            xytext=(0, 4),
+            ha="center",
+            fontsize=7,
+            color="#666",
+        )
 
     fig.tight_layout()
     paths = save_figure(fig, out_dir, name)
@@ -214,21 +249,35 @@ def bar_with_ci(
     highs = [per_method_stats[m].get(hi_key) for m in methods]
     err = None
     if all(v is not None for v in lows) and all(v is not None for v in highs):
-        err = np.array([[max(0.0, v - float(lo)) for v, lo in zip(vals, lows)],
-                        [max(0.0, float(hi) - v) for v, hi in zip(vals, highs)]])
+        err = np.array(
+            [
+                [max(0.0, v - float(lo)) for v, lo in zip(vals, lows)],
+                [max(0.0, float(hi) - v) for v, hi in zip(vals, highs)],
+            ]
+        )
 
     fig, ax = plt.subplots(figsize=(max(3.0, 1.1 * len(methods) + 1.2), 3.2))
     positions = np.arange(len(methods))
     colors = [METHOD_COLORS.get(m, "#7a7a7a") for m in methods]
-    ax.bar(positions, vals, width=0.6, color=colors, alpha=0.85,
-           edgecolor="#333", linewidth=0.7,
-           yerr=err, capsize=3.5, error_kw={"elinewidth": 0.9, "ecolor": "#444"})
+    ax.bar(
+        positions,
+        vals,
+        width=0.6,
+        color=colors,
+        alpha=0.85,
+        edgecolor="#333",
+        linewidth=0.7,
+        yerr=err,
+        capsize=3.5,
+        error_kw={"elinewidth": 0.9, "ecolor": "#444"},
+    )
 
     for i, (v, m) in enumerate(zip(vals, methods)):
         n = per_method_stats[m].get("n")
         label = f"{v:.3f}" + (f"\nn={n}" if n else "")
-        ax.annotate(label, (positions[i], min(v + 0.03, ylim[1])),
-                    ha="center", fontsize=7.5, color="#222")
+        ax.annotate(
+            label, (positions[i], min(v + 0.03, ylim[1])), ha="center", fontsize=7.5, color="#222"
+        )
 
     ax.set_xticks(positions)
     ax.set_xticklabels([METHOD_LABELS_EN.get(m, m) for m in methods])
@@ -260,19 +309,27 @@ def source_stacked_bar(
     bottoms = np.zeros(len(methods))
 
     for q in order:
-        vals = np.array([
-            per_method_counts[m].get(q, 0) / max(1, sum(per_method_counts[m].values()))
-            for m in methods
-        ])
-        ax.bar(positions, vals, bottom=bottoms, width=0.6,
-               color=SOURCE_COLORS[q], edgecolor="white", linewidth=0.6,
-               label=SOURCE_LABELS[q])
+        vals = np.array(
+            [
+                per_method_counts[m].get(q, 0) / max(1, sum(per_method_counts[m].values()))
+                for m in methods
+            ]
+        )
+        ax.bar(
+            positions,
+            vals,
+            bottom=bottoms,
+            width=0.6,
+            color=SOURCE_COLORS[q],
+            edgecolor="white",
+            linewidth=0.6,
+            label=SOURCE_LABELS[q],
+        )
         bottoms += vals
 
     for i, m in enumerate(methods):
         total = sum(per_method_counts[m].values())
-        ax.annotate(f"n={total}", (positions[i], 1.02), ha="center",
-                    fontsize=7.5, color="#444")
+        ax.annotate(f"n={total}", (positions[i], 1.02), ha="center", fontsize=7.5, color="#444")
 
     ax.set_xticks(positions)
     ax.set_xticklabels([METHOD_LABELS_EN.get(m, m) for m in methods])
@@ -320,8 +377,7 @@ def metrics_grid(
         return {}
 
     nrows = int(np.ceil(len(panels) / ncols))
-    fig, axes = plt.subplots(nrows, ncols, figsize=(3.3 * ncols, 2.9 * nrows),
-                             squeeze=False)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(3.3 * ncols, 2.9 * nrows), squeeze=False)
 
     for idx, panel in enumerate(panels):
         ax = axes[idx // ncols][idx % ncols]
@@ -330,18 +386,30 @@ def metrics_grid(
         data = [_clean(values[m]) for m in methods]
         positions = np.arange(1, len(methods) + 1)
 
-        parts = ax.violinplot(data, positions=positions, widths=0.72,
-                              showmeans=False, showmedians=False, showextrema=False)
+        parts = ax.violinplot(
+            data,
+            positions=positions,
+            widths=0.72,
+            showmeans=False,
+            showmedians=False,
+            showextrema=False,
+        )
         for i, body in enumerate(parts["bodies"]):
             color = METHOD_COLORS.get(methods[i], "#7a7a7a")
             body.set_facecolor(color)
             body.set_alpha(0.3)
             body.set_edgecolor(color)
 
-        bp = ax.boxplot(data, positions=positions, widths=0.16, patch_artist=True,
-                        showfliers=False, medianprops={"color": "#222", "linewidth": 1.0},
-                        whiskerprops={"color": "#555", "linewidth": 0.8},
-                        capprops={"color": "#555", "linewidth": 0.8})
+        bp = ax.boxplot(
+            data,
+            positions=positions,
+            widths=0.16,
+            patch_artist=True,
+            showfliers=False,
+            medianprops={"color": "#222", "linewidth": 1.0},
+            whiskerprops={"color": "#555", "linewidth": 0.8},
+            capprops={"color": "#555", "linewidth": 0.8},
+        )
         for i, box in enumerate(bp["boxes"]):
             color = METHOD_COLORS.get(methods[i], "#7a7a7a")
             box.set_facecolor(color)
@@ -351,8 +419,7 @@ def metrics_grid(
         # 不画逐观测散点：观测数一多就糊成一片，小提琴轮廓 + 内嵌箱线已表达分布形态。
 
         ax.set_xticks(positions)
-        ax.set_xticklabels([METHOD_LABELS_EN.get(m, m) for m in methods],
-                           rotation=18, ha="right")
+        ax.set_xticklabels([METHOD_LABELS_EN.get(m, m) for m in methods], rotation=18, ha="right")
         ax.set_title(panel.get("title", ""))
         ax.set_ylabel(panel.get("ylabel", ""))
         if panel.get("ylim"):
@@ -384,8 +451,7 @@ def metrics_overview(
     关系 / 超边，误差棒为标准差；数量也进图，避免把质量高误读成条目少。
     """
     plt = _mpl()
-    colors = item_colors or {"entity": "#4c72b0", "binary": "#dd8452",
-                             "hyperedge": "#55a868"}
+    colors = item_colors or {"entity": "#4c72b0", "binary": "#dd8452", "hyperedge": "#55a868"}
     panels = list(metrics_by_group.keys())
     if not panels:
         logger.info("[Figures] %s: 无数据，跳过", name)
@@ -393,8 +459,7 @@ def metrics_overview(
 
     ncols = 2
     nrows = (len(panels) + ncols - 1) // ncols
-    fig, axes = plt.subplots(nrows, ncols, figsize=(6.2 * ncols, 3.4 * nrows),
-                             squeeze=False)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(6.2 * ncols, 3.4 * nrows), squeeze=False)
 
     xs = np.arange(len(groups))
     for idx, key in enumerate(panels):
@@ -408,9 +473,17 @@ def metrics_overview(
                 stds.append(cell.get("std") or 0.0)
             if all(m is None for m in means):
                 continue
-            ax.errorbar(xs, means, yerr=stds, marker="o", markersize=4,
-                        linewidth=1.4, capsize=2.5, color=color,
-                        label=item_labels.get(item_type, item_type))
+            ax.errorbar(
+                xs,
+                means,
+                yerr=stds,
+                marker="o",
+                markersize=4,
+                linewidth=1.4,
+                capsize=2.5,
+                color=color,
+                label=item_labels.get(item_type, item_type),
+            )
         ax.set_xticks(xs)
         ax.set_xticklabels(list(groups), rotation=30, ha="right", fontsize=8)
         ax.set_title(metric_labels.get(key, key), fontsize=10)

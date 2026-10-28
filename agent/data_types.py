@@ -44,14 +44,18 @@ def code_revision() -> str:
         repo = Path(__file__).resolve().parent.parent
         sha = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
             cwd=str(repo),
         )
         if sha.returncode == 0 and sha.stdout.strip():
             revision = sha.stdout.strip()
             status = subprocess.run(
                 ["git", "status", "--porcelain"],
-                capture_output=True, text=True, timeout=10,
+                capture_output=True,
+                text=True,
+                timeout=10,
                 cwd=str(repo),
             )
             if status.returncode == 0 and status.stdout.strip():
@@ -116,7 +120,13 @@ def normalize_source_files(entries: Optional[Iterable[Any]]) -> List[Dict[str, A
 
     for e in entries or []:
         if isinstance(e, dict):
-            f = e.get("file") or e.get("path") or e.get("source_file") or e.get("source_files") or ""
+            f = (
+                e.get("file")
+                or e.get("path")
+                or e.get("source_file")
+                or e.get("source_files")
+                or ""
+            )
             if isinstance(f, (list, tuple)):
                 f = f[0] if f else ""
             ids = e.get("chunk_ids") or e.get("chunks") or e.get("source_chunk_ids") or []
@@ -143,7 +153,8 @@ def get_source_entries(item: Any) -> List[Dict[str, Any]]:
             if legacy_ids:
                 if len(entries) == 1:
                     entries[0]["chunk_ids"] = _coerce_chunk_ids(
-                        entries[0]["chunk_ids"] + legacy_ids)
+                        entries[0]["chunk_ids"] + legacy_ids
+                    )
                 else:
                     entries.append({"file": "", "chunk_ids": legacy_ids})
             return entries
@@ -271,9 +282,9 @@ class QualityScore:
         if weights is None:
             weights = {"confidence": 0.333, "clarity": 0.333, "relevance": 0.333}
         return (
-            weights.get("confidence", 0.333) * self.confidence +
-            weights.get("clarity", 0.333) * self.clarity +
-            weights.get("relevance", 0.333) * self.relevance
+            weights.get("confidence", 0.333) * self.confidence
+            + weights.get("clarity", 0.333) * self.clarity
+            + weights.get("relevance", 0.333) * self.relevance
         )
 
     def is_complete(self) -> bool:
@@ -309,6 +320,7 @@ def _canonical_entity_type(value: str) -> str:
         return value
     try:
         from .config import get_config
+
         cfg = get_config()
         if not cfg.entity_definitions:
             return value
@@ -362,8 +374,13 @@ class KGEntity:
     @classmethod
     def from_dict(cls, data: Dict) -> "KGEntity":
         _quality_fields = {
-            "confidence", "clarity", "relevance", "source",
-            "has_confidence", "has_clarity", "has_relevance",
+            "confidence",
+            "clarity",
+            "relevance",
+            "source",
+            "has_confidence",
+            "has_clarity",
+            "has_relevance",
         }
         q = {k: v for k, v in (data.get("quality") or {}).items() if k in _quality_fields}
         quality = QualityScore(**q)
@@ -639,12 +656,9 @@ class IntermediateOutput:
 
     def add_agent_log(self, agent_name: str, status: str, elapsed: float, metrics: Dict = None):
         metrics = metrics or {}
-        self.agent_log.append({
-            "agent": agent_name,
-            "status": status,
-            "elapsed_seconds": elapsed,
-            "metrics": metrics
-        })
+        self.agent_log.append(
+            {"agent": agent_name, "status": status, "elapsed_seconds": elapsed, "metrics": metrics}
+        )
 
     @property
     def all_binary(self) -> List[BinaryRelation]:
@@ -691,7 +705,7 @@ class IntermediateOutput:
             "hyperedge_complete_count": 0,
         }
         if self.entities:
-            qs = [e.quality.aggregated() for e in self.entities if hasattr(e, 'quality')]
+            qs = [e.quality.aggregated() for e in self.entities if hasattr(e, "quality")]
             summary["entity_avg_quality"] = sum(qs) / len(qs) if qs else 0
 
         binary = self.all_binary

@@ -12,14 +12,14 @@ _CONFIG_PATH = _ROOT / "config" / "pipeline.yaml"
 def _load_raw_config() -> dict:
     if not _CONFIG_PATH.exists():
         return {}
-    with open(_CONFIG_PATH, 'r', encoding='utf-8') as f:
+    with open(_CONFIG_PATH, "r", encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
 
 def _resolve_variables(value: Any, config: dict) -> Any:
     if isinstance(value, str):
-        for match in re.findall(r'\$\{([^}]+)\}', value):
-            parts = match.split('.')
+        for match in re.findall(r"\$\{([^}]+)\}", value):
+            parts = match.split(".")
             current = config
             found = True
             for part in parts:
@@ -29,11 +29,11 @@ def _resolve_variables(value: Any, config: dict) -> Any:
                     found = False
                     break
             if found and current is not None:
-                value = value.replace(f'${{{match}}}', str(current))
+                value = value.replace(f"${{{match}}}", str(current))
             else:
                 env_val = os.getenv(match)
                 if env_val is not None:
-                    value = value.replace(f'${{{match}}}', env_val)
+                    value = value.replace(f"${{{match}}}", env_val)
         return value
     elif isinstance(value, dict):
         return {k: _resolve_variables(v, config) for k, v in value.items()}
@@ -61,8 +61,11 @@ class PipelineConfig:
         self._initialized = True
 
     def __setattr__(self, name, value):
-        if (hasattr(self, '_frozen') and self._frozen
-                and name not in ('_frozen', '_initialized', '_cfg', '_types_by_upper_cache')):
+        if (
+            hasattr(self, "_frozen")
+            and self._frozen
+            and name not in ("_frozen", "_initialized", "_cfg", "_types_by_upper_cache")
+        ):
             raise AttributeError(f"PipelineConfig is frozen, cannot set attribute '{name}'")
         super().__setattr__(name, value)
 
@@ -81,7 +84,7 @@ class PipelineConfig:
         return self._cfg.get(key, default)
 
     def get_nested(self, path: str, default: Any = None) -> Any:
-        keys = path.split('.')
+        keys = path.split(".")
         current = self._cfg
         for key in keys:
             if isinstance(current, dict):
@@ -123,9 +126,9 @@ class PipelineConfig:
     def compute_quality_score(self, confidence: float, clarity: float, relevance: float) -> float:
         weights = self.quality_weights
         return (
-            weights.get("confidence", 0.333) * confidence +
-            weights.get("clarity", 0.333) * clarity +
-            weights.get("relevance", 0.333) * relevance
+            weights.get("confidence", 0.333) * confidence
+            + weights.get("clarity", 0.333) * clarity
+            + weights.get("relevance", 0.333) * relevance
         )
 
     @property
@@ -215,11 +218,15 @@ class PipelineConfig:
         return self._cfg.get("agent", {}).get("chain", {})
 
     _DEFAULT_AGENT_ORDER = [
-        "ingestion", "chunker",
-        "entity_extraction", "normalization",
-        "relation_extraction", "schema_alignment",
+        "ingestion",
+        "chunker",
+        "entity_extraction",
+        "normalization",
+        "relation_extraction",
+        "schema_alignment",
         "evaluator",
-        "dedup", "neo4j_import"
+        "dedup",
+        "neo4j_import",
     ]
 
     @property
@@ -262,15 +269,19 @@ class PipelineConfig:
 
     @property
     def schema_alignment(self) -> dict:
-        return self.agent_chain.get("schema_alignment", {
-            "normalize_relations": True, "relation_synonyms": {}
-        })
+        return self.agent_chain.get(
+            "schema_alignment", {"normalize_relations": True, "relation_synonyms": {}}
+        )
 
     @property
     def conflict_resolution(self) -> dict:
-        return self.agent_chain.get("conflict_resolution", {
-            "enabled": True, "use_llm": True,
-        })
+        return self.agent_chain.get(
+            "conflict_resolution",
+            {
+                "enabled": True,
+                "use_llm": True,
+            },
+        )
 
     @property
     def reasoning(self) -> dict:
@@ -279,19 +290,45 @@ class PipelineConfig:
 
     @property
     def quality_scoring(self) -> dict:
-        return self._cfg.get("quality_scoring", {
-            "mode": "llm", "model_path": None, "max_retries": 2, "quality_threshold": 0.5,
-        })
+        return self._cfg.get(
+            "quality_scoring",
+            {
+                "mode": "llm",
+                "model_path": None,
+                "max_retries": 2,
+                "quality_threshold": 0.5,
+            },
+        )
 
     @property
     def evaluator(self) -> dict:
-        return self.agent_chain.get("evaluator", {
-            "integration_threshold": 0.6, "domain": "space biology",
-        })
+        return self.agent_chain.get(
+            "evaluator",
+            {
+                "integration_threshold": 0.6,
+                "domain": "space biology",
+            },
+        )
 
     @property
     def logging(self) -> dict:
         return self._cfg.get("logging", {})
+
+    @property
+    def storage(self) -> dict:
+        """知识图谱存储配置（``storage`` 段）。
+
+        缺省保持历史行为：sqlite 主存、不自动导出 JSON。显式传 ``.json``
+        路径的调用方仍走原 JSON 分支，因此旧命令不受影响。
+        """
+        return self._cfg.get(
+            "storage",
+            {
+                "backend": "sqlite",
+                "export_json": False,
+                "export_json_dir": "data/final",
+            },
+        )
 
 
 _config = None
@@ -324,12 +361,26 @@ def is_valid_entity_type(etype: Optional[str]) -> bool:
 #: 实体名"比较键"用的保守单数化表：只收明确的单复数同义词。比较键**只用于判断
 #: 两个名字是否为同一个**，显示名永远保留原样。
 _IRREGULAR_PLURALS = {
-    "mice": "mouse", "geese": "goose", "feet": "foot", "teeth": "tooth",
-    "men": "man", "women": "woman", "children": "child", "people": "person",
-    "criteria": "criterion", "phenomena": "phenomenon", "analyses": "analysis",
-    "diagnoses": "diagnosis", "nuclei": "nucleus", "bacteria": "bacterium",
-    "stimuli": "stimulus", "indices": "index", "matrices": "matrix",
-    "vertices": "vertex", "larvae": "larva", "mitochondria": "mitochondrion",
+    "mice": "mouse",
+    "geese": "goose",
+    "feet": "foot",
+    "teeth": "tooth",
+    "men": "man",
+    "women": "woman",
+    "children": "child",
+    "people": "person",
+    "criteria": "criterion",
+    "phenomena": "phenomenon",
+    "analyses": "analysis",
+    "diagnoses": "diagnosis",
+    "nuclei": "nucleus",
+    "bacteria": "bacterium",
+    "stimuli": "stimulus",
+    "indices": "index",
+    "matrices": "matrix",
+    "vertices": "vertex",
+    "larvae": "larva",
+    "mitochondria": "mitochondrion",
 }
 
 #: 以 s 结尾但单复数同形（或本身就是单数）的词，不参与单数化。
@@ -371,6 +422,7 @@ def entity_compare_key(name: str) -> str:
     让 `mice`/`mouse`、`kinases`/`kinase` 落进同一个桶，省掉低价值的 LLM 判定。
     """
     return singularize(normalize_entity_name(name))
+
 
 def get_bioportal_api_key() -> str:
     return get_config().get_bioportal_api_key()

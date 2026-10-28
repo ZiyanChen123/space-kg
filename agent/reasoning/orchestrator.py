@@ -17,8 +17,13 @@ from .executor import ExecutionResult, HypothesisExecutor
 from .rca_agent import RootCauseAnalysisAgent
 from .hypothesis import Hypothesis
 from .action_to_nl import hypothesis_to_nl, rule_summary, summarize_execution
-from .trajectory_audit import (TrajectoryAuditor, audit_hypothesis, as_diagnoses,
-                               format_material, hypothesis_statements)
+from .trajectory_audit import (
+    TrajectoryAuditor,
+    audit_hypothesis,
+    as_diagnoses,
+    format_material,
+    hypothesis_statements,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +90,8 @@ class ReasoningOrchestrator:
         # 分子机制证据检索：写假说之前先用核验者那套工具查一遍，留下可审计的轨迹。
         self.mechanism_retrieval = bool(
             _reasoning_cfg("mechanism_retrieval.enabled", False)
-            if mechanism_retrieval is None else mechanism_retrieval
+            if mechanism_retrieval is None
+            else mechanism_retrieval
         )
         self.retriever = None
         self.last_retrieval: Dict[str, Any] = {}
@@ -196,27 +202,37 @@ class ReasoningOrchestrator:
             self.retriever.observation_entities = list(observations or [])
             _t = time.perf_counter()
             self.last_retrieval = await self.retriever.retrieve(
-                query, observations, anchors=self._anchors_brief(observations))
+                query, observations, anchors=self._anchors_brief(observations)
+            )
             retrieved_evidence = self.last_retrieval.get("evidence_text") or ""
             timings["机制检索"] = time.perf_counter() - _t
             if self.last_retrieval.get("ok"):
-                logger.info("[Reasoning] 机制检索: %d 次工具调用（%s），注入 %d 字符证据，耗时 %.1fs",
-                            self.last_retrieval.get("n_tool_calls", 0),
-                            ",".join(self.last_retrieval.get("tools_used") or []) or "无",
-                            len(retrieved_evidence), timings["机制检索"])
+                logger.info(
+                    "[Reasoning] 机制检索: %d 次工具调用（%s），注入 %d 字符证据，耗时 %.1fs",
+                    self.last_retrieval.get("n_tool_calls", 0),
+                    ",".join(self.last_retrieval.get("tools_used") or []) or "无",
+                    len(retrieved_evidence),
+                    timings["机制检索"],
+                )
             else:
-                logger.warning("[Reasoning] 机制检索无结果，分子层将依赖模型推断: %s",
-                               self.last_retrieval.get("error"))
+                logger.warning(
+                    "[Reasoning] 机制检索无结果，分子层将依赖模型推断: %s",
+                    self.last_retrieval.get("error"),
+                )
 
         # Step 2: 生成初始假说
         _step(0.30, "生成机制解释…")
         _t = time.perf_counter()
         hypothesis = await self.generator.generate_initial(
-            query, observations, constraints=constraints,
+            query,
+            observations,
+            constraints=constraints,
             retrieved_evidence=retrieved_evidence,
         )
         timings["回答生成"] = time.perf_counter() - _t
-        logger.info(f"[Reasoning] 初始假说: {len(hypothesis.binary_relations)} 二元关系, {len(hypothesis.hyperedges)} 超边")
+        logger.info(
+            f"[Reasoning] 初始假说: {len(hypothesis.binary_relations)} 二元关系, {len(hypothesis.hyperedges)} 超边"
+        )
 
         history = []
         iteration = 0
@@ -230,8 +246,10 @@ class ReasoningOrchestrator:
         while iteration < max_iter:
             iteration += 1
             logger.info(f"[Reasoning] 迭代 {iteration}/{max_iter}")
-            _step(0.30 + 0.50 * (iteration - 1) / max(1, max_iter),
-                  f"第 {iteration}/{max_iter} 轮：轨迹审计…")
+            _step(
+                0.30 + 0.50 * (iteration - 1) / max(1, max_iter),
+                f"第 {iteration}/{max_iter} 轮：轨迹审计…",
+            )
 
             # 执行假说（布尔匹配层）：只给锚点覆盖度与置信度做底，不构成指标。
             # 走线程池：这一步是纯 CPU 的图谱匹配，直接 await 同步调用会把事件循环卡住
@@ -239,7 +257,8 @@ class ReasoningOrchestrator:
             _t = time.perf_counter()
             result = await asyncio.to_thread(self.executor.execute, hypothesis)
             timings["图谱执行_布尔"] = timings.get("图谱执行_布尔", 0.0) + (
-                time.perf_counter() - _t)
+                time.perf_counter() - _t
+            )
 
             # 轨迹审计：评估智能体读生成阶段的材料与工具轨迹，判断哪些断言有据、来源为何。
             _t = time.perf_counter()
@@ -264,7 +283,9 @@ class ReasoningOrchestrator:
             else:
                 logger.info(
                     "[Reasoning] 断言支持率（轨迹审计）: %.2f%% (%s/%s)，来源 %s",
-                    rate * 100, audit.get("n_supported"), audit.get("n_total"),
+                    rate * 100,
+                    audit.get("n_supported"),
+                    audit.get("n_total"),
                     audit.get("source_counts"),
                 )
 
@@ -272,22 +293,23 @@ class ReasoningOrchestrator:
             # 就继续迭代（结论推不出来时由 RCA 去补缺的那一侧断言）。
             established = audit.get("conclusion_established")
             argument_ok = established is not False
-            history.append({
-                "iteration": iteration,
-                "hypothesis": hypothesis.to_dict(),
-                "assertion_support_rate": rate,
-                "n_assertions": audit.get("n_total", 0),
-                "n_supported": audit.get("n_supported", 0),
-                "source_counts": audit.get("source_counts"),
-                "conclusion_established": established,
-                "missing": audit.get("missing") or [],
-                "audit": audit,
-                "anchor_coverage_rate": result.assertion_support_rate,
-            })
+            history.append(
+                {
+                    "iteration": iteration,
+                    "hypothesis": hypothesis.to_dict(),
+                    "assertion_support_rate": rate,
+                    "n_assertions": audit.get("n_total", 0),
+                    "n_supported": audit.get("n_supported", 0),
+                    "source_counts": audit.get("source_counts"),
+                    "conclusion_established": established,
+                    "missing": audit.get("missing") or [],
+                    "audit": audit,
+                    "anchor_coverage_rate": result.assertion_support_rate,
+                }
+            )
 
             # 排序：支持率达标且论证成立 > 其余；同档里比支持率
-            key = _round_key(rate, threshold=self.assertion_threshold,
-                             established=argument_ok)
+            key = _round_key(rate, threshold=self.assertion_threshold, established=argument_ok)
             if best_key is None or (not audit_failed and key > best_key):
                 best_key = key
                 best_hypothesis = hypothesis
@@ -303,14 +325,16 @@ class ReasoningOrchestrator:
             if rate >= self.assertion_threshold and argument_ok:
                 logger.info(
                     "[Reasoning] 达标！支持率 %.2f%% >= %.2f%%，且结论由断言推出",
-                    rate * 100, self.assertion_threshold * 100,
+                    rate * 100,
+                    self.assertion_threshold * 100,
                 )
                 self._stats["successful_queries"] += 1
                 break
             if rate >= self.assertion_threshold and not argument_ok:
                 logger.warning(
                     "[Reasoning] 支持率 %.2f%% 达标，但找不出结论：%s（继续迭代）",
-                    rate * 100, "；".join(audit.get("missing") or [])[:200] or "审计未给理由",
+                    rate * 100,
+                    "；".join(audit.get("missing") or [])[:200] or "审计未给理由",
                 )
 
             if iteration >= max_iter:
@@ -328,13 +352,14 @@ class ReasoningOrchestrator:
             result.diagnoses = as_diagnoses(audit)
 
             # 根因分析
-            _step(0.30 + 0.50 * (iteration - 0.4) / max(1, max_iter),
-                  f"第 {iteration}/{max_iter} 轮：根因分析与精炼…")
+            _step(
+                0.30 + 0.50 * (iteration - 0.4) / max(1, max_iter),
+                f"第 {iteration}/{max_iter} 轮：根因分析与精炼…",
+            )
             _t = time.perf_counter()
             analysis = await self.rca_agent.analyze(hypothesis, result)
             feedback = self.rca_agent.format_feedback(analysis, result)
-            timings["根因分析RCA"] = timings.get("根因分析RCA", 0.0) + (
-                time.perf_counter() - _t)
+            timings["根因分析RCA"] = timings.get("根因分析RCA", 0.0) + (time.perf_counter() - _t)
             logger.info(f"[Reasoning] RCA反馈: {feedback[:200]}...")
 
             n_refined_b = len(analysis.get("refined_binary") or [])
@@ -355,9 +380,10 @@ class ReasoningOrchestrator:
                     structured_corrections=analysis,
                     retrieved_evidence=retrieved_evidence,
                 )
-                timings["回答精炼"] = timings.get("回答精炼", 0.0) + (
-                    time.perf_counter() - _t)
-                logger.info(f"[Reasoning] 精炼后: {len(refined.binary_relations)} 二元关系, {len(refined.hyperedges)} 超边")
+                timings["回答精炼"] = timings.get("回答精炼", 0.0) + (time.perf_counter() - _t)
+                logger.info(
+                    f"[Reasoning] 精炼后: {len(refined.binary_relations)} 二元关系, {len(refined.hyperedges)} 超边"
+                )
             except Exception as e:
                 logger.error(f"[Reasoning] 精炼失败: {e}")
                 break
@@ -393,11 +419,16 @@ class ReasoningOrchestrator:
                     return ""
 
         nl_description, summary = await asyncio.gather(
-            _safe(hypothesis_to_nl(final_hypothesis, self.llm_factory),
-                  lambda: final_hypothesis.to_nl()),
-            _safe(summarize_execution(final_hypothesis, final_result, audit=best_audit,
-                                      llm_factory=self.llm_factory),
-                  lambda: rule_summary(final_hypothesis, final_result, audit=best_audit)),
+            _safe(
+                hypothesis_to_nl(final_hypothesis, self.llm_factory),
+                lambda: final_hypothesis.to_nl(),
+            ),
+            _safe(
+                summarize_execution(
+                    final_hypothesis, final_result, audit=best_audit, llm_factory=self.llm_factory
+                ),
+                lambda: rule_summary(final_hypothesis, final_result, audit=best_audit),
+            ),
         )
         timings["NL与总结（并发）"] = time.perf_counter() - _t
 
@@ -406,25 +437,25 @@ class ReasoningOrchestrator:
         if self.surprise:
             _step(0.90, "计算贝叶斯惊奇度（每条断言 2n 次采样）…")
             _t = time.perf_counter()
-            surprise_report = await self._compute_surprise(
-                final_hypothesis, query
-            )
+            surprise_report = await self._compute_surprise(final_hypothesis, query)
             timings["贝叶斯惊奇度"] = time.perf_counter() - _t
 
         elapsed = (datetime.now() - start_time).total_seconds()
         _step(1.0, "完成")
         self._stats["total_time"] += elapsed
         self._stats["avg_iterations"] = (
-            (self._stats["avg_iterations"] * (self._stats["total_queries"] - 1) + iteration)
-            / self._stats["total_queries"]
-        )
+            self._stats["avg_iterations"] * (self._stats["total_queries"] - 1) + iteration
+        ) / self._stats["total_queries"]
 
         logger.info(f"[Reasoning] 完成，耗时 {elapsed:.1f}s，迭代 {iteration} 轮")
         # 分段耗时从大到小打一行，瓶颈一眼可见
         if timings:
-            logger.info("[Reasoning] 分段耗时: %s",
-                        ", ".join(f"{k}={v:.1f}s" for k, v in
-                                  sorted(timings.items(), key=lambda kv: -kv[1])))
+            logger.info(
+                "[Reasoning] 分段耗时: %s",
+                ", ".join(
+                    f"{k}={v:.1f}s" for k, v in sorted(timings.items(), key=lambda kv: -kv[1])
+                ),
+            )
 
         return {
             "hypothesis": final_hypothesis.to_dict(),
@@ -459,8 +490,9 @@ class ReasoningOrchestrator:
             "stats": {
                 "iterations": iteration,
                 "elapsed_seconds": elapsed,
-                "timings": {k: round(v, 2) for k, v in
-                            sorted(timings.items(), key=lambda kv: -kv[1])},
+                "timings": {
+                    k: round(v, 2) for k, v in sorted(timings.items(), key=lambda kv: -kv[1])
+                },
             },
         }
 
@@ -478,7 +510,8 @@ class ReasoningOrchestrator:
         """
         try:
             from ..validation.bayesian_surprise import (
-                BayesianSurpriseScorer, compute_context_surprise,
+                BayesianSurpriseScorer,
+                compute_context_surprise,
             )
 
             # 与轨迹审计同一组断言、同一份材料，否则两个指标在量不同的东西
@@ -488,23 +521,29 @@ class ReasoningOrchestrator:
                 tool_steps=self.last_retrieval.get("steps"),
             )
             if not statements:
-                return {"enabled": True, "n": 0,
-                        "note": "没有可用于惊奇度计算的断言"}
+                return {"enabled": True, "n": 0, "note": "没有可用于惊奇度计算的断言"}
 
             # 逐轮采样（batch=False）：批处理会把 n 次判断压成同一条，使 k/n 退化成 0 或 1，
             # 分布失去意义。要省成本请调小 surprise_samples。
             scorer = BayesianSurpriseScorer(
-                llm_factory=self.llm_factory, samples=self.surprise_samples,
+                llm_factory=self.llm_factory,
+                samples=self.surprise_samples,
                 batch=False,
             )
             report = await compute_context_surprise(
-                scorer, statements, material, question=query,
+                scorer,
+                statements,
+                material,
+                question=query,
                 concurrency=self.surprise_concurrency,
             )
             report["enabled"] = True
             report["samples"] = self.surprise_samples
-            logger.info("[Reasoning] 惊奇度: n=%s, Δμ=%s", report.get("n"),
-                        report.get("mean_normalized_surprise"))
+            logger.info(
+                "[Reasoning] 惊奇度: n=%s, Δμ=%s",
+                report.get("n"),
+                report.get("mean_normalized_surprise"),
+            )
             return report
         except Exception as exc:
             logger.warning("[Reasoning] 惊奇度计算失败，已跳过: %s", exc)

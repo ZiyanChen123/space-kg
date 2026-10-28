@@ -68,15 +68,41 @@ def cache_key_from_filename(name: str) -> str:
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-_]{1,}")
 _STOP = {
-    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were",
-    "has", "have", "been", "not", "but", "its", "their", "which", "than",
-    "into", "such", "can", "may", "was", "also", "these", "those", "using",
+    "the",
+    "and",
+    "for",
+    "with",
+    "that",
+    "this",
+    "from",
+    "are",
+    "was",
+    "were",
+    "has",
+    "have",
+    "been",
+    "not",
+    "but",
+    "its",
+    "their",
+    "which",
+    "than",
+    "into",
+    "such",
+    "can",
+    "may",
+    "was",
+    "also",
+    "these",
+    "those",
+    "using",
 }
 
 
 # ----------------------------------------------------------------------
 # 数据结构
 # ----------------------------------------------------------------------
+
 
 @dataclass
 class Chunk:
@@ -87,8 +113,8 @@ class Chunk:
     source_file: str = ""
     relevance_score: Optional[float] = None
     char_count: Optional[int] = None
-    origin: str = "chunk"          # chunk | summary
-    resolved_from: str = ""        # 实际读取的缓存文件名（诊断用）
+    origin: str = "chunk"  # chunk | summary
+    resolved_from: str = ""  # 实际读取的缓存文件名（诊断用）
     #: summarizer 重编号后的"真实父块号"。启用摘要时下游记录的索引是**摘要位置**，
     #: 必须靠这个字段映射回原始块号，否则会取到内容无关的另一块。
     parent_chunk_index: Optional[int] = None
@@ -139,6 +165,7 @@ class ChunkLookupResult:
 # 工具函数
 # ----------------------------------------------------------------------
 
+
 def file_stem(source_file: str) -> str:
     """把 KG 里的 ``source_file`` 归一到缓存使用的 stem。
 
@@ -180,13 +207,15 @@ def item_source_pairs(item: Dict[str, Any]) -> List[Tuple[str, List[int]]]:
 
 
 def _tokenize(text: str) -> List[str]:
-    return [t.lower() for t in _TOKEN_RE.findall(text or "")
-            if t.lower() not in _STOP and len(t) > 2]
+    return [
+        t.lower() for t in _TOKEN_RE.findall(text or "") if t.lower() not in _STOP and len(t) > 2
+    ]
 
 
 # ----------------------------------------------------------------------
 # ChunkStore
 # ----------------------------------------------------------------------
+
 
 class ChunkStore:
     """分块缓存读取器（带 LRU + 候选挑选 + 回退链）。
@@ -211,12 +240,16 @@ class ChunkStore:
         self.cache_suffix = (cache_suffix or "").strip() or None
         self.max_loaded_files = max(1, int(max_loaded_files))
 
-        self._chunk_files: Dict[str, Path] = {}          # stem -> 选中文件
+        self._chunk_files: Dict[str, Path] = {}  # stem -> 选中文件
         self._loaded: "OrderedDict[str, Dict[int, Chunk]]" = OrderedDict()
         self._summaries: "OrderedDict[str, Dict[int, Chunk]]" = OrderedDict()
         self._candidate_cache: Dict[str, List[Path]] = {}
         self.diagnostics: Dict[str, int] = {
-            "lookups": 0, "hits": 0, "misses": 0, "ambiguous": 0, "summary_fallbacks": 0,
+            "lookups": 0,
+            "hits": 0,
+            "misses": 0,
+            "ambiguous": 0,
+            "summary_fallbacks": 0,
         }
 
     # ------------------------------------------------------------------
@@ -269,7 +302,11 @@ class ChunkStore:
             logger.warning(
                 "[ChunkStore] %s 有 %d 个候选分块文件分数相同（%s…），已按文件名取 %s；"
                 "若该 KG 来自其它配置，请显式传 cache_suffix（如 abl_Q8_agent）",
-                stem, len(tied), ", ".join(t.name for t in tied[:3]), best.name)
+                stem,
+                len(tied),
+                ", ".join(t.name for t in tied[:3]),
+                best.name,
+            )
         return best or cands[0]
 
     # ------------------------------------------------------------------
@@ -305,12 +342,18 @@ class ChunkStore:
                 if parent is not None:
                     # summarizer 重编号时保留真实父块号，便于回映射
                     try:
-                        chunks.setdefault(int(parent), Chunk(
-                            text=text, chunk_index=int(parent),
-                            source_file=path.name, relevance_score=rel,
-                            char_count=cc, origin="summary-parent",
-                            resolved_from=path.name,
-                        ))
+                        chunks.setdefault(
+                            int(parent),
+                            Chunk(
+                                text=text,
+                                chunk_index=int(parent),
+                                source_file=path.name,
+                                relevance_score=rel,
+                                char_count=cc,
+                                origin="summary-parent",
+                                resolved_from=path.name,
+                            ),
+                        )
                     except (TypeError, ValueError):
                         pass
             else:
@@ -323,10 +366,13 @@ class ChunkStore:
             except (TypeError, ValueError):
                 idx = pos
             chunks[idx] = Chunk(
-                text=text, chunk_index=idx, source_file=path.name,
+                text=text,
+                chunk_index=idx,
+                source_file=path.name,
                 relevance_score=rel if isinstance(rel, (int, float)) else None,
                 char_count=cc if isinstance(cc, int) else len(text),
-                origin="chunk", resolved_from=path.name,
+                origin="chunk",
+                resolved_from=path.name,
             )
 
         self._loaded[key] = chunks
@@ -372,11 +418,17 @@ class ChunkStore:
                     parent = int(parent) if parent is not None else None
                 except (TypeError, ValueError):
                     parent = None
-                out.setdefault(idx, Chunk(
-                    text=text, chunk_index=idx, source_file=path.name,
-                    origin="summary", resolved_from=path.name,
-                    parent_chunk_index=parent,
-                ))
+                out.setdefault(
+                    idx,
+                    Chunk(
+                        text=text,
+                        chunk_index=idx,
+                        source_file=path.name,
+                        origin="summary",
+                        resolved_from=path.name,
+                        parent_chunk_index=parent,
+                    ),
+                )
             if out:
                 break
 
@@ -411,8 +463,11 @@ class ChunkStore:
                     changed += 1
             else:
                 mapped.append(i)
-        note = (f"{changed} 个索引按 summarizer 的 parent_chunk_index 回映射到原始块号"
-                if changed else "")
+        note = (
+            f"{changed} 个索引按 summarizer 的 parent_chunk_index 回映射到原始块号"
+            if changed
+            else ""
+        )
         return mapped, note
 
     def get_chunks(self, source_file: str, indices: Sequence[int]) -> ChunkLookupResult:
@@ -458,11 +513,10 @@ class ChunkStore:
                     self.diagnostics["summary_fallbacks"] += 1
             if recovered:
                 res.found.extend(recovered)
-                res.notes.append(
-                    f"{len(recovered)} 个索引来自摘要缓存（summarizer 重编号）"
-                )
-                res.missing = [i for i in res.missing
-                               if i not in {c.chunk_index for c in recovered}]
+                res.notes.append(f"{len(recovered)} 个索引来自摘要缓存（summarizer 重编号）")
+                res.missing = [
+                    i for i in res.missing if i not in {c.chunk_index for c in recovered}
+                ]
 
         if res.found:
             self.diagnostics["hits"] += 1
@@ -507,8 +561,10 @@ class ChunkStore:
             for f in files[:4] if merged.ambiguous else files[:1]:
                 one = self.get_chunks(f, all_ids)
                 for c in one.found:
-                    if not any(c.source_file == x.source_file and c.chunk_index == x.chunk_index
-                               for x in merged.found):
+                    if not any(
+                        c.source_file == x.source_file and c.chunk_index == x.chunk_index
+                        for x in merged.found
+                    ):
                         merged.found.append(c)
                 merged.missing = sorted(set(merged.missing) | set(one.missing))
                 if one.resolved_file and not merged.resolved_file:
@@ -596,8 +652,7 @@ class ChunkStore:
         """
         if not self.chunk_dir.exists():
             return []
-        return sorted(cache_key_from_filename(p.name)
-                      for p in self.chunk_dir.glob("*_chunks.json"))
+        return sorted(cache_key_from_filename(p.name) for p in self.chunk_dir.glob("*_chunks.json"))
 
     def count_caches_per_document(self, source_files: Sequence[str]) -> Dict[str, int]:
         """按 **KG 给出的文档**统计每篇文档有几份分块缓存。

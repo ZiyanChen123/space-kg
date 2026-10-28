@@ -195,7 +195,8 @@ class MechanismEvidenceRetriever:
                 from ..validation.external_tools import ExternalEvidenceTools
 
                 self._tools_owner = ExternalEvidenceTools(
-                    sources=self.sources, entity_types=self.entity_types,
+                    sources=self.sources,
+                    entity_types=self.entity_types,
                 )
                 tools = self._tools_owner.build(enable_web_search=self.enable_web_search)
 
@@ -210,7 +211,8 @@ class MechanismEvidenceRetriever:
                 tools = tools + self._internal_owner.build()
 
             llm = self.llm_factory.create(
-                model=self.model, temperature=self.temperature, max_retries=1)
+                model=self.model, temperature=self.temperature, max_retries=1
+            )
             self._graph = create_react_agent(llm, tools)
             self._tools = tools
         except Exception as exc:  # noqa: BLE001 - 检索是增强项，缺了就退回纯推断
@@ -229,8 +231,9 @@ class MechanismEvidenceRetriever:
             return self._relation_types_cache
         text = "(unavailable)"
         try:
-            names = [str(t).strip() for t in (self.kg.get_all_relation_types() or [])
-                     if str(t).strip()]
+            names = [
+                str(t).strip() for t in (self.kg.get_all_relation_types() or []) if str(t).strip()
+            ]
             counts: Dict[str, int] = {}
             rels = getattr(self.kg, "_relations", None)
             if isinstance(rels, list):
@@ -266,13 +269,12 @@ class MechanismEvidenceRetriever:
             logger.warning("[MechanismRetrieval] 综合阶段失败: %s", exc)
             return ""
         if text:
-            logger.info("[MechanismRetrieval] 综合完成：%d 字符（材料 %d 字符）",
-                        len(text), len(material))
+            logger.info(
+                "[MechanismRetrieval] 综合完成：%d 字符（材料 %d 字符）", len(text), len(material)
+            )
         return text
 
-    async def _direct_web_probe(
-        self, query: str, observations: Sequence[str]
-    ) -> str:
+    async def _direct_web_probe(self, query: str, observations: Sequence[str]) -> str:
         """框架自己打的一枪联网检索（不经过模型的工具选择）。
 
         实测把工具选择完全交给模型时，它可能一次 web_search 都不调，而分子细节多来自
@@ -297,9 +299,7 @@ class MechanismEvidenceRetriever:
         return "\n\n".join(blocks)
 
     @staticmethod
-    def _probe_queries(
-        query: str, observations: Sequence[str]
-    ) -> List[tuple]:
+    def _probe_queries(query: str, observations: Sequence[str]) -> List[tuple]:
         """直连检索用的检索式（最多两条）。
 
         第二条专门指向**分子机制**（酶/修饰/通路）：只问原始问题+观察实体时，搜索引擎会
@@ -327,8 +327,13 @@ class MechanismEvidenceRetriever:
         """跑一次有界的检索，返回可直接塞进生成提示词的证据文本（失败时 ``ok=False``）。"""
         graph = self._ensure_graph()
         if graph is None:
-            return {"ok": False, "evidence_text": "", "tools_used": [],
-                    "n_tool_calls": 0, "error": "检索工具不可用"}
+            return {
+                "ok": False,
+                "evidence_text": "",
+                "tools_used": [],
+                "n_tool_calls": 0,
+                "error": "检索工具不可用",
+            }
 
         prompt = RETRIEVAL_PROMPT.format(
             query=query,
@@ -337,17 +342,24 @@ class MechanismEvidenceRetriever:
             relation_types=self._relation_types(),
             min_tools=self.min_tool_calls,
             max_tools=self.max_tool_calls,
-            tool_scope=(TOOL_SCOPE_EXTERNAL if self.enable_external
-                        else TOOL_SCOPE_INTERNAL_ONLY),
-            external_requirement=(EXTERNAL_REQUIREMENT if self.enable_external
-                                  else INTERNAL_REQUIREMENT),
+            tool_scope=(TOOL_SCOPE_EXTERNAL if self.enable_external else TOOL_SCOPE_INTERNAL_ONLY),
+            external_requirement=(
+                EXTERNAL_REQUIREMENT if self.enable_external else INTERNAL_REQUIREMENT
+            ),
         )
         # 工具清单自动附在提示里；先列内部图谱工具、再列外部：模型会照抄这个顺序，
         # 而图谱内的关系可核对、比外部检索更可靠，应该先走完。
         hint = build_tool_hint(
             self._tools,
-            preferred=("semantic_search", "get_neighborhood", "find_relation", "find_path",
-                       "web_search", "literature_search"))
+            preferred=(
+                "semantic_search",
+                "get_neighborhood",
+                "find_relation",
+                "find_path",
+                "web_search",
+                "literature_search",
+            ),
+        )
         if hint:
             prompt = f"{prompt}\n{hint}"
 
@@ -356,8 +368,9 @@ class MechanismEvidenceRetriever:
 
             # 先做一次**确定性**的联网检索再交给 ReAct 循环：把工具选择完全交给模型时
             # 它可能一次 web_search 都不调，而分子细节多来自联网检索。
-            probe_text = (await self._direct_web_probe(query, observations)
-                          if self.enable_external else "")
+            probe_text = (
+                await self._direct_web_probe(query, observations) if self.enable_external else ""
+            )
 
             # 检索预算由我们数工具调用，不交给 recursion_limit：它数的是超级步（一次
             # 工具调用占两步），是实现细节、也不该当"允许查几次"的口径。用到 2/3 时追加
@@ -386,7 +399,8 @@ class MechanismEvidenceRetriever:
             try:
                 async for chunk in graph.astream(
                     {"messages": [HumanMessage(content=prompt)]},
-                    config=cfg, stream_mode="values",
+                    config=cfg,
+                    stream_mode="values",
                 ):
                     state = chunk
                     used = _count_calls(state)
@@ -394,27 +408,36 @@ class MechanismEvidenceRetriever:
                         continue
                     if used >= self.max_tool_calls:
                         budget_exhausted = True
-                        logger.info("[MechanismRetrieval] 检索预算用满（%d 次工具调用），停止检索", used)
+                        logger.info(
+                            "[MechanismRetrieval] 检索预算用满（%d 次工具调用），停止检索", used
+                        )
                         break
                     if not nudged and used >= self.max_tool_calls * CONVERGE_AT:
                         nudged = True
-                        logger.info("[MechanismRetrieval] 已用 %d/%d 次，提示开始收敛",
-                                    used, self.max_tool_calls)
+                        logger.info(
+                            "[MechanismRetrieval] 已用 %d/%d 次，提示开始收敛",
+                            used,
+                            self.max_tool_calls,
+                        )
                         break
                 if nudged and not budget_exhausted and state is not None:
                     before_resume = state
                     resume = list(state.get("messages", [])) + [
-                        HumanMessage(content=CONVERGE_PROMPT)]
+                        HumanMessage(content=CONVERGE_PROMPT)
+                    ]
                     try:
                         async for chunk in graph.astream(
-                            {"messages": resume}, config=cfg, stream_mode="values",
+                            {"messages": resume},
+                            config=cfg,
+                            stream_mode="values",
                         ):
                             state = chunk
-                            if _turn_complete(state) and \
-                                    _count_calls(state) >= self.max_tool_calls:
+                            if _turn_complete(state) and _count_calls(state) >= self.max_tool_calls:
                                 budget_exhausted = True
-                                logger.info("[MechanismRetrieval] 检索预算用满（%d 次工具调用）",
-                                            _count_calls(state))
+                                logger.info(
+                                    "[MechanismRetrieval] 检索预算用满（%d 次工具调用）",
+                                    _count_calls(state),
+                                )
                                 break
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("[MechanismRetrieval] 收敛后续跑失败，用之前的材料: %s", exc)
@@ -422,8 +445,13 @@ class MechanismEvidenceRetriever:
             except GraphRecursionError:
                 logger.warning("[MechanismRetrieval] 触达图步数上限，用已检索到的证据")
             if state is None:
-                return {"ok": False, "evidence_text": "", "tools_used": [],
-                        "n_tool_calls": 0, "error": "检索未返回任何状态"}
+                return {
+                    "ok": False,
+                    "evidence_text": "",
+                    "tools_used": [],
+                    "n_tool_calls": 0,
+                    "error": "检索未返回任何状态",
+                }
 
             messages = state.get("messages", [])
             tools_used: List[str] = []
@@ -440,22 +468,27 @@ class MechanismEvidenceRetriever:
             for msg in messages:
                 if not isinstance(msg, AIMessage):
                     continue
-                for c in (getattr(msg, "tool_calls", None) or []):
+                for c in getattr(msg, "tool_calls", None) or []:
                     n_calls += 1
                     nm = c.get("name")
                     if nm and nm not in tools_used:
                         tools_used.append(nm)
-                    steps.append({
-                        "tool": nm or "?",
-                        "args": c.get("args") or {},
-                        "output": outputs_by_id.get(c.get("id") or "", ""),
-                    })
+                    steps.append(
+                        {
+                            "tool": nm or "?",
+                            "args": c.get("args") or {},
+                            "output": outputs_by_id.get(c.get("id") or "", ""),
+                        }
+                    )
             # 收尾不计入循环预算（不绑工具、不进循环，不会被 recursion_limit 掐断）；
             # 循环里模型自己写的那段只是备选。
             loop_text = ""
             for msg in reversed(messages):
-                if isinstance(msg, AIMessage) and msg.content \
-                        and not getattr(msg, "tool_calls", None):
+                if (
+                    isinstance(msg, AIMessage)
+                    and msg.content
+                    and not getattr(msg, "tool_calls", None)
+                ):
                     loop_text = str(msg.content)
                     break
 
@@ -472,32 +505,55 @@ class MechanismEvidenceRetriever:
             if probe_text:
                 tools_used = ["web_search"] + [t for t in tools_used if t != "web_search"]
                 n_calls += 1
-                steps.insert(0, {
-                    "tool": "web_search",
-                    "args": {"query": "(framework-initiated direct retrieval)"},
-                    "output": probe_text,
-                })
+                steps.insert(
+                    0,
+                    {
+                        "tool": "web_search",
+                        "args": {"query": "(framework-initiated direct retrieval)"},
+                        "output": probe_text,
+                    },
+                )
 
             evidence_text = "\n\n".join(
-                b for b in (
+                b
+                for b in (
                     "[direct web retrieval by the framework, independent of tool selection]\n"
-                    + probe_text if probe_text else "",
+                    + probe_text
+                    if probe_text
+                    else "",
                     "[mechanism evidence, model summary]\n" + final_text if final_text else "",
                     "[raw tool output, excerpt]\n" + obs_text if obs_text else "",
-                ) if b
+                )
+                if b
             ).strip()
 
             ok = bool(evidence_text)
             logger.info(
                 "[MechanismRetrieval] 检索完成：工具调用 %d 次（%s），证据 %d 字符",
-                n_calls, ",".join(tools_used) or "无", len(evidence_text))
-            return {"ok": ok, "evidence_text": evidence_text, "steps": steps,
-                    "tools_used": tools_used, "n_tool_calls": n_calls, "error": None,
-                    "budget": self.max_tool_calls, "budget_exhausted": budget_exhausted}
+                n_calls,
+                ",".join(tools_used) or "无",
+                len(evidence_text),
+            )
+            return {
+                "ok": ok,
+                "evidence_text": evidence_text,
+                "steps": steps,
+                "tools_used": tools_used,
+                "n_tool_calls": n_calls,
+                "error": None,
+                "budget": self.max_tool_calls,
+                "budget_exhausted": budget_exhausted,
+            }
         except Exception as exc:  # noqa: BLE001
             logger.warning("[MechanismRetrieval] 检索失败，退回纯推断: %s", exc)
-            return {"ok": False, "evidence_text": "", "steps": [], "tools_used": [],
-                    "n_tool_calls": 0, "error": f"{type(exc).__name__}: {exc}"}
+            return {
+                "ok": False,
+                "evidence_text": "",
+                "steps": [],
+                "tools_used": [],
+                "n_tool_calls": 0,
+                "error": f"{type(exc).__name__}: {exc}",
+            }
 
 
 __all__ = ["MechanismEvidenceRetriever", "RETRIEVAL_PROMPT"]

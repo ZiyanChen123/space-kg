@@ -14,8 +14,13 @@ from langchain_core.messages import SystemMessage, HumanMessage
 
 from ..base_agent import BaseAgent
 from ..data_types import (
-    IntermediateOutput, KGEntity, BinaryRelation, Hyperedge, merge_into,
-    get_source_entries, set_source_entries,
+    IntermediateOutput,
+    KGEntity,
+    BinaryRelation,
+    Hyperedge,
+    merge_into,
+    get_source_entries,
+    set_source_entries,
 )
 from ..llm_factory import LLMFactory
 from ..config import get_config, normalize_entity_type, normalize_entity_name, entity_compare_key
@@ -45,6 +50,7 @@ def _replay_merge_groups(groups, original_indices: List[int], n_members: int) ->
             out.append(mapped)
     return out
 
+
 #: 实体向量 = 0.8×名字 + 0.2×类型（iText2KG 的做法）。权重之和为 1 且只对单位向量
 #: 加权，所以合成向量与单文本向量同尺度 —— 现有余弦阈值不需要跟着调整。
 ENTITY_NAME_WEIGHT = 0.8
@@ -69,7 +75,7 @@ class MergeDecision(BaseModel):
     merge_groups: List[List[int]] = Field(
         default_factory=list,
         description="Each group is a sublist of the 1-based member indices to merge, "
-                    "for example [[1,2,3], [4], [5,6]]"
+        "for example [[1,2,3], [4], [5,6]]",
     )
     reasoning: str = Field(default="", description="Why this grouping was chosen")
 
@@ -97,21 +103,21 @@ class EmbeddingCache:
         if not cache_file.exists():
             return
         try:
-            with open(cache_file, 'r', encoding='utf-8') as f:
+            with open(cache_file, "r", encoding="utf-8") as f:
                 self._cache = json.load(f)
         except Exception as e:
             logger.warning(f"Failed to load embedding cache {cache_file}: {e}")
             self._cache = {}
             return
         if len(self._cache) > self.MAX_CACHE_SIZE:
-            keys_to_keep = list(self._cache.keys())[-self.MAX_CACHE_SIZE:]
+            keys_to_keep = list(self._cache.keys())[-self.MAX_CACHE_SIZE :]
             self._cache = {k: self._cache[k] for k in keys_to_keep}
 
     def _save_cache(self):
         cache_file = self._get_cache_file()
         tmp_file = cache_file.with_suffix(".tmp")
         try:
-            with open(tmp_file, 'w', encoding='utf-8') as f:
+            with open(tmp_file, "w", encoding="utf-8") as f:
                 # Machine-only file: compact separators, no indent.
                 json.dump(self._cache, f, separators=(",", ":"))
             os.replace(tmp_file, cache_file)
@@ -134,7 +140,9 @@ class EmbeddingCache:
             for k in to_remove:
                 del self._cache[k]
             self._pending = self.FLUSH_EVERY
-            logger.debug(f"EmbeddingCache: evicted {len(to_remove)} entries, current size: {len(self._cache)}")
+            logger.debug(
+                f"EmbeddingCache: evicted {len(to_remove)} entries, current size: {len(self._cache)}"
+            )
 
         self._pending += 1
         if self._pending >= self.FLUSH_EVERY:
@@ -147,7 +155,6 @@ class EmbeddingCache:
 
 
 class DedupAgent(BaseAgent):
-
     def __init__(self, llm_factory: LLMFactory, config: Dict[str, Any]):
         super().__init__(llm_factory, config, name="DedupAgent")
 
@@ -191,7 +198,7 @@ class DedupAgent(BaseAgent):
             "1. Merge only when highly confident they refer to the same concept\n"
             "2. If uncertain, keep separate\n"
             "3. Consider: name similarity, synonyms, abbreviations, type, ontology\n\n"
-            "Output JSON: {\"merge_groups\": [[1,2,3], [4], [5,6]], \"reasoning\": \"...\"}\n"
+            'Output JSON: {"merge_groups": [[1,2,3], [4], [5,6]], "reasoning": "..."}\n'
             "Each sublist contains 1-based indices of members that should be merged."
         )
 
@@ -202,7 +209,7 @@ class DedupAgent(BaseAgent):
             "1. Merge only when highly confident they describe the same relationship\n"
             "2. If uncertain, keep separate\n"
             "3. Consider: entity set overlap, description similarity, context\n\n"
-            "Output JSON: {\"merge_groups\": [[1,2,3], [4], [5,6]], \"reasoning\": \"...\"}\n"
+            'Output JSON: {"merge_groups": [[1,2,3], [4], [5,6]], "reasoning": "..."}\n'
             "Each sublist contains 1-based indices of members that should be merged."
         )
 
@@ -213,7 +220,7 @@ class DedupAgent(BaseAgent):
             "1. Merge only when highly confident they express the same relationship\n"
             "2. Consider synonyms (e.g., 'inhibits' vs 'suppresses'), but do NOT merge if direction differs\n"
             "3. If uncertain, keep separate\n\n"
-            "Output JSON: {\"merge_groups\": [[1,2,3], [4], [5,6]], \"reasoning\": \"...\"}\n"
+            'Output JSON: {"merge_groups": [[1,2,3], [4], [5,6]], "reasoning": "..."}\n'
             "Each sublist contains 1-based indices of members that should be merged."
         )
 
@@ -223,7 +230,9 @@ class DedupAgent(BaseAgent):
                 self._embedding_client = self.llm_factory.create_embedding(
                     model=self.embedding_model_name
                 )
-                logger.info(f"[{self.name}] Embedding client initialized with model: {self.embedding_model_name}")
+                logger.info(
+                    f"[{self.name}] Embedding client initialized with model: {self.embedding_model_name}"
+                )
             except Exception as e:
                 logger.warning(f"[{self.name}] Failed to initialize embedding client: {e}")
                 self.use_embedding = False
@@ -478,7 +487,7 @@ class DedupAgent(BaseAgent):
             similarity = matrix[start:end] @ matrix.T
             for local in range(end - start):
                 row_index = start + local
-                row = similarity[local, row_index + 1:]
+                row = similarity[local, row_index + 1 :]
                 if row.size == 0:
                     continue
                 for offset in np.nonzero(row >= threshold)[0]:
@@ -490,25 +499,30 @@ class DedupAgent(BaseAgent):
     def _jaccard_similarity(self, s1: str, s2: str) -> float:
         if s1 == s2:
             return 1.0
-        t1 = set(s1[i:i+3] for i in range(len(s1) - 2))
-        t2 = set(s2[i:i+3] for i in range(len(s2) - 2))
+        t1 = set(s1[i : i + 3] for i in range(len(s1) - 2))
+        t2 = set(s2[i : i + 3] for i in range(len(s2) - 2))
         if not t1 or not t2:
             return 0.0
         return len(t1 & t2) / len(t1 | t2)
 
-    def _cluster_pairs(self, pairs: List[Tuple[int, int, float]], n_entities: int) -> List[List[int]]:
+    def _cluster_pairs(
+        self, pairs: List[Tuple[int, int, float]], n_entities: int
+    ) -> List[List[int]]:
         if not pairs:
             return []
         parent = list(range(n_entities))
+
         def find(x):
             while parent[x] != x:
                 parent[x] = parent[parent[x]]
                 x = parent[x]
             return x
+
         def union(x, y):
             rx, ry = find(x), find(y)
             if rx != ry:
                 parent[ry] = rx
+
         for i, j, _ in pairs:
             union(i, j)
         groups = defaultdict(list)
@@ -531,11 +545,13 @@ class DedupAgent(BaseAgent):
         if len(all_indices) <= max_group_size:
             return await judge_func(all_indices, members)
 
-        logger.info(f"[{self.name}] Splitting large group of {len(all_indices)} into chunks of {max_group_size}")
+        logger.info(
+            f"[{self.name}] Splitting large group of {len(all_indices)} into chunks of {max_group_size}"
+        )
         result_groups = []
 
         for i in range(0, len(all_indices), max_group_size):
-            chunk_indices = all_indices[i:i + max_group_size]
+            chunk_indices = all_indices[i : i + max_group_size]
             if len(chunk_indices) < 2:
                 continue
 
@@ -578,7 +594,9 @@ class DedupAgent(BaseAgent):
         # ① 确定性合并（同名同类型）先做，后面的候选生成与 LLM 判定在合并后的表上跑
         det_map = self._deterministic_entity_merge_map(entity_dicts)
         if det_map:
-            logger.info(f"[{self.name}] Merging {len(det_map)} entities (same name + same type, no LLM)")
+            logger.info(
+                f"[{self.name}] Merging {len(det_map)} entities (same name + same type, no LLM)"
+            )
             io.entities = self._apply_entity_map(io.entities, det_map)
             if io.normalized_entities:
                 io.normalized_entities = self._apply_entity_map(io.normalized_entities, det_map)
@@ -613,9 +631,10 @@ class DedupAgent(BaseAgent):
             if len(group) <= 1:
                 continue
             groups = await self._judge_with_recursive_split(
-                group, entity_dicts,
+                group,
+                entity_dicts,
                 lambda idxs, mems: self._judge_entity_group(mems, idxs, 0),
-                self.entity_max_group_size
+                self.entity_max_group_size,
             )
             all_merge_groups.extend(groups)
 
@@ -639,15 +658,17 @@ class DedupAgent(BaseAgent):
                     f"[{self.name}] Entity dedup capped at {self.max_embedding_candidates} "
                     f"of {len(entities)} entities (deduplication.max_embedding_candidates)"
                 )
-                entities = entities[:self.max_embedding_candidates]
+                entities = entities[: self.max_embedding_candidates]
             return await self._find_similar_entities_embedding(entities)
-        return self._find_similar_entities_character(entities[:self.max_candidates])
+        return self._find_similar_entities_character(entities[: self.max_candidates])
 
-    async def _find_similar_entities_embedding(self, entities: List[Dict]) -> List[Tuple[int, int, float]]:
+    async def _find_similar_entities_embedding(
+        self, entities: List[Dict]
+    ) -> List[Tuple[int, int, float]]:
         vectors = await self._embed_entity_vectors(entities)
         available = [(i, v) for i, v in enumerate(vectors) if v is not None]
         if len(available) < 2:
-            return self._find_similar_entities_character(entities[:self.max_candidates])
+            return self._find_similar_entities_character(entities[: self.max_candidates])
         return self._similar_pairs(
             [i for i, _ in available],
             [v for _, v in available],
@@ -661,15 +682,19 @@ class DedupAgent(BaseAgent):
         实体拿不到向量（与单文本实现一致，不参与语义相似），没有类型则退化为纯名字。
         """
         name_vectors = await self._embed_batch(
-            entities, self._build_entity_name_text, self._get_entity_name_cache_key)
+            entities, self._build_entity_name_text, self._get_entity_name_cache_key
+        )
         type_vectors = await self._embed_batch(
-            entities, self._build_entity_type_text, self._get_entity_type_cache_key)
+            entities, self._build_entity_type_text, self._get_entity_type_cache_key
+        )
         return [
             combine_entity_vector(name_vector, type_vectors[pos])
             for pos, name_vector in enumerate(name_vectors)
         ]
 
-    def _find_similar_entities_character(self, entities: List[Dict]) -> List[Tuple[int, int, float]]:
+    def _find_similar_entities_character(
+        self, entities: List[Dict]
+    ) -> List[Tuple[int, int, float]]:
         n = min(len(entities), 500)
         pairs = []
         for i in range(n):
@@ -678,7 +703,10 @@ class DedupAgent(BaseAgent):
                 n1, n2 = e1.get("name", "").lower(), e2.get("name", "").lower()
                 if not n1 or not n2:
                     continue
-                t1, t2 = normalize_entity_type(e1.get("type")), normalize_entity_type(e2.get("type"))
+                t1, t2 = (
+                    normalize_entity_type(e1.get("type")),
+                    normalize_entity_type(e2.get("type")),
+                )
                 if t1 and t2 and t1 != t2:
                     continue
                 sim = self._jaccard_similarity(n1, n2)
@@ -687,7 +715,9 @@ class DedupAgent(BaseAgent):
         pairs.sort(key=lambda x: x[2], reverse=True)
         return pairs
 
-    async def _judge_entity_group(self, members: List[Dict], original_indices: List[int], group_id: int) -> List[List[int]]:
+    async def _judge_entity_group(
+        self, members: List[Dict], original_indices: List[int], group_id: int
+    ) -> List[List[int]]:
         if len(members) < 2:
             return []
 
@@ -714,19 +744,24 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
         try:
             cache.note_llm_call("dedup-entity")
             llm = self._build_llm(temperature=0.0).with_structured_output(MergeDecision)
-            response = await self._call_llm(llm, [
-                SystemMessage(content=self.entity_system_prompt),
-                HumanMessage(content=prompt)
-            ])
+            response = await self._call_llm(
+                llm,
+                [SystemMessage(content=self.entity_system_prompt), HumanMessage(content=prompt)],
+            )
             groups = list(response.merge_groups)
-            cache.set(cache_key, {
-                "merge_groups": groups,
-                "reasoning": getattr(response, "reasoning", "") or "",
-                "group": [m.get("name", "") for m in members],
-            })
+            cache.set(
+                cache_key,
+                {
+                    "merge_groups": groups,
+                    "reasoning": getattr(response, "reasoning", "") or "",
+                    "group": [m.get("name", "") for m in members],
+                },
+            )
             return _replay_merge_groups(groups, original_indices, len(members))
         except Exception as e:
-            logger.warning(f"[{self.name}] LLM judgment failed for entity group: {e}. Skipping merge for this group.")
+            logger.warning(
+                f"[{self.name}] LLM judgment failed for entity group: {e}. Skipping merge for this group."
+            )
             return []
 
     def _format_entity_member_text(self, idx: int, entity: Dict) -> str:
@@ -734,7 +769,7 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
         etype = normalize_entity_type(entity.get("type")) or "Unknown"
         desc = entity.get("description", "")[:150]
         evidence = entity.get("evidence_sentence", "")[:150]
-        lines = [f"{idx+1}. {name} ({etype})"]
+        lines = [f"{idx + 1}. {name} ({etype})"]
         if desc:
             lines.append(f"   Description: {desc}")
         if evidence:
@@ -775,9 +810,10 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
             if len(group) <= 1:
                 continue
             groups = await self._judge_with_recursive_split(
-                group, hyper_dicts,
+                group,
+                hyper_dicts,
                 lambda idxs, mems: self._judge_hyperedge_group(mems, idxs, 0),
-                self.hyperedge_max_group_size
+                self.hyperedge_max_group_size,
             )
             all_merge_groups.extend(groups)
 
@@ -785,14 +821,20 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
 
         if merge_map:
             logger.info(f"[{self.name}] Merging {len(merge_map)} hyperedges")
-            io.final_hyperedges = self._collapse_hyperedge_duplicates(io.final_hyperedges, merge_map)
-            io.aligned_hyperedges = self._collapse_hyperedge_duplicates(io.aligned_hyperedges, merge_map)
+            io.final_hyperedges = self._collapse_hyperedge_duplicates(
+                io.final_hyperedges, merge_map
+            )
+            io.aligned_hyperedges = self._collapse_hyperedge_duplicates(
+                io.aligned_hyperedges, merge_map
+            )
             io.hyperedges = self._collapse_hyperedge_duplicates(io.hyperedges, merge_map)
             self._dedup_stats["hyperedge_merged"] = len(merge_map)
 
         return merge_map
 
-    async def _find_similar_hyperedges(self, hyperedges: List[Dict]) -> List[Tuple[int, int, float]]:
+    async def _find_similar_hyperedges(
+        self, hyperedges: List[Dict]
+    ) -> List[Tuple[int, int, float]]:
         if len(hyperedges) < 2:
             return []
         if self.use_embedding:
@@ -801,24 +843,28 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
                     f"[{self.name}] Hyperedge dedup capped at {self.max_embedding_candidates} "
                     f"of {len(hyperedges)} hyperedges"
                 )
-                hyperedges = hyperedges[:self.max_embedding_candidates]
+                hyperedges = hyperedges[: self.max_embedding_candidates]
             return await self._find_similar_hyperedges_embedding(hyperedges)
-        return self._find_similar_hyperedges_character(hyperedges[:self.max_candidates])
+        return self._find_similar_hyperedges_character(hyperedges[: self.max_candidates])
 
-    async def _find_similar_hyperedges_embedding(self, hyperedges: List[Dict]) -> List[Tuple[int, int, float]]:
+    async def _find_similar_hyperedges_embedding(
+        self, hyperedges: List[Dict]
+    ) -> List[Tuple[int, int, float]]:
         vectors = await self._embed_batch(
             hyperedges, self._build_hyperedge_text, self._get_hyperedge_cache_key
         )
         available = [(i, v) for i, v in enumerate(vectors) if v is not None]
         if len(available) < 2:
-            return self._find_similar_hyperedges_character(hyperedges[:self.max_candidates])
+            return self._find_similar_hyperedges_character(hyperedges[: self.max_candidates])
         return self._similar_pairs(
             [i for i, _ in available],
             [v for _, v in available],
             self.hyperedge_similarity_threshold,
         )
 
-    def _find_similar_hyperedges_character(self, hyperedges: List[Dict]) -> List[Tuple[int, int, float]]:
+    def _find_similar_hyperedges_character(
+        self, hyperedges: List[Dict]
+    ) -> List[Tuple[int, int, float]]:
         n = min(len(hyperedges), 500)
         pairs = []
         for i in range(n):
@@ -829,8 +875,7 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
                     continue
                 jaccard = len(nodes1 & nodes2) / len(nodes1 | nodes2)
                 desc_sim = self._jaccard_similarity(
-                    h1.get("description", "").lower(),
-                    h2.get("description", "").lower()
+                    h1.get("description", "").lower(), h2.get("description", "").lower()
                 )
                 sim = 0.6 * jaccard + 0.4 * desc_sim
                 if sim >= self.hyperedge_similarity_threshold:
@@ -838,7 +883,9 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
         pairs.sort(key=lambda x: x[2], reverse=True)
         return pairs
 
-    async def _judge_hyperedge_group(self, members: List[Dict], original_indices: List[int], group_id: int) -> List[List[int]]:
+    async def _judge_hyperedge_group(
+        self, members: List[Dict], original_indices: List[int], group_id: int
+    ) -> List[List[int]]:
         if len(members) < 2:
             return []
 
@@ -865,19 +912,24 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
         try:
             cache.note_llm_call("dedup-hyperedge")
             llm = self._build_llm(temperature=0.0).with_structured_output(MergeDecision)
-            response = await self._call_llm(llm, [
-                SystemMessage(content=self.hyperedge_system_prompt),
-                HumanMessage(content=prompt)
-            ])
+            response = await self._call_llm(
+                llm,
+                [SystemMessage(content=self.hyperedge_system_prompt), HumanMessage(content=prompt)],
+            )
             groups = list(response.merge_groups)
-            cache.set(cache_key, {
-                "merge_groups": groups,
-                "reasoning": getattr(response, "reasoning", "") or "",
-                "group": [", ".join(m.get("entities") or []) for m in members],
-            })
+            cache.set(
+                cache_key,
+                {
+                    "merge_groups": groups,
+                    "reasoning": getattr(response, "reasoning", "") or "",
+                    "group": [", ".join(m.get("entities") or []) for m in members],
+                },
+            )
             return _replay_merge_groups(groups, original_indices, len(members))
         except Exception as e:
-            logger.warning(f"[{self.name}] LLM judgment failed for hyperedge group: {e}. Skipping merge for this group.")
+            logger.warning(
+                f"[{self.name}] LLM judgment failed for hyperedge group: {e}. Skipping merge for this group."
+            )
             return []
 
     def _format_hyperedge_member_text(self, idx: int, hyperedge: Dict) -> str:
@@ -885,14 +937,16 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
         node_str = ", ".join(nodes[:10]) + ("..." if len(nodes) > 10 else "")
         desc = hyperedge.get("description", "")[:150]
         evidence = hyperedge.get("evidence_sentence", "")[:150]
-        lines = [f"{idx+1}. Hyperedge", f"   Nodes: {node_str}"]
+        lines = [f"{idx + 1}. Hyperedge", f"   Nodes: {node_str}"]
         if desc:
             lines.append(f"   Description: {desc}")
         if evidence:
             lines.append(f"   Evidence: {evidence}")
         return "\n".join(lines)
 
-    def _collapse_hyperedge_duplicates(self, hyperedges: List[Any], id_map: Dict[str, str]) -> List[Any]:
+    def _collapse_hyperedge_duplicates(
+        self, hyperedges: List[Any], id_map: Dict[str, str]
+    ) -> List[Any]:
         if not id_map or not hyperedges:
             return hyperedges
 
@@ -919,7 +973,11 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
                     dup = by_id.get(dup_id)
                     if dup:
                         if dup.get("evidence_sentence"):
-                            h["evidence_sentence"] = (h.get("evidence_sentence", "") + "; " + dup["evidence_sentence"]) if h.get("evidence_sentence") else dup["evidence_sentence"]
+                            h["evidence_sentence"] = (
+                                (h.get("evidence_sentence", "") + "; " + dup["evidence_sentence"])
+                                if h.get("evidence_sentence")
+                                else dup["evidence_sentence"]
+                            )
                         merge_into(h, dup)
                         if dup.get("confidence", 0) > h.get("confidence", 0):
                             h["confidence"] = dup["confidence"]
@@ -940,22 +998,24 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
                 result_objects.append(obj)
             else:
                 try:
-                    result_objects.append(Hyperedge(
-                        id=hid,
-                        entities=d.get("entities", []),
-                        entity_types=d.get("entity_types", []),
-                        description=d.get("description", ""),
-                        confidence=d.get("confidence", 0.0),
-                        clarity=d.get("clarity", 0.0),
-                        relevance=d.get("relevance", 0.0),
-                        source=d.get("source", "dedup"),
-                        evidence_sentence=d.get("evidence_sentence", ""),
-                        has_confidence=d.get("has_confidence", False),
-                        has_clarity=d.get("has_clarity", False),
-                        has_relevance=d.get("has_relevance", False),
-                        properties=d.get("properties", {}),
-                        source_files=get_source_entries(d),
-                    ))
+                    result_objects.append(
+                        Hyperedge(
+                            id=hid,
+                            entities=d.get("entities", []),
+                            entity_types=d.get("entity_types", []),
+                            description=d.get("description", ""),
+                            confidence=d.get("confidence", 0.0),
+                            clarity=d.get("clarity", 0.0),
+                            relevance=d.get("relevance", 0.0),
+                            source=d.get("source", "dedup"),
+                            evidence_sentence=d.get("evidence_sentence", ""),
+                            has_confidence=d.get("has_confidence", False),
+                            has_clarity=d.get("has_clarity", False),
+                            has_relevance=d.get("has_relevance", False),
+                            properties=d.get("properties", {}),
+                            source_files=get_source_entries(d),
+                        )
+                    )
                 except Exception as e:
                     logger.warning(f"[{self.name}] Failed to reconstruct Hyperedge: {e}")
                     continue
@@ -1014,7 +1074,8 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
                         mapped = [raw_indices[i] for i in cluster]
                         merge_groups.extend(
                             await self._judge_with_recursive_split(
-                                mapped, rel_dicts,
+                                mapped,
+                                rel_dicts,
                                 lambda idxs, mems: self._judge_binary_group(mems, idxs),
                                 self.binary_max_group_size,
                             )
@@ -1063,24 +1124,26 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
                 result_objects.append(obj)
             else:
                 try:
-                    result_objects.append(BinaryRelation(
-                        id=hid,
-                        head=d.get("head", ""),
-                        relation=d.get("relation", ""),
-                        tail=d.get("tail", ""),
-                        confidence=d.get("confidence", 0.0),
-                        clarity=d.get("clarity", 0.0),
-                        relevance=d.get("relevance", 0.0),
-                        source=d.get("source", "dedup"),
-                        evidence_sentence=d.get("evidence_sentence", ""),
-                        head_type=d.get("head_type", "Other"),
-                        tail_type=d.get("tail_type", "Other"),
-                        has_confidence=d.get("has_confidence", False),
-                        has_clarity=d.get("has_clarity", False),
-                        has_relevance=d.get("has_relevance", False),
-                        properties=d.get("properties", {}),
-                        source_files=get_source_entries(d),
-                    ))
+                    result_objects.append(
+                        BinaryRelation(
+                            id=hid,
+                            head=d.get("head", ""),
+                            relation=d.get("relation", ""),
+                            tail=d.get("tail", ""),
+                            confidence=d.get("confidence", 0.0),
+                            clarity=d.get("clarity", 0.0),
+                            relevance=d.get("relevance", 0.0),
+                            source=d.get("source", "dedup"),
+                            evidence_sentence=d.get("evidence_sentence", ""),
+                            head_type=d.get("head_type", "Other"),
+                            tail_type=d.get("tail_type", "Other"),
+                            has_confidence=d.get("has_confidence", False),
+                            has_clarity=d.get("has_clarity", False),
+                            has_relevance=d.get("has_relevance", False),
+                            properties=d.get("properties", {}),
+                            source_files=get_source_entries(d),
+                        )
+                    )
                 except Exception as e:
                     logger.warning(f"[{self.name}] Failed to reconstruct BinaryRelation: {e}")
                     continue
@@ -1114,17 +1177,19 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
                     f"[{self.name}] Binary dedup capped at {self.max_embedding_candidates} "
                     f"of {len(binaries)} relations"
                 )
-                binaries = binaries[:self.max_embedding_candidates]
+                binaries = binaries[: self.max_embedding_candidates]
             return await self._find_similar_binary_embedding(binaries)
-        return self._find_similar_binary_character(binaries[:self.max_candidates])
+        return self._find_similar_binary_character(binaries[: self.max_candidates])
 
-    async def _find_similar_binary_embedding(self, binaries: List[Dict]) -> List[Tuple[int, int, float]]:
+    async def _find_similar_binary_embedding(
+        self, binaries: List[Dict]
+    ) -> List[Tuple[int, int, float]]:
         vectors = await self._embed_batch(
             binaries, self._build_binary_text, self._get_binary_cache_key
         )
         available = [(i, v) for i, v in enumerate(vectors) if v is not None]
         if len(available) < 2:
-            return self._find_similar_binary_character(binaries[:self.max_candidates])
+            return self._find_similar_binary_character(binaries[: self.max_candidates])
         return self._similar_pairs(
             [i for i, _ in available],
             [v for _, v in available],
@@ -1151,7 +1216,9 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
         pairs.sort(key=lambda x: x[2], reverse=True)
         return pairs
 
-    async def _judge_binary_group(self, members: List[Dict], original_indices: List[int]) -> List[List[int]]:
+    async def _judge_binary_group(
+        self, members: List[Dict], original_indices: List[int]
+    ) -> List[List[int]]:
         if len(members) < 2:
             return []
 
@@ -1162,8 +1229,8 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
             tail = b.get("tail", "Unknown")
             evidence = b.get("evidence_sentence", "")[:150]
             lines = [
-                f"{i+1}. {head} --[{relation}]--> {tail}",
-                f"   Evidence: {evidence if evidence else 'N/A'}"
+                f"{i + 1}. {head} --[{relation}]--> {tail}",
+                f"   Evidence: {evidence if evidence else 'N/A'}",
             ]
             member_texts.append("\n".join(lines))
 
@@ -1190,23 +1257,32 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
         try:
             cache.note_llm_call("dedup-binary")
             llm = self._build_llm(temperature=0.0).with_structured_output(MergeDecision)
-            response = await self._call_llm(llm, [
-                SystemMessage(content=self.binary_system_prompt),
-                HumanMessage(content=prompt)
-            ])
+            response = await self._call_llm(
+                llm,
+                [SystemMessage(content=self.binary_system_prompt), HumanMessage(content=prompt)],
+            )
             groups = list(response.merge_groups)
-            cache.set(cache_key, {
-                "merge_groups": groups,
-                "reasoning": getattr(response, "reasoning", "") or "",
-                "group": [f"{m.get('head', '')} --[{m.get('relation', '')}]--> {m.get('tail', '')}"
-                          for m in members],
-            })
+            cache.set(
+                cache_key,
+                {
+                    "merge_groups": groups,
+                    "reasoning": getattr(response, "reasoning", "") or "",
+                    "group": [
+                        f"{m.get('head', '')} --[{m.get('relation', '')}]--> {m.get('tail', '')}"
+                        for m in members
+                    ],
+                },
+            )
             return _replay_merge_groups(groups, original_indices, len(members))
         except Exception as e:
-            logger.warning(f"[{self.name}] LLM judgment failed for binary group: {e}. Skipping merge for this group.")
+            logger.warning(
+                f"[{self.name}] LLM judgment failed for binary group: {e}. Skipping merge for this group."
+            )
             return []
 
-    def _build_merge_map(self, merge_groups: List[List[int]], items: List[Dict], id_field: str = "id") -> Dict[str, str]:
+    def _build_merge_map(
+        self, merge_groups: List[List[int]], items: List[Dict], id_field: str = "id"
+    ) -> Dict[str, str]:
         if not merge_groups:
             return {}
         merge_map = {}
@@ -1236,13 +1312,24 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
         for e in entities:
             if isinstance(e, KGEntity):
                 target = mapping.get(e.name, e.name)
-                existing = next((r for r in result if isinstance(r, KGEntity) and r.name == target), None)
+                existing = next(
+                    (r for r in result if isinstance(r, KGEntity) and r.name == target), None
+                )
                 if existing:
                     merge_into(existing, e)
-                    if e.evidence_sentence and e.evidence_sentence not in existing.evidence_sentence:
-                        existing.evidence_sentence = existing.evidence_sentence + "; " + e.evidence_sentence if existing.evidence_sentence else e.evidence_sentence
+                    if (
+                        e.evidence_sentence
+                        and e.evidence_sentence not in existing.evidence_sentence
+                    ):
+                        existing.evidence_sentence = (
+                            existing.evidence_sentence + "; " + e.evidence_sentence
+                            if existing.evidence_sentence
+                            else e.evidence_sentence
+                        )
                     if e.original_names:
-                        existing.original_names = list(set(existing.original_names + e.original_names))
+                        existing.original_names = list(
+                            set(existing.original_names + e.original_names)
+                        )
                     if e.quality.aggregated() > existing.quality.aggregated():
                         existing.quality = e.quality
                         existing.description = e.description or existing.description
@@ -1252,18 +1339,26 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
             elif isinstance(e, dict):
                 target = mapping.get(e.get("name", ""), e.get("name", ""))
                 e["name"] = target
-                existing = next((r for r in result if isinstance(r, dict) and r.get("name") == target), None)
+                existing = next(
+                    (r for r in result if isinstance(r, dict) and r.get("name") == target), None
+                )
                 if existing:
                     merge_into(existing, e)
                     if e.get("evidence_sentence"):
-                        existing["evidence_sentence"] = existing.get("evidence_sentence", "") + "; " + e["evidence_sentence"] if existing.get("evidence_sentence") else e["evidence_sentence"]
+                        existing["evidence_sentence"] = (
+                            existing.get("evidence_sentence", "") + "; " + e["evidence_sentence"]
+                            if existing.get("evidence_sentence")
+                            else e["evidence_sentence"]
+                        )
                     continue
                 result.append(e)
             else:
                 result.append(e)
         return result
 
-    def _apply_entity_map_to_hyperedges(self, hyperedges: List[Any], mapping: Dict[str, str]) -> List[Any]:
+    def _apply_entity_map_to_hyperedges(
+        self, hyperedges: List[Any], mapping: Dict[str, str]
+    ) -> List[Any]:
         if not mapping or not hyperedges:
             return hyperedges
         result = []
@@ -1303,11 +1398,15 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
                 continue
         return relations
 
-    async def process(self, io: IntermediateOutput, no_conflict: bool = False) -> IntermediateOutput:
+    async def process(
+        self, io: IntermediateOutput, no_conflict: bool = False
+    ) -> IntermediateOutput:
         t_start = time.time()
         self._dedup_stats = {"entity_merged": 0, "binary_merged": 0, "hyperedge_merged": 0}
 
-        logger.info(f"[{self.name}] Entering process: entities={len(io.entities)}, binary={len(io.binary_relations)}, hyper={len(io.hyperedges)}, no_conflict={no_conflict}")
+        logger.info(
+            f"[{self.name}] Entering process: entities={len(io.entities)}, binary={len(io.binary_relations)}, hyper={len(io.hyperedges)}, no_conflict={no_conflict}"
+        )
 
         entity_merge_map = await self._deduplicate_entities(io)
 
@@ -1328,27 +1427,36 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
 
         if binary and self.use_global_conflict_resolution and len(binary) > 1 and not no_conflict:
             binary = [_sanitize_item(b) for b in binary]
-            logger.info(f"[{self.name}] Running global conflict resolution on {len(binary)} binary relations")
+            logger.info(
+                f"[{self.name}] Running global conflict resolution on {len(binary)} binary relations"
+            )
             try:
                 binary = await ConflictResolutionAgent.resolve_globally(
-                    binary,
-                    self.llm_factory,
-                    use_llm=self.config.get("use_llm", True)
+                    binary, self.llm_factory, use_llm=self.config.get("use_llm", True)
                 )
             except Exception as e:
-                logger.warning(f"[{self.name}] Conflict resolution failed for binary: {e}. Skipping.")
+                logger.warning(
+                    f"[{self.name}] Conflict resolution failed for binary: {e}. Skipping."
+                )
 
-        if hyperedges and self.use_global_conflict_resolution and len(hyperedges) > 1 and not no_conflict:
+        if (
+            hyperedges
+            and self.use_global_conflict_resolution
+            and len(hyperedges) > 1
+            and not no_conflict
+        ):
             hyperedges = [_sanitize_item(h) for h in hyperedges]
-            logger.info(f"[{self.name}] Running global conflict resolution on {len(hyperedges)} hyperedges")
+            logger.info(
+                f"[{self.name}] Running global conflict resolution on {len(hyperedges)} hyperedges"
+            )
             try:
                 hyperedges = await ConflictResolutionAgent.resolve_hyperedges_globally(
-                    hyperedges,
-                    self.llm_factory,
-                    use_llm=self.config.get("use_llm", True)
+                    hyperedges, self.llm_factory, use_llm=self.config.get("use_llm", True)
                 )
             except Exception as e:
-                logger.warning(f"[{self.name}] Conflict resolution failed for hyperedges: {e}. Skipping.")
+                logger.warning(
+                    f"[{self.name}] Conflict resolution failed for hyperedges: {e}. Skipping."
+                )
 
         if binary:
             binary = await self._deduplicate_binary_relations(binary)
@@ -1373,15 +1481,18 @@ Each sublist contains 1-based indices (1-{len(members)}) of members that should 
         io.metadata["no_conflict_applied"] = no_conflict
         # Persist anything the batched flushes have not written yet.
         self._embedding_cache.save()
-        logger.info(f"[{self.name}] After process: dedup_stats={self._dedup_stats}, no_conflict={no_conflict}")
+        logger.info(
+            f"[{self.name}] After process: dedup_stats={self._dedup_stats}, no_conflict={no_conflict}"
+        )
 
         elapsed = time.time() - t_start
-        self._log_step(io,
+        self._log_step(
+            io,
             f"Entity merges: {self._dedup_stats['entity_merged']} "
             f"(+{self._dedup_stats.get('entity_merged_deterministic', 0)} same-name/same-type), "
             f"Binary merges: {self._dedup_stats['binary_merged']}, "
             f"Hyperedge merges: {self._dedup_stats['hyperedge_merged']}, "
             f"no_conflict={no_conflict}",
-            elapsed)
+            elapsed,
+        )
         return io
-

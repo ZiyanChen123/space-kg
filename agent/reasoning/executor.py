@@ -45,7 +45,7 @@ class ExecutionResult:
 
     hypothesis: Hypothesis
     matched_entities: List[str]  # 匹配到的实体
-    matched_binary: List[Dict]   # 匹配到的二元关系
+    matched_binary: List[Dict]  # 匹配到的二元关系
     matched_hyperedges: List[Dict]  # 匹配到的超边
     assertion_support_rate: float  # 锚点覆盖度
     n_assertions: int = 0
@@ -91,9 +91,11 @@ class HypothesisExecutor:
         #    与表 5 抽样池、解析阶段共用同一份实现，不许再各写一套。
         for b in hypothesis.binary_relations:
             if not is_valid_assertion("binary", head=b.head, tail=b.tail):
-                logger.warning("[Executor] 跳过无效二元关系假说（%s）: %r",
-                               invalid_reason("binary", {"head": b.head, "tail": b.tail}),
-                               b.to_triple())
+                logger.warning(
+                    "[Executor] 跳过无效二元关系假说（%s）: %r",
+                    invalid_reason("binary", {"head": b.head, "tail": b.tail}),
+                    b.to_triple(),
+                )
                 continue
             n_assertions += 1
             relations, mode = self._find_relation_with_mode(b.head, b.relation, b.tail)
@@ -116,13 +118,14 @@ class HypothesisExecutor:
         # 2. 验证超边（使用模糊检索；超边整体作为一条断言，不拆对）
         for h in hypothesis.hyperedges:
             members = [e for e in (h.entities or []) if str(e).strip()]
-            if not is_valid_assertion("hyperedge", entities=members,
-                                      description=h.description):
-                logger.warning("[Executor] 跳过无效超边假说（%s）: %r",
-                               invalid_reason("hyperedge",
-                                              {"entities": members,
-                                               "description": h.description}),
-                               h.to_string())
+            if not is_valid_assertion("hyperedge", entities=members, description=h.description):
+                logger.warning(
+                    "[Executor] 跳过无效超边假说（%s）: %r",
+                    invalid_reason(
+                        "hyperedge", {"entities": members, "description": h.description}
+                    ),
+                    h.to_string(),
+                )
                 continue
             n_assertions += 1
             hyperedges, mode = self._find_hyperedge_with_mode(h.entities, h.description)
@@ -273,32 +276,34 @@ class HypothesisExecutor:
         return candidates, MATCH_FUZZY
 
     def _collect_evidence(
-        self,
-        matched_binary: List[Dict],
-        matched_hyperedges: List[Dict]
+        self, matched_binary: List[Dict], matched_hyperedges: List[Dict]
     ) -> List[Dict]:
         """收集证据"""
         evidence = []
 
         for r in matched_binary[:10]:
-            evidence.append({
-                "type": "binary",
-                "head": r.get("head"),
-                "relation": r.get("relation"),
-                "tail": r.get("tail"),
-                "confidence": r.get("confidence"),
-                "evidence_sentence": r.get("evidence_sentence", ""),
-                "source_files": get_source_entries(r),
-            })
+            evidence.append(
+                {
+                    "type": "binary",
+                    "head": r.get("head"),
+                    "relation": r.get("relation"),
+                    "tail": r.get("tail"),
+                    "confidence": r.get("confidence"),
+                    "evidence_sentence": r.get("evidence_sentence", ""),
+                    "source_files": get_source_entries(r),
+                }
+            )
 
         for h in matched_hyperedges[:5]:
-            evidence.append({
-                "type": "hyperedge",
-                "entities": h.get("entities", []),
-                "description": h.get("description"),
-                "confidence": h.get("confidence"),
-                "evidence_sentence": h.get("evidence_sentence", ""),
-                "source_files": get_source_entries(h),
-            })
+            evidence.append(
+                {
+                    "type": "hyperedge",
+                    "entities": h.get("entities", []),
+                    "description": h.get("description"),
+                    "confidence": h.get("confidence"),
+                    "evidence_sentence": h.get("evidence_sentence", ""),
+                    "source_files": get_source_entries(h),
+                }
+            )
 
         return evidence

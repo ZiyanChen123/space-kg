@@ -7,9 +7,15 @@ import logging
 import re
 import threading
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from src.kgstore import (
+    SQLiteKGStore,
+    is_db_path,
+    list_kg_files,
+    resolve_kg_path,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -19,8 +25,15 @@ KG_DIR = ROOT_DIR / "data" / "final"
 
 #: 真实图谱的名字只含字母数字下划线；带第二个点的都是修复过程留下的快照。
 _KG_NAME_RE = re.compile(r"^kg_global[A-Za-z0-9_]*$")
-_SNAPSHOT_MARKERS = (".pre_dedupfix", ".pre_suffixfix", ".before_rebuild",
-                     ".dedupfix", ".corrupt-", ".bak", ".old")
+_SNAPSHOT_MARKERS = (
+    ".pre_dedupfix",
+    ".pre_suffixfix",
+    ".before_rebuild",
+    ".dedupfix",
+    ".corrupt-",
+    ".bak",
+    ".old",
+)
 
 
 def _natural_key(name: str) -> str:
@@ -28,8 +41,7 @@ def _natural_key(name: str) -> str:
 
     全部返回字符串，避免不同长度名字比较时出现 int 与 str 相比的 TypeError。
     """
-    return "".join(t.rjust(6, "0") if t.isdigit() else t
-                   for t in re.split(r"(\d+)", name))
+    return "".join(t.rjust(6, "0") if t.isdigit() else t for t in re.split(r"(\d+)", name))
 
 
 def _is_snapshot(name: str) -> bool:
@@ -96,8 +108,7 @@ def _with_titles(entries: Any) -> Any:
         return entries
     titles = _title_index()
     return [
-        {**e, "title": titles.get(_paper_stem(e.get("file", "")), "")}
-        if isinstance(e, dict) else e
+        {**e, "title": titles.get(_paper_stem(e.get("file", "")), "")} if isinstance(e, dict) else e
         for e in entries
     ]
 
@@ -128,27 +139,83 @@ def _hyper_node(h: Dict[str, Any], members: List[str], seq: int) -> Dict[str, An
     }
 
 
-@dataclass
 class LoadedKG:
-    name: str
-    path: Path
-    data: Dict[str, Any]
-    interface: Any
-    loaded_at: float = field(default_factory=time.time)
-    mtime_at_load: float = 0.0
-    stats: Dict[str, Any] = field(default_factory=dict)
+    """一张已加载（或按需加载）的图谱。
+
+    ``.db`` 走 :class:`SQLiteKGStore`：``data`` / ``interface`` / ``stats`` 都是
+    惰性属性，列表与检索端点可以只查索引，不把整图搬进内存；``.json`` 仍按
+    原行为一次性读入。
+    """
+
+    def __init__(
+        self,
+        name: str,
+        path: Path,
+        *,
+        data: Optional[Dict[str, Any]] = None,
+        store: Optional[SQLiteKGStore] = None,
+        loaded_at: Optional[float] = None,
+        mtime_at_load: float = 0.0,
+        stats_fn=None,
+    ):
+        self.name = name
+        self.path = path
+        self.store = store
+        self.loaded_at = loaded_at if loaded_at is not None else time.time()
+        self.mtime_at_load = mtime_at_load
+        self._data = data
+        self._interface = None
+        self._stats: Optional[Dict[str, Any]] = None
+        self._stats_fn = stats_fn
+
+    @property
+    def backend(self) -> str:
+        return "sqlite" if self.store is not None else "json"
+
+    @property
+    def data(self) -> Dict[str, Any]:
+        if self._data is None:
+            self._data = self.store.load() if self.store is not None else {}
+        return self._data
+
+    @property
+    def interface(self):
+        if self._interface is None:
+            from agent.reasoning.kg_interface import KGInterface
+
+            self._interface = KGInterface(self.data, llm_factory=None)
+        return self._interface
+
+    @property
+    def stats(self) -> Dict[str, Any]:
+        if self._stats is None:
+            if self._stats_fn is not None:
+                self._stats = self._stats_fn()
+            else:
+                self._stats = {}
+        return self._stats
 
     @property
     def n_entities(self) -> int:
+        if self.store is not None:
+            return self.store.counts()["knowledge_nodes"]
         return len(self.data.get("knowledge_nodes", []))
 
     @property
     def n_binary(self) -> int:
+        if self.store is not None:
+            return self.store.counts()["binary_relations"]
         return len(self.data.get("binary_relations", []))
 
     @property
     def n_hyperedges(self) -> int:
+        if self.store is not None:
+            return self.store.counts()["hyperedges"]
         return len(self.data.get("hyperedges", []))
+
+    def close(self) -> None:
+        if self.store is not None:
+            self.store.close()
 
 
 class KGService:
@@ -160,7 +227,11 @@ class KGService:
 
     def _chunk_store(self, loaded: LoadedKG):
         """按 (KG, cache_suffix) 复用 ChunkStore；分块缓存按文档懒加载。"""
-        suffix = (loaded.data.get("metadata") or {}).get("cache_suffix") or ""
+        if loaded.store is not None:
+            # 只读 meta 表，不触发整图载入
+            suffix = (loaded.store.get_metadata() or {}).get("cache_suffix") or ""
+        else:
+            suffix = (loaded.data.get("metadata") or {}).get("cache_suffix") or ""
         key = f"{loaded.name}::{suffix}"
         with self._lock:
             if key in self._chunk_stores:
@@ -176,8 +247,9 @@ class KGService:
             self._chunk_stores[key] = store
         return store
 
-    def resolve_chunks(self, loaded: LoadedKG, item: Dict[str, Any],
-                       limit: int = 6) -> Dict[str, Any]:
+    def resolve_chunks(
+        self, loaded: LoadedKG, item: Dict[str, Any], limit: int = 6
+    ) -> Dict[str, Any]:
         """把一条知识单元回溯到原文分块（供前端「查看原始分块」）。"""
         from agent.data_types import get_source_entries
 
@@ -220,20 +292,18 @@ class KGService:
         return payload
 
     def list_available(self) -> List[Dict[str, Any]]:
-        """列出可选的全局知识图谱（``kg_global*.json``）。
+        """列出可选的全局知识图谱（``kg_global*.db`` / ``.json``）。
 
         逐篇 ``*_result.json`` 不在这里列（几百个文件既没人选也没人看），
-        它们通过实体/超边的原文分块接口按需访问。
+        它们通过实体/超边的原文分块接口按需访问。同一 stem 同时存在
+        ``.db`` 与 ``.json`` 时只列数据库（DB 主存，JSON 视作导出副本）。
         """
         out: List[Dict[str, Any]] = []
         if not self.kg_dir.exists():
             return out
-        for path in sorted(self.kg_dir.glob("*.json")):
+        for path in list_kg_files(self.kg_dir, "kg_global*"):
             name = path.stem
             if name.endswith("_error"):
-                continue
-            is_global = name.startswith("kg_global")
-            if not is_global:
                 continue
             if _is_snapshot(name):
                 # 修复/回溯留下的备份快照：留档但不该出现在选择器里
@@ -242,13 +312,16 @@ class KGService:
                 size_mb = round(path.stat().st_size / 1024 / 1024, 2)
             except OSError:
                 size_mb = 0.0
-            out.append({
-                "name": name,
-                "file": path.name,
-                "size_mb": size_mb,
-                "loaded": name in self._cache,
-                "is_global": is_global,
-            })
+            out.append(
+                {
+                    "name": name,
+                    "file": path.name,
+                    "size_mb": size_mb,
+                    "loaded": name in self._cache,
+                    "is_global": True,
+                    "backend": "sqlite" if is_db_path(path) else "json",
+                }
+            )
         # 自然排序（P1…P4、Q1…Q8）；默认加载哪张图交给 default_name()
         out.sort(key=lambda x: _natural_key(x["name"]))
         return out
@@ -269,25 +342,23 @@ class KGService:
         if not name:
             name = self.default_name() or ""
         if not name:
-            raise FileNotFoundError("data/final/ 下没有任何知识图谱 JSON 文件")
-        candidate = Path(name)
-        if candidate.is_absolute() and candidate.exists():
-            return candidate
-        path = self.kg_dir / (name if name.endswith(".json") else f"{name}.json")
-        if not path.exists():
-            alt = ROOT_DIR / name
-            if alt.exists():
-                return alt
-            raise FileNotFoundError(f"知识图谱不存在: {path}")
-        return path
+            raise FileNotFoundError("data/final/ 下没有任何知识图谱文件")
+        return resolve_kg_path(name, kg_dir=self.kg_dir)
+
+    @staticmethod
+    def _latest_mtime(path: Path) -> float:
+        """主文件与 ``-wal`` 侧车里最新的 mtime。"""
+        latest = 0.0
+        for candidate in (path, path.with_name(path.name + "-wal")):
+            try:
+                latest = max(latest, candidate.stat().st_mtime)
+            except OSError:
+                continue
+        return latest or time.time()
 
     def _needs_reload(self, cached: LoadedKG, path: Path) -> bool:
-        """判断磁盘文件是否比缓存新。"""
-        try:
-            disk_mtime = path.stat().st_mtime
-        except OSError:
-            return False
-        return disk_mtime > cached.mtime_at_load + 0.001
+        """判断磁盘文件是否比缓存新（数据库还要看 WAL 侧车文件）。"""
+        return self._latest_mtime(path) > cached.mtime_at_load + 0.001
 
     def load(self, name: str = "", force: bool = False) -> LoadedKG:
         """加载或从缓存返回。
@@ -309,28 +380,43 @@ class KGService:
 
             logger.info("[KGService] 正在加载 %s ...", path.name)
             t0 = time.time()
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
 
-            try:
-                mtime = path.stat().st_mtime
-            except OSError:
-                mtime = time.time()
+            if is_db_path(path):
+                store = SQLiteKGStore(path, create=False)
+                loaded = LoadedKG(
+                    name=key,
+                    path=path,
+                    store=store,
+                    loaded_at=time.time(),
+                )
+                # 总览数字仍走 kg_stats 的唯一口径；只在该端点真正读取时才算
+                loaded._stats_fn = lambda: self._compute_stats(loaded.data)
+            else:
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                loaded = LoadedKG(
+                    name=key,
+                    path=path,
+                    data=data,
+                    loaded_at=time.time(),
+                    stats_fn=lambda: self._compute_stats(data),
+                )
 
-            from agent.reasoning.kg_interface import KGInterface
+            # 打开连接可能改写 journal_mode 而刷新 mtime，必须等加载完成后再记基线，
+            # 否则下次调用会误判为「磁盘更新了」并无限重载。
+            loaded.mtime_at_load = self._latest_mtime(path)
 
-            interface = KGInterface(data, llm_factory=None)
-            loaded = LoadedKG(
-                name=key, path=path, data=data, interface=interface,
-                loaded_at=time.time(),
-                mtime_at_load=mtime,
-                stats=self._compute_stats(data),
-            )
             logger.info(
-                "[KGService] %s 加载完成：实体 %d，二元关系 %d，超边 %d（%.1fs）",
-                key, loaded.n_entities, loaded.n_binary, loaded.n_hyperedges,
+                "[KGService] %s 加载完成(%s)：实体 %d，二元关系 %d，超边 %d（%.1fs）",
+                key,
+                loaded.backend,
+                loaded.n_entities,
+                loaded.n_binary,
+                loaded.n_hyperedges,
                 time.time() - t0,
             )
+            if cached is not None:
+                cached.close()
             self._cache[key] = loaded
             return loaded
 
@@ -362,10 +448,7 @@ class KGService:
 
         def means(item_type: str) -> Dict[str, float]:
             # 空集合时 _describe 给的是 None，卡片要的是 0.0；其余位置统一 4 位小数。
-            return {
-                m: round(quality[item_type][m]["mean"] or 0.0, 4)
-                for m in QUALITY_METRICS
-            }
+            return {m: round(quality[item_type][m]["mean"] or 0.0, 4) for m in QUALITY_METRICS}
 
         hyper_sizes = [len(h.get("entities") or []) for h in hyper]
         return {
@@ -376,7 +459,9 @@ class KGService:
             "relation_types": dict(
                 Counter(b.get("relation", "Unknown") for b in binary).most_common(30)
             ),
-            "avg_hyperedge_size": round(sum(hyper_sizes) / len(hyper_sizes), 3) if hyper_sizes else 0.0,
+            "avg_hyperedge_size": round(sum(hyper_sizes) / len(hyper_sizes), 3)
+            if hyper_sizes
+            else 0.0,
             "n_mapped_entities": normalize_status(data)["mapped"],
             "entity_quality": means("entity"),
             "binary_quality": means("binary"),
@@ -393,6 +478,24 @@ class KGService:
         sort: str = "degree",
     ) -> Dict[str, Any]:
         loaded = self.load(kg_name)
+        sort_key = (sort or "degree").lower()
+
+        if loaded.store is not None:
+            hits, total = loaded.store.search_entities(
+                query=query or "",
+                etype=etype or "",
+                limit=limit,
+                offset=offset,
+                sort=sort_key,
+            )
+            return {
+                "total": total,
+                "offset": offset,
+                "limit": limit,
+                "sort": sort_key,
+                "items": [self._entity_brief(h.item, loaded, degree=h.degree) for h in hits],
+            }
+
         q = (query or "").strip().lower()
         items = []
         for ent in loaded.data.get("knowledge_nodes", []):
@@ -406,7 +509,6 @@ class KGService:
 
         briefs = [self._entity_brief(e, loaded) for e in items]
 
-        sort_key = (sort or "degree").lower()
         if sort_key == "name":
             briefs.sort(key=lambda b: (b.get("name") or "").lower())
         elif sort_key == "confidence":
@@ -422,15 +524,26 @@ class KGService:
             "offset": offset,
             "limit": limit,
             "sort": sort_key,
-            "items": briefs[offset: offset + limit],
+            "items": briefs[offset : offset + limit],
         }
 
     @staticmethod
-    def _entity_brief(ent: Dict[str, Any], loaded: "LoadedKG") -> Dict[str, Any]:
+    def _entity_brief(
+        ent: Dict[str, Any], loaded: "LoadedKG", degree: Optional[int] = None
+    ) -> Dict[str, Any]:
         from agent.data_types import get_source_entries, source_file_names
 
         name = ent.get("name", "")
         files = source_file_names(ent)
+        if degree is None:
+            if loaded.store is not None:
+                degree = loaded.store.degree_of(name or ent.get("id") or "")
+            else:
+                degree = (
+                    len(loaded.interface.get_relations_from(name))
+                    + len(loaded.interface.get_relations_to(name))
+                    + len(loaded.interface.get_hyperedges_with_entity(name))
+                )
         return {
             "id": ent.get("id", ""),
             "name": name,
@@ -443,11 +556,7 @@ class KGService:
             "normalized_id": ent.get("normalized_id", "N/A"),
             "normalized_name": ent.get("normalized_name", ""),
             "quality": ent.get("quality") or {},
-            "degree": (
-                len(loaded.interface.get_relations_from(name))
-                + len(loaded.interface.get_relations_to(name))
-                + len(loaded.interface.get_hyperedges_with_entity(name))
-            ),
+            "degree": degree,
         }
 
     @staticmethod
@@ -480,8 +589,9 @@ class KGService:
             "source_file": files[0] if files else "",
         }
 
-    def get_entity_detail(self, kg_name: str, name: str, max_items: int = 40,
-                          with_chunks: bool = True) -> Dict[str, Any]:
+    def get_entity_detail(
+        self, kg_name: str, name: str, max_items: int = 40, with_chunks: bool = True
+    ) -> Dict[str, Any]:
         """实体详情。
 
         ``with_chunks=False`` 用于只画子图的调用方（避免为每个中心节点读分块缓存）。
@@ -490,39 +600,44 @@ class KGService:
         提示；miss 时把模糊候选作为 ``suggestions`` 交给前端做「你是不是想找」。
         """
         loaded = self.load(kg_name)
-        ent = loaded.interface.get_entity(name)   # 内部已做 strip + 小写
+        store = loaded.store
+        ent = (
+            store.get_entity(name) if store is not None else loaded.interface.get_entity(name)
+        )  # 内部已做 strip + 小写
         if not ent:
             return {
                 "found": False,
                 "query": name,
                 # 仅作为候选提示，前端必须显式说明这是"相似"而非"就是它"
                 "suggestions": [
-                    c.get("name") for c in
-                    loaded.interface.search_entity(name, fuzzy=True, top_k=5)
+                    c.get("name")
+                    for c in loaded.interface.search_entity(name, fuzzy=True, top_k=5)
                     if c.get("name")
                 ],
             }
 
         canonical = ent.get("name", name)
+        if store is not None:
+            out_relations = store.relations_from(canonical)
+            in_relations = store.relations_to(canonical)
+            hyperedges = store.hyperedges_with(canonical)
+        else:
+            out_relations = loaded.interface.get_relations_from(canonical)
+            in_relations = loaded.interface.get_relations_to(canonical)
+            hyperedges = loaded.interface.get_hyperedges_with_entity(canonical)
         return {
             "found": True,
             "entity": self._entity_brief(ent, loaded),
             # 实体自身的原文回溯：前端的「原始分块」面板直接用这个结果，
             # 不需要为每条知识单元再发一次请求。
-            "chunks": (self.resolve_chunks(loaded, ent, limit=6) if with_chunks
-                       else {"found": False, "chunks": [], "notes": ["未请求原文分块"]}),
-            "out_relations": [
-                self._relation_view(r)
-                for r in loaded.interface.get_relations_from(canonical)[:max_items]
-            ],
-            "in_relations": [
-                self._relation_view(r)
-                for r in loaded.interface.get_relations_to(canonical)[:max_items]
-            ],
-            "hyperedges": [
-                self._hyperedge_view(h)
-                for h in loaded.interface.get_hyperedges_with_entity(canonical)[:max_items]
-            ],
+            "chunks": (
+                self.resolve_chunks(loaded, ent, limit=6)
+                if with_chunks
+                else {"found": False, "chunks": [], "notes": ["未请求原文分块"]}
+            ),
+            "out_relations": [self._relation_view(r) for r in out_relations[:max_items]],
+            "in_relations": [self._relation_view(r) for r in in_relations[:max_items]],
+            "hyperedges": [self._hyperedge_view(h) for h in hyperedges[:max_items]],
         }
 
     def locate_item(
@@ -542,6 +657,20 @@ class KGService:
         """
         loaded = self.load(kg_name)
         kind = (kind or "entity").lower()
+        store = loaded.store
+
+        if store is not None:
+            if kind == "entity":
+                return store.locate_entity(name)
+            if kind == "binary":
+                return store.locate_relation(head, relation, tail)
+            members = [x for x in (entities or "").split("|") if x]
+            found = store.locate_hyperedge(members, description)
+            if found is None and description:
+                # 与原 JSON 逻辑一致：描述对不上时退回「同成员集合的第一条」
+                found = store.locate_hyperedge(members, "")
+            return found
+
         data = loaded.data
 
         if kind == "entity":
@@ -549,15 +678,18 @@ class KGService:
                 if e.get("name") == name or e.get("id") == name:
                     return e
             for e in data.get("knowledge_nodes", []):
-                for alias in (e.get("original_names") or []):
+                for alias in e.get("original_names") or []:
                     if alias == name:
                         return e
             return None
 
         if kind == "binary":
             for b in data.get("binary_relations", []):
-                if (b.get("head") == head and b.get("relation") == relation
-                        and b.get("tail") == tail):
+                if (
+                    b.get("head") == head
+                    and b.get("relation") == relation
+                    and b.get("tail") == tail
+                ):
                     return b
             return None
 
@@ -580,12 +712,24 @@ class KGService:
         同一过程」的语义（N 个成员退化成 N² 条边），前端把超边画成菱形即可。
         """
         loaded = self.load(kg_name)
+        store = loaded.store
         # 超边元节点数量上限：它们是"解释性"节点，不该淹没实体
         max_hyper = max(6, limit // 4)
 
+        def binary_degree(node: str) -> int:
+            if store is not None:
+                return store.binary_degree_of(node)
+            return len(loaded.interface.get_relations_from(node)) + len(
+                loaded.interface.get_relations_to(node)
+            )
+
+        def entity_of(node: str) -> Dict[str, Any]:
+            if store is not None:
+                return store.get_entity(node) or {}
+            return loaded.interface.get_entity(node) or {}
+
         if focus:
-            detail = self.get_entity_detail(kg_name, focus, max_items=limit,
-                                            with_chunks=False)
+            detail = self.get_entity_detail(kg_name, focus, max_items=limit, with_chunks=False)
             if not detail.get("found"):
                 return {"nodes": [], "links": [], "focus": focus}
 
@@ -594,25 +738,31 @@ class KGService:
 
             center = detail["entity"]
             node_map[center["name"]] = {
-                "id": center["name"], "type": center["type"], "kind": "entity",
-                "degree": center["degree"], "center": True,
+                "id": center["name"],
+                "type": center["type"],
+                "kind": "entity",
+                "degree": center["degree"],
+                "center": True,
             }
             for r in detail["out_relations"] + detail["in_relations"]:
                 for n in (r["head"], r["tail"]):
                     if n and n not in node_map:
-                        ent = loaded.interface.get_entity(n)
                         node_map[n] = {
                             "id": n,
-                            "type": (ent or {}).get("type", ""),
+                            "type": entity_of(n).get("type", ""),
                             "kind": "entity",
-                            "degree": (len(loaded.interface.get_relations_from(n))
-                                       + len(loaded.interface.get_relations_to(n))),
+                            "degree": binary_degree(n),
                         }
-                links.append({
-                    "source": r["head"], "target": r["tail"],
-                    "relation": r["relation"], "confidence": r["confidence"],
-                    "kind": "binary", "directed": True,
-                })
+                links.append(
+                    {
+                        "source": r["head"],
+                        "target": r["tail"],
+                        "relation": r["relation"],
+                        "confidence": r["confidence"],
+                        "kind": "binary",
+                        "directed": True,
+                    }
+                )
 
             added = 0
             for h in detail["hyperedges"]:
@@ -624,34 +774,48 @@ class KGService:
                 node_map[_hyper_id(h, added)] = _hyper_node(h, members, added)
                 for e in members:
                     if e not in node_map:
-                        ent = loaded.interface.get_entity(e)
                         node_map[e] = {
-                            "id": e, "type": (ent or {}).get("type", ""),
+                            "id": e,
+                            "type": entity_of(e).get("type", ""),
                             "kind": "entity",
-                            "degree": (len(loaded.interface.get_relations_from(e))
-                                       + len(loaded.interface.get_relations_to(e))),
+                            "degree": binary_degree(e),
                         }
-                    links.append({
-                        "source": _hyper_id(h, added), "target": e,
-                        "relation": "成员", "confidence": h.get("confidence"),
-                        "kind": "member", "directed": False,
-                    })
+                    links.append(
+                        {
+                            "source": _hyper_id(h, added),
+                            "target": e,
+                            "relation": "成员",
+                            "confidence": h.get("confidence"),
+                            "kind": "member",
+                            "directed": False,
+                        }
+                    )
                 added += 1
             return {"nodes": list(node_map.values()), "links": links, "focus": focus}
 
-        scored = []
-        for ent in loaded.data.get("knowledge_nodes", []):
-            name = ent.get("name", "")
-            if not name:
-                continue
-            deg = (
-                len(loaded.interface.get_relations_from(name))
-                + len(loaded.interface.get_relations_to(name))
-            )
-            scored.append((deg, name, ent.get("type", "")))
-        scored.sort(reverse=True)
+        cap = max(10, min(limit, 400))
+        if store is not None:
+            # 子图节点度数只看二元关系；与旧 JSON 路径保持同一排序口径
+            hits = store.top_entities(cap, include_hyperedges=False)
+            scored = [
+                (h.degree, h.item.get("name", ""), h.item.get("type", ""))
+                for h in hits
+                if h.item.get("name")
+            ]
+            scored.sort(reverse=True)
+        else:
+            scored = []
+            for ent in loaded.data.get("knowledge_nodes", []):
+                name = ent.get("name", "")
+                if not name:
+                    continue
+                deg = len(loaded.interface.get_relations_from(name)) + len(
+                    loaded.interface.get_relations_to(name)
+                )
+                scored.append((deg, name, ent.get("type", "")))
+            scored.sort(reverse=True)
 
-        top = scored[: max(10, min(limit, 400))]
+        top = scored[:cap]
         names = {n for _, n, _ in top}
 
         node_list: List[Dict[str, Any]] = [
@@ -661,37 +825,58 @@ class KGService:
         edge_list: List[Dict[str, Any]] = []
         seen = set()
         for _, n, _ in top:
-            for r in loaded.interface.get_relations_from(n):
+            rels = (
+                store.relations_from(n)
+                if store is not None
+                else (loaded.interface.get_relations_from(n))
+            )
+            for r in rels:
                 t = r.get("tail")
                 if t in names:
                     sig = (n, r.get("relation"), t)
                     if sig in seen:
                         continue
                     seen.add(sig)
-                    edge_list.append({
-                        # 起点用 n 而非 r["head"]：正是按 n 取的出边，而关系记录里的
-                        # head 与实体名可能大小写/空白不一致，前端会因找不到端点丢掉这条边。
-                        "source": n, "target": t,
-                        "relation": r.get("relation"), "confidence": r.get("confidence"),
-                        "kind": "binary", "directed": True,
-                    })
+                    edge_list.append(
+                        {
+                            # 起点用 n 而非 r["head"]：正是按 n 取的出边，而关系记录里的
+                            # head 与实体名可能大小写/空白不一致，前端会因找不到端点丢掉这条边。
+                            "source": n,
+                            "target": t,
+                            "relation": r.get("relation"),
+                            "confidence": r.get("confidence"),
+                            "kind": "binary",
+                            "directed": True,
+                        }
+                    )
 
         # 超边：只保留"至少两个成员落在已选实体里"的，否则画出来只是一个孤立菱形
+        candidates = (
+            store.hyperedges_with_members(names, 2)
+            if store is not None
+            else loaded.data.get("hyperedges", [])
+        )
         added = 0
-        for h in loaded.data.get("hyperedges", []):
+        for h in candidates:
             if added >= max_hyper:
                 break
             members = [e for e in (h.get("entities") or []) if e]
+            # 数据库按 lower/strip 匹配，这里再按原字符串校验一次，与 JSON 路径一致
             if sum(1 for e in members if e in names) < 2:
                 continue
             node_list.append(_hyper_node(h, members, added))
             for e in members:
                 if e in names:
-                    edge_list.append({
-                        "source": _hyper_id(h, added), "target": e,
-                        "relation": "成员", "confidence": h.get("confidence"),
-                        "kind": "member", "directed": False,
-                    })
+                    edge_list.append(
+                        {
+                            "source": _hyper_id(h, added),
+                            "target": e,
+                            "relation": "成员",
+                            "confidence": h.get("confidence"),
+                            "kind": "member",
+                            "directed": False,
+                        }
+                    )
             added += 1
 
         return {"nodes": node_list, "links": edge_list, "focus": ""}

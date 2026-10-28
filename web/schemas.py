@@ -19,7 +19,7 @@ from agent.validation.protocol import (
 )
 
 #: 对比评测默认勾选的方法：保持原有四种，不改变默认运行成本。
-#: 可选集合以 scripts/evaluate_comparison.py 的 METHOD_ORDER 为准（校验时惰性导入）。
+#: 可选集合以 scripts/evaluation/evaluate_comparison.py 的 METHOD_ORDER 为准（校验时惰性导入）。
 COMPARISON_DEFAULT_METHODS = ["web", "rag", "binary", "hyper"]
 
 
@@ -39,9 +39,7 @@ class LLMSettings(BaseModel):
     llm_base_url: Optional[str] = Field(
         None, description="OpenAI 兼容接口的 Base URL，如 http://gpu01:11434/v1"
     )
-    llm_api_key: Optional[str] = Field(
-        None, description="接口密钥；本地 Ollama 可留空"
-    )
+    llm_api_key: Optional[str] = Field(None, description="接口密钥；本地 Ollama 可留空")
     llm_model: Optional[str] = Field(
         None, description="模型名，如 qwen3.5:9b / deepseek-ai/DeepSeek-V4-Flash"
     )
@@ -57,7 +55,6 @@ class LLMSettings(BaseModel):
         return LLMEndpoint(base_url=base, api_key=key, model=model)
 
 
-
 class ReasoningRequest(LLMSettings):
     query: str = Field(..., description="自然语言科学问题")
     kg: str = Field("", description="知识图谱名称（data/final 下的文件名，不含扩展名）")
@@ -68,21 +65,26 @@ class ReasoningRequest(LLMSettings):
     surprise: bool = Field(
         False,
         description="是否计算贝叶斯惊奇度：对比「只看最终断言」与「看完整生成上下文」两种信念。"
-                    "成本为每断言 2n 次 LLM 采样",
+        "成本为每断言 2n 次 LLM 采样",
     )
     surprise_samples: int = Field(
-        30, ge=1, le=30,
+        30,
+        ge=1,
+        le=30,
         description="惊奇度先验/后验**各**采样次数 n（默认 30，对齐 AutoDiscovery 主实验）。"
-                    "每个断言实际产生 2n 次 LLM 调用",
+        "每个断言实际产生 2n 次 LLM 调用",
     )
     mechanism_retrieval: bool = Field(
         True,
         description="回答之前先做一轮机制证据检索（ReAct 智能体：知识超图检索 / 文献检索 / "
-                    "联网检索），把检索到的材料注入生成提示词，同时留下可审计的工具轨迹。"
-                    "关闭后生成只依赖图谱邻域与模型自身知识",
+        "联网检索），把检索到的材料注入生成提示词，同时留下可审计的工具轨迹。"
+        "关闭后生成只依赖图谱邻域与模型自身知识",
     )
     mechanism_retrieval_tool_calls: int = Field(
-        8, ge=3, le=20, description="机制证据检索最少工具调用次数（低于 3 会退化为空检索）",
+        8,
+        ge=3,
+        le=20,
+        description="机制证据检索最少工具调用次数（低于 3 会退化为空检索）",
     )
     mechanism_retrieval_web_search: bool = Field(
         True, description="机制证据检索是否启用通用联网检索（web_search）"
@@ -90,7 +92,7 @@ class ReasoningRequest(LLMSettings):
     mechanism_retrieval_external: bool = Field(
         True,
         description="机制证据检索是否允许使用外部工具（文献 / 联网 / 外部图谱）。"
-                    "关掉后只用本研究图谱的工具，用于对照外部知识对推理的影响",
+        "关掉后只用本研究图谱的工具，用于对照外部知识对推理的影响",
     )
 
 
@@ -101,16 +103,12 @@ class ReasoningBatchRequest(LLMSettings):
     kg: str = ""
     max_iterations: int = Field(3, ge=1, le=10)
     assertion_threshold: float = Field(0.6, ge=0.0, le=1.0)
-    surprise: bool = Field(
-        False, description="是否计算贝叶斯惊奇度（只看断言 vs 看完整上下文）"
-    )
-    surprise_samples: int = Field(
-        30, ge=1, le=30, description="惊奇度先验/后验**各**采样次数 n"
-    )
+    surprise: bool = Field(False, description="是否计算贝叶斯惊奇度（只看断言 vs 看完整上下文）")
+    surprise_samples: int = Field(30, ge=1, le=30, description="惊奇度先验/后验**各**采样次数 n")
     mechanism_retrieval: Optional[bool] = Field(
         None,
         description="是否在生成假说前做机制证据检索。不传时取 config/pipeline.yaml 的 "
-                    "reasoning.mechanism_retrieval.enabled",
+        "reasoning.mechanism_retrieval.enabled",
     )
     mechanism_retrieval_tool_calls: Optional[int] = Field(None, ge=3, le=20)
     mechanism_retrieval_web_search: Optional[bool] = Field(None)
@@ -130,18 +128,15 @@ class ValidationRequest(BaseModel):
         None, description="超边实体列表；提供后按超边整体核验（忽略 head/tail）"
     )
     description: str = ""
-    max_iterations: int = Field(
-        20, ge=1, le=40, description="最大迭代轮次（默认 20）"
-    )
-    enable_web_search: bool = Field(
-        True, description="是否启用通用联网检索（web_search）"
-    )
+    max_iterations: int = Field(20, ge=1, le=40, description="最大迭代轮次（默认 20）")
+    enable_web_search: bool = Field(True, description="是否启用通用联网检索（web_search）")
 
 
 class WebBaselineRequest(LLMSettings):
     queries: List[str] = Field(..., min_length=1)
-    max_iterations: int = Field(20, ge=1, le=20,
-                                description="最大迭代轮次（20 = Qwen-Agent 的每次运行 LLM 调用上限）")
+    max_iterations: int = Field(
+        20, ge=1, le=20, description="最大迭代轮次（20 = Qwen-Agent 的每次运行 LLM 调用上限）"
+    )
 
 
 class ComparisonRequest(LLMSettings):
@@ -149,8 +144,8 @@ class ComparisonRequest(LLMSettings):
     kg: str = ""
     methods: List[str] = Field(
         default_factory=lambda: list(COMPARISON_DEFAULT_METHODS),
-        description="要评测的方法名，取值须在 scripts/evaluate_comparison.py 的 "
-                    "METHOD_ORDER 中（none/web/rag/hybrid/lightrag/binary/hyper）",
+        description="要评测的方法名，取值须在 scripts/evaluation/evaluate_comparison.py 的 "
+        "METHOD_ORDER 中（none/web/rag/hybrid/lightrag/binary/hyper）",
     )
     iterations: int = Field(3, ge=1, le=10, description="KG 推理最大迭代轮次")
     threshold: float = Field(0.6, ge=0.0, le=1.0, description="断言支持率达标阈值")
@@ -161,7 +156,7 @@ class ComparisonRequest(LLMSettings):
     mechanism_retrieval: bool = Field(
         True,
         description="KG 推理（binary/hyper）作答前先做一轮机制证据检索，用的是核验者那套工具。"
-                    "开启后 KG 方法与联网基线同为开卷；关闭则退回闭合口径对照臂",
+        "开启后 KG 方法与联网基线同为开卷；关闭则退回闭合口径对照臂",
     )
     mechanism_retrieval_tool_calls: int = Field(8, ge=3, le=20)
     mechanism_retrieval_web_search: bool = Field(True)
@@ -172,12 +167,13 @@ class ComparisonRequest(LLMSettings):
         False, description="是否额外计算贝叶斯惊奇度（只看断言 vs 看完整上下文）"
     )
     surprise_samples: int = Field(
-        30, ge=1, le=30,
+        30,
+        ge=1,
+        le=30,
         description="惊奇度先验/后验**各**采样次数 n（默认 30，对齐 AutoDiscovery 主实验）。"
-                    "每个断言实际产生 2n 次 LLM 调用；采样逐轮发起，不可合并成一次调用",
+        "每个断言实际产生 2n 次 LLM 调用；采样逐轮发起，不可合并成一次调用",
     )
-    bootstrap: int = Field(2000, ge=100, le=20000,
-                           description="bootstrap 置信区间重采样次数")
+    bootstrap: int = Field(2000, ge=100, le=20000, description="bootstrap 置信区间重采样次数")
     figures: bool = Field(True, description="是否生成论文级图（SVG/PDF/PNG）")
     baseline: str = Field("hyper", description="两两对照的基线方法（hyper/binary/rag/web）")
 
@@ -200,8 +196,8 @@ class QualityStatsRequest(BaseModel):
     kgs: List[str] = Field(
         default_factory=list,
         description="要**一起对比**的本地图谱（可多选）。给一个就是原来的单图模式；"
-                    "给多个则按图谱分组作图：每个 指标 × 条目类型 一张图，"
-                    "组标签就是图谱名（如 Q1…Q8）。留空则退回 kg。",
+        "给多个则按图谱分组作图：每个 指标 × 条目类型 一张图，"
+        "组标签就是图谱名（如 Q1…Q8）。留空则退回 kg。",
     )
     bins: int = Field(10, ge=5, le=20, description="质量分直方图分箱数")
     figures: bool = Field(True, description="是否生成小提琴图（SVG/PDF/PNG）")
@@ -212,7 +208,9 @@ class ConflictDedupRequest(LLMSettings):
 
     kg: str = ""
     hyperedge_threshold: float = Field(
-        0.5, ge=0.0, le=1.0,
+        0.5,
+        ge=0.0,
+        le=1.0,
         description="超边进入候选分组的实体重合度阈值",
     )
     use_llm: bool = Field(
@@ -232,30 +230,25 @@ class LlmVerifyRequest(LLMSettings):
     )
     concurrency: int = Field(3, ge=1, le=10)
     max_iterations: int = Field(DEFAULT_VERIFY_ITERATIONS, ge=1, le=40)
-    web_search: bool = Field(DEFAULT_ENABLE_WEB_SEARCH,
-                             description="外部核验是否启用通用联网检索")
+    web_search: bool = Field(DEFAULT_ENABLE_WEB_SEARCH, description="外部核验是否启用通用联网检索")
 
 
 class BaselineCompareRequest(LLMSettings):
     """基线对比表（单智能体基线 / KARMA / 本系统）。"""
 
     single_agent: str = Field(
-        "", description="单智能体基线的 KG json 路径（相对仓库根，"
-                        "如 output/baseline_single_agent/kg_global.json）"
+        "",
+        description="单智能体基线的 KG json 路径（相对仓库根，"
+        "如 output/baseline_single_agent/kg_global.json）",
     )
-    karma: str = Field(
-        "", description="KARMA 的 KG json 路径（如 data/final/kg_global_KARMA.json）"
-    )
-    ours: str = Field(
-        "", description="本系统的全局 KG：填 KG 名（如 kg_global_Q8）或 json 路径"
-    )
+    karma: str = Field("", description="KARMA 的 KG json 路径（如 data/final/kg_global_KARMA.db）")
+    ours: str = Field("", description="本系统的全局 KG：填 KG 名（如 kg_global_Q8）或 json 路径")
     verify: bool = Field(
-        False, description="是否额外跑 LLM 抽样验证来填「加权准确率」"
-                            "（慢：每个方法各跑一次抽样核验）"
+        False,
+        description="是否额外跑 LLM 抽样验证来填「加权准确率」（慢：每个方法各跑一次抽样核验）",
     )
     sample: int = Field(100, ge=1, le=2000, description="每类抽样条数")
     seed: int = Field(42, ge=0)
     concurrency: int = Field(3, ge=1, le=10)
     max_iterations: int = Field(DEFAULT_VERIFY_ITERATIONS, ge=1, le=40)
-    web_search: bool = Field(DEFAULT_ENABLE_WEB_SEARCH,
-                             description="抽样验证是否启用通用联网检索")
+    web_search: bool = Field(DEFAULT_ENABLE_WEB_SEARCH, description="抽样验证是否启用通用联网检索")

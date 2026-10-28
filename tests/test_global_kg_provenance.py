@@ -8,6 +8,7 @@
 在**另一个** orchestrator 上跑、那里 ``CACHE_SUFFIX`` 未设，于是把后缀覆盖成了空串。
 因此 Q1/P4（不做全局去重）后缀完好，Q2–Q8 的全局图后缀全是空的。
 """
+
 from __future__ import annotations
 
 import os
@@ -34,16 +35,24 @@ def main() -> int:
     try:
         # 1. 已有真实后缀时，后写入者（另一个 orchestrator）不能清空它
         orch = _orch(tmp)
-        orch._global_kg = {"knowledge_nodes": [], "binary_relations": [], "hyperedges": [],
-                           "metadata": {"cache_suffix": "abl_Q8_agent"}}
+        orch._global_kg = {
+            "knowledge_nodes": [],
+            "binary_relations": [],
+            "hyperedges": [],
+            "metadata": {"cache_suffix": "abl_Q8_agent"},
+        }
         orch._stamp_global_metadata()
         got = (orch._global_kg.get("metadata") or {}).get("cache_suffix")
         c.check("已有非空 cache_suffix 时不被覆盖成空串", got == "abl_Q8_agent", got)
 
         # 2. 环境变量里有值、图里没有时，要补进去
         orch2 = _orch(tmp)
-        orch2._global_kg = {"knowledge_nodes": [], "binary_relations": [], "hyperedges": [],
-                            "metadata": {}}
+        orch2._global_kg = {
+            "knowledge_nodes": [],
+            "binary_relations": [],
+            "hyperedges": [],
+            "metadata": {},
+        }
         os.environ["CACHE_SUFFIX"] = "abl_Q4_direct"
         orch2._stamp_global_metadata()
         got2 = (orch2._global_kg.get("metadata") or {}).get("cache_suffix")
@@ -51,14 +60,21 @@ def main() -> int:
 
         # 3. 两边都没有时键要存在（下游按键判断"有没有写"）
         orch3 = _orch(tmp)
-        orch3._global_kg = {"knowledge_nodes": [], "binary_relations": [], "hyperedges": [],
-                            "metadata": {}}
+        orch3._global_kg = {
+            "knowledge_nodes": [],
+            "binary_relations": [],
+            "hyperedges": [],
+            "metadata": {},
+        }
         os.environ.pop("CACHE_SUFFIX", None)
         orch3._stamp_global_metadata()
         md3 = orch3._global_kg.get("metadata") or {}
         c.check("都没有时 cache_suffix 键仍存在", "cache_suffix" in md3, list(md3))
-        c.check("其它溯源字段仍然写上了",
-                bool(md3.get("provenance_schema")) and "built_at" in md3, sorted(md3))
+        c.check(
+            "其它溯源字段仍然写上了",
+            bool(md3.get("provenance_schema")) and "built_at" in md3,
+            sorted(md3),
+        )
     finally:
         if saved is not None:
             os.environ["CACHE_SUFFIX"] = saved
@@ -73,10 +89,12 @@ def main() -> int:
             pass
 
     # 4. 单智能体基线也必须给全局图打这个戳（它不经过 KGOrchestrator）
-    src = (ROOT / "scripts" / "single_agent_baseline.py").read_text(encoding="utf-8")
-    c.check("单智能体基线的全局图写了 metadata.cache_suffix",
-            'setdefault("metadata", {})["cache_suffix"]' in src
-            and "chunk_dump_suffix=chunk_suffix" in src)
+    src = (ROOT / "scripts" / "kg" / "single_agent_baseline.py").read_text(encoding="utf-8")
+    c.check(
+        "单智能体基线的全局图写了 metadata.cache_suffix",
+        'setdefault("metadata", {})["cache_suffix"]' in src
+        and "chunk_dump_suffix=chunk_suffix" in src,
+    )
 
     return c.report()
 

@@ -57,6 +57,10 @@ config/.env
 *.tmp
 *.bak
 *.backup
+/.analysis_tmp/
+# SQLite 运行时侧车文件（主库随 data/ 一起忽略）
+*.db-wal
+*.db-shm
 
 # ---------- 模型与索引文件（体积大）----------
 *.pt
@@ -80,3 +84,10 @@ AUDIT_REPORT_*.md
 
 # ---------- 会话工作目录（可能含集群口令与密钥）----------
 /.workbuddy/
+
+# ---------- 论文修订与运维产物 ----------
+paper_revision/preview/
+paper_revision/media/
+paper_revision/__pycache__/
+cluster_ops/_archive/
+ruff_cache/

@@ -59,7 +59,7 @@ def slice_json_span(text: str) -> str:
     end = max(t.rfind("}"), t.rfind("]"))
     if end <= start:
         return t
-    candidate = t[start: end + 1]
+    candidate = t[start : end + 1]
     try:
         json.loads(candidate)
     except ValueError:
@@ -115,7 +115,7 @@ def _find_outermost_object(text: str, start: int = 0) -> Optional[str]:
                 elif ch == "}":
                     depth -= 1
                     if depth == 0:
-                        candidate = text[idx: i + 1]
+                        candidate = text[idx : i + 1]
                         try:
                             json.loads(candidate)
                         except json.JSONDecodeError:
@@ -158,7 +158,7 @@ def extract_json_object(content: str) -> Dict[str, Any]:
     end = content.rfind("}")
     if start != -1 and end != -1 and end > start:
         try:
-            data = json.loads(content[start: end + 1])
+            data = json.loads(content[start : end + 1])
             if isinstance(data, dict):
                 return data
         except json.JSONDecodeError:
@@ -166,7 +166,7 @@ def extract_json_object(content: str) -> Dict[str, Any]:
 
     # 3) innermost braces, only for genuinely top-level groups
     for match in re.finditer(r"\{[^{}]*\}", content, re.DOTALL):
-        prefix = content[:match.start()]
+        prefix = content[: match.start()]
         if prefix.count("{") != prefix.count("}"):
             continue  # nested inside an unclosed object -> would be a fragment
         try:

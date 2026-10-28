@@ -21,10 +21,24 @@ sys.path.insert(0, str(ROOT))
 
 #: 只有装了这些才能导入的模块。开发机上没有是正常的，集群上必须有。
 OPTIONAL_RUNTIME = {
-    "langchain_core", "langchain_openai", "langgraph", "openai",
-    "fastapi", "uvicorn", "starlette", "pydantic",
-    "matplotlib", "scipy", "numpy",
-    "curl_cffi", "PyPDF2", "tqdm", "dotenv", "yaml", "httpx", "requests",
+    "langchain_core",
+    "langchain_openai",
+    "langgraph",
+    "openai",
+    "fastapi",
+    "uvicorn",
+    "starlette",
+    "pydantic",
+    "matplotlib",
+    "scipy",
+    "numpy",
+    "curl_cffi",
+    "PyPDF2",
+    "tqdm",
+    "dotenv",
+    "yaml",
+    "httpx",
+    "requests",
 }
 
 MODULES = [
@@ -61,6 +75,7 @@ MODULES = [
     "tests.test_audit_source_guard",
     "tests.test_kg_gen_baseline",
     "tests.test_surprise_requires_material",
+    "tests.test_kgstore",
 ]
 
 
@@ -94,9 +109,11 @@ def main() -> int:
 
     failed = [n for n, rc in results.items() if rc != 0]
     passed = [n for n, rc in results.items() if rc == 0]
-    print(f"\n{len(passed)}/{len(MODULES)} 通过"
-          + (f"，{len(failed)} 失败" if failed else "，0 失败")
-          + (f"，{len(skipped)} 未验证（缺依赖）" if skipped else ""))
+    print(
+        f"\n{len(passed)}/{len(MODULES)} 通过"
+        + (f"，{len(failed)} 失败" if failed else "，0 失败")
+        + (f"，{len(skipped)} 未验证（缺依赖）" if skipped else "")
+    )
 
     if skipped:
         print("\n[!] 以下模块本机**没有验证过**，别当成已通过：")

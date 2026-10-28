@@ -9,13 +9,19 @@ from ..validation.protocol import is_valid_assertion
 from .kg_interface import KGInterface
 from .json_utils import extract_json_object
 from .hypothesis import (
-    ExperimentDesign, Hypothesis, BinaryHypothesis, HyperedgeHypothesis,
+    ExperimentDesign,
+    Hypothesis,
+    BinaryHypothesis,
+    HyperedgeHypothesis,
 )
 from .prompts import (
-    HYPOTHESIS_GENERATION_PROMPT, HYPOTHESIS_JSON_SCHEMA, HYPOTHESIS_REFINEMENT_PROMPT,
+    HYPOTHESIS_GENERATION_PROMPT,
+    HYPOTHESIS_JSON_SCHEMA,
+    HYPOTHESIS_REFINEMENT_PROMPT,
 )
 
 logger = logging.getLogger(__name__)
+
 
 class HypothesisGenerator:
     MAX_REFINED_BINARY = 10
@@ -32,8 +38,10 @@ class HypothesisGenerator:
         if not corrections:
             return ""
 
-        lines = ["[corrections suggested by the RCA step, prefer these unless they conflict "
-                 "with the neighborhood information]"]
+        lines = [
+            "[corrections suggested by the RCA step, prefer these unless they conflict "
+            "with the neighborhood information]"
+        ]
 
         reliable = corrections.get("reliable_fragments") or []
         if reliable:
@@ -213,17 +221,21 @@ class HypothesisGenerator:
                 # 门槛）：实测 "CD4+ T cells" 因为实体 "T" 是它的子串而被改成 "T"，
                 # 断言的措辞被框架悄悄换掉，审计只能看到残缺的实体名。
                 # 谱匹配交给执行器（它有自己的容错匹配），断言文本必须保持原样。
-                binary_relations.append(BinaryHypothesis(
-                    head=head,
-                    relation=relation,
-                    tail=tail,
-                    confidence=confidence,
-                    evidence=b.get("evidence", ""),
-                ))
+                binary_relations.append(
+                    BinaryHypothesis(
+                        head=head,
+                        relation=relation,
+                        tail=tail,
+                        confidence=confidence,
+                        evidence=b.get("evidence", ""),
+                    )
+                )
         if dropped_binary:
             logger.warning(
                 "[%s] 丢弃 %d 条 head/tail 为空的二元关系假说（模型没按格式输出）",
-                type(self).__name__, dropped_binary)
+                type(self).__name__,
+                dropped_binary,
+            )
 
         hyperedges = []
         hyper_data = data.get("hyperedges", [])
@@ -238,23 +250,24 @@ class HypothesisGenerator:
                 description = str(h.get("description") or "").strip()
                 # 超边至少要 3 个成员且有描述（与执行器、表 5 抽样池同一口径），
                 # 否则它连断言都构不成，留着只会污染统计。
-                if not is_valid_assertion("hyperedge", entities=entities,
-                                          description=description):
+                if not is_valid_assertion("hyperedge", entities=entities, description=description):
                     dropped_hyper += 1
                     continue
                 confidence = h.get("confidence", 0.5)
                 if not isinstance(confidence, (int, float)):
                     confidence = 0.5
-                hyperedges.append(HyperedgeHypothesis(
-                    entities=list(entities),
-                    description=description,
-                    confidence=confidence,
-                    evidence=h.get("evidence", ""),
-                ))
+                hyperedges.append(
+                    HyperedgeHypothesis(
+                        entities=list(entities),
+                        description=description,
+                        confidence=confidence,
+                        evidence=h.get("evidence", ""),
+                    )
+                )
         if dropped_hyper:
             logger.warning(
-                "[%s] 丢弃 %d 条成员不足/无描述的超边假说",
-                type(self).__name__, dropped_hyper)
+                "[%s] 丢弃 %d 条成员不足/无描述的超边假说", type(self).__name__, dropped_hyper
+            )
 
         confidence = data.get("confidence", 0.0)
         if not isinstance(confidence, (int, float)):
@@ -300,7 +313,8 @@ class HypothesisGenerator:
         if not isinstance(raw, dict):
             return ExperimentDesign()
         pick = lambda *keys: next(  # noqa: E731
-            (str(raw[k]).strip() for k in keys if raw.get(k)), "")
+            (str(raw[k]).strip() for k in keys if raw.get(k)), ""
+        )
         return ExperimentDesign(
             model_system=pick("model_system", "model", "species"),
             intervention=pick("intervention", "treatment"),
@@ -317,8 +331,9 @@ class HypothesisGenerator:
         constraints: Optional[Dict] = None,
         retrieved_evidence: str = "",
     ) -> Hypothesis:
-        return await self.generate(query, observations, constraints=constraints,
-                                   retrieved_evidence=retrieved_evidence)
+        return await self.generate(
+            query, observations, constraints=constraints, retrieved_evidence=retrieved_evidence
+        )
 
     async def refine(
         self,

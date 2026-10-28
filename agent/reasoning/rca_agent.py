@@ -47,15 +47,18 @@ class RootCauseAnalysisAgent:
             ),
             assertion_diagnosis=json.dumps(
                 self._format_assertion_diagnosis(execution_result),
-                ensure_ascii=False, indent=2,
+                ensure_ascii=False,
+                indent=2,
             ),
             fragment_diagnosis=json.dumps(
                 self._format_fragment_diagnosis(tool_output),
-                ensure_ascii=False, indent=2,
+                ensure_ascii=False,
+                indent=2,
             ),
             neighborhood_probing=json.dumps(
                 self._format_neighborhood_probing(tool_output),
-                ensure_ascii=False, indent=2,
+                ensure_ascii=False,
+                indent=2,
             ),
             context=json.dumps(context, ensure_ascii=False, indent=2),
         )
@@ -104,14 +107,16 @@ class RootCauseAnalysisAgent:
             missing = diag.get("missing_evidence") or []
             if isinstance(missing, str):
                 missing = [missing]
-            out.append({
-                "statement": d.get("statement", ""),
-                "match": d.get("match", ""),
-                "summary": diag.get("summary", "") or d.get("reasoning", ""),
-                "issues": [str(i)[:200] for i in issues[:4]],
-                "missing_evidence": [str(i)[:200] for i in missing[:3]],
-                "suggested_fix": str(diag.get("suggested_fix", ""))[:300],
-            })
+            out.append(
+                {
+                    "statement": d.get("statement", ""),
+                    "match": d.get("match", ""),
+                    "summary": diag.get("summary", "") or d.get("reasoning", ""),
+                    "issues": [str(i)[:200] for i in issues[:4]],
+                    "missing_evidence": [str(i)[:200] for i in missing[:3]],
+                    "suggested_fix": str(diag.get("suggested_fix", ""))[:300],
+                }
+            )
         return out
 
     def _format_fragment_diagnosis(self, tool_output: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -119,20 +124,19 @@ class RootCauseAnalysisAgent:
         for d in (tool_output.get("fragments") or [])[: self.MAX_FRAGMENTS_TO_DIAGNOSE]:
             frag = d.get("fragment", {})
             if frag.get("kind") == "binary":
-                stmt = (
-                    f"({frag.get('head')}) --[{frag.get('relation')}]--> "
-                    f"({frag.get('tail')})"
-                )
+                stmt = f"({frag.get('head')}) --[{frag.get('relation')}]--> ({frag.get('tail')})"
             else:
                 ents = ", ".join(frag.get("entities") or [])
                 stmt = f"({ents}) → {(frag.get('description') or '')[:80]}"
-            out.append({
-                "statement": stmt,
-                "overlap_count": d.get("overlap_count", 0),
-                "overlap_ratio": round(d.get("overlap_ratio", 0.0), 3),
-                "kg_supported": d.get("kg_supported", False),
-                "matched_in_observations": d.get("matched_entities", []),
-            })
+            out.append(
+                {
+                    "statement": stmt,
+                    "overlap_count": d.get("overlap_count", 0),
+                    "overlap_ratio": round(d.get("overlap_ratio", 0.0), 3),
+                    "kg_supported": d.get("kg_supported", False),
+                    "matched_in_observations": d.get("matched_entities", []),
+                }
+            )
         return out
 
     def _format_neighborhood_probing(self, tool_output: Dict[str, Any]) -> Dict[str, Any]:
@@ -225,8 +229,10 @@ class RootCauseAnalysisAgent:
         return {
             "diagnosis": "low overlap between the hypothesis and the graph; widen the search",
             "issues": ["too few matched entities", "some relations are not supported by the graph"],
-            "suggestions": ["use more general relation words",
-                            "consider linking through a hyperedge"],
+            "suggestions": [
+                "use more general relation words",
+                "consider linking through a hyperedge",
+            ],
             "refined_binary": [],
             "refined_hyperedges": [],
         }
@@ -263,8 +269,9 @@ class RootCauseAnalysisAgent:
             if d.get("suggested_fix"):
                 diag_lines.append(f"      suggested fix: {d['suggested_fix']}")
         if diag_lines:
-            parts.append("per-assertion diagnosis from the internal verifier, correct along "
-                         "these lines:")
+            parts.append(
+                "per-assertion diagnosis from the internal verifier, correct along these lines:"
+            )
             parts.extend(diag_lines)
 
         reliable = analysis.get("reliable_fragments") or []
@@ -272,8 +279,9 @@ class RootCauseAnalysisAgent:
             parts.append(f"fragments the graph confirmed as reliable: {len(reliable)} (keep)")
         unreliable = analysis.get("unreliable_fragments") or []
         if unreliable:
-            parts.append(f"fragments that explain no observed entity: {len(unreliable)} "
-                         f"(replace or delete)")
+            parts.append(
+                f"fragments that explain no observed entity: {len(unreliable)} (replace or delete)"
+            )
         cands = analysis.get("neighborhood_candidates") or []
         if cands:
             parts.append("candidate anchors from the neighborhood, best first:")

@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 class DocumentMetadata(BaseModel):
     """结构化输出：论文元数据。"""
+
     title: str = Field(default="N/A", description="Paper title")
     authors: list = Field(default_factory=list, description="Author list")
     journal: Optional[str] = Field(default="N/A", description="Journal name")
@@ -28,45 +29,45 @@ class DocumentMetadata(BaseModel):
     doi: Optional[str] = Field(default="N/A", description="DOI")
     abstract: str = Field(default="", description="Abstract text")
 
-    @field_validator('journal', 'pub_date', 'doi', mode='before')
+    @field_validator("journal", "pub_date", "doi", mode="before")
     @classmethod
     def _validate_optional_string(cls, v):
         """将 None 转为 'N/A'，确保字段始终为字符串"""
         return v if v is not None else "N/A"
 
 
-_CONTROL_CHARS_RE = re.compile(r'[\x00-\x08\x0B\x0C\x0E-\x1F]')
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F]")
 
 # Only recognisable inline/tag markup is stripped. The tag body is forbidden from
 # containing '<' or '>', which bounds every match and guarantees that a stray '<'
 # (e.g. the inequality in "p < 0.05") can never swallow the text up to the next '>'.
-_HTML_COMMENT_RE = re.compile(r'<!--.*?-->', re.DOTALL)
-_XML_DECL_RE = re.compile(r'<\?[^<>]*?\?>')
-_DOCTYPE_RE = re.compile(r'<!(?:DOCTYPE|ENTITY)[^<>]*?>', re.IGNORECASE)
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_XML_DECL_RE = re.compile(r"<\?[^<>]*?\?>")
+_DOCTYPE_RE = re.compile(r"<!(?:DOCTYPE|ENTITY)[^<>]*?>", re.IGNORECASE)
 _HTML_TAG_RE = re.compile(
-    r'</?(?:'
-    r'html|head|body|title|meta|link|style|script|'
-    r'p|div|span|br|hr|sup|sub|i|b|u|em|strong|small|big|tt|code|pre|blockquote|'
-    r'ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|caption|col|colgroup|'
-    r'h[1-6]|a|img|figure|figcaption|font|center|'
-    r'jats:[a-z-]+|xref|italic|bold|sc|monospace|named-content|'
-    r'mml:[a-z-]+|math|annotation|semantics|tex-math'
-    r')\b[^<>]*?/?>',
+    r"</?(?:"
+    r"html|head|body|title|meta|link|style|script|"
+    r"p|div|span|br|hr|sup|sub|i|b|u|em|strong|small|big|tt|code|pre|blockquote|"
+    r"ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|caption|col|colgroup|"
+    r"h[1-6]|a|img|figure|figcaption|font|center|"
+    r"jats:[a-z-]+|xref|italic|bold|sc|monospace|named-content|"
+    r"mml:[a-z-]+|math|annotation|semantics|tex-math"
+    r")\b[^<>]*?/?>",
     re.IGNORECASE,
 )
 
-_TABLE_SEPARATOR_RE = re.compile(r'^\s*\|?[\s:|-]*-[\s:|-]*\|[\s:|-]*$')
-_CODE_FENCE_RE = re.compile(r'^\s*(?:```|~~~)')
+_TABLE_SEPARATOR_RE = re.compile(r"^\s*\|?[\s:|-]*-[\s:|-]*\|[\s:|-]*$")
+_CODE_FENCE_RE = re.compile(r"^\s*(?:```|~~~)")
 
 # "p < 0.05" style statistics and LaTeX subscripts both contain '<'; they must survive.
-_BRACKET_CITATION_RE = re.compile(r'\[\s*\d+(?:\s*[-,–]\s*\d+)*\s*\]')
+_BRACKET_CITATION_RE = re.compile(r"\[\s*\d+(?:\s*[-,–]\s*\d+)*\s*\]")
 # A bare "(24)" is ambiguous (it is as likely to be a real quantity as a citation),
 # so only unambiguous citation clusters such as "(1,2)" or "(3-5)" are stripped.
-_PAREN_CITATION_CLUSTER_RE = re.compile(r'\(\s*\d+(?:\s*[-,–]\s*\d+)+\s*\)')
+_PAREN_CITATION_CLUSTER_RE = re.compile(r"\(\s*\d+(?:\s*[-,–]\s*\d+)+\s*\)")
 
 
 def _clean_text(text: str) -> str:
-    return _CONTROL_CHARS_RE.sub('', text)
+    return _CONTROL_CHARS_RE.sub("", text)
 
 
 def _remove_html_tags(text: str) -> str:
@@ -78,18 +79,18 @@ def _remove_html_tags(text: str) -> str:
     ("$x < 0.01$") contain lone ``<`` characters. Matching named tags only keeps
     the surrounding prose intact.
     """
-    text = _HTML_COMMENT_RE.sub('', text)
-    text = _XML_DECL_RE.sub('', text)
-    text = _DOCTYPE_RE.sub('', text)
-    return _HTML_TAG_RE.sub('', text)
+    text = _HTML_COMMENT_RE.sub("", text)
+    text = _XML_DECL_RE.sub("", text)
+    text = _DOCTYPE_RE.sub("", text)
+    return _HTML_TAG_RE.sub("", text)
 
 
 def _remove_markdown_images(text: str) -> str:
-    return re.sub(r'!\[([^\]]*)\]\([^)]+\)', r'\1', text)
+    return re.sub(r"!\[([^\]]*)\]\([^)]+\)", r"\1", text)
 
 
 def _convert_markdown_links(text: str) -> str:
-    return re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
+    return re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
 
 
 def _remove_tables(text: str) -> str:
@@ -100,7 +101,7 @@ def _remove_tables(text: str) -> str:
     (or any line with a single pipe, e.g. a bitwise-or or an equation) was lost.
     A table is now recognised by a header row followed by a ``|---|`` separator.
     """
-    lines = text.split('\n')
+    lines = text.split("\n")
     result = []
     i = 0
     n = len(lines)
@@ -112,35 +113,37 @@ def _remove_tables(text: str) -> str:
             result.append(line)
             i += 1
             continue
-        if (not in_fence
-                and line.count('|') >= 2
-                and i + 1 < n
-                and _TABLE_SEPARATOR_RE.match(lines[i + 1])):
+        if (
+            not in_fence
+            and line.count("|") >= 2
+            and i + 1 < n
+            and _TABLE_SEPARATOR_RE.match(lines[i + 1])
+        ):
             i += 2
-            while i < n and '|' in lines[i]:
+            while i < n and "|" in lines[i]:
                 i += 1
             continue
         result.append(line)
         i += 1
-    return '\n'.join(result)
+    return "\n".join(result)
 
 
 def _remove_references(text: str) -> str:
-    text = _BRACKET_CITATION_RE.sub('', text)
-    text = _PAREN_CITATION_CLUSTER_RE.sub('', text)
+    text = _BRACKET_CITATION_RE.sub("", text)
+    text = _PAREN_CITATION_CLUSTER_RE.sub("", text)
     return text
 
 
 def _fix_number_format(text: str) -> str:
-    text = re.sub(r'(\d+)\s*\.\s*(\d+)', r'\1.\2', text)
-    text = re.sub(r'(\d+)\s*-\s*(\d+)', r'\1-\2', text)
-    text = re.sub(r'(\d+)\s*%\s*', r'\1%', text)
+    text = re.sub(r"(\d+)\s*\.\s*(\d+)", r"\1.\2", text)
+    text = re.sub(r"(\d+)\s*-\s*(\d+)", r"\1-\2", text)
+    text = re.sub(r"(\d+)\s*%\s*", r"\1%", text)
     return text
 
 
 def _remove_extra_whitespace(text: str) -> str:
-    text = re.sub(r'\n{3,}', '\n\n', text)
-    text = re.sub(r' +', ' ', text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = re.sub(r" +", " ", text)
     return text
 
 
@@ -155,17 +158,21 @@ def clean_full_text(text: str) -> str:
     text = _fix_number_format(text)
     text = _remove_extra_whitespace(text)
 
-    lines = text.split('\n')
+    lines = text.split("\n")
     merged = []
     for i, line in enumerate(lines):
         if not line.strip():
             merged.append(line)
             continue
-        if not re.search(r'[。！？\.!\?]$', line.strip()) and i < len(lines) - 1 and lines[i + 1].strip():
-            merged.append(line + ' ')
+        if (
+            not re.search(r"[。！？\.!\?]$", line.strip())
+            and i < len(lines) - 1
+            and lines[i + 1].strip()
+        ):
+            merged.append(line + " ")
         else:
             merged.append(line)
-    text = '\n'.join(merged)
+    text = "\n".join(merged)
 
     return text.strip()
 
@@ -181,19 +188,19 @@ __all__ = [
 # must stay last; ordering it earlier (as before) made ``cp1252``/``gb18030`` dead
 # code and silently mojibake'd every non-UTF-8 file. All legacy candidates are
 # decoded and the one with the fewest suspicious characters wins.
-_STRICT_ENCODINGS = ('utf-8-sig', 'utf-8')
-_LEGACY_ENCODINGS = ('gb18030', 'cp1252', 'latin-1')
+_STRICT_ENCODINGS = ("utf-8-sig", "utf-8")
+_LEGACY_ENCODINGS = ("gb18030", "cp1252", "latin-1")
 
 
 def _encoding_damage(text: str) -> int:
     """Count characters that indicate a wrong decoding choice."""
-    damage = text.count('\ufffd')
+    damage = text.count("\ufffd")
     for ch in text:
         code = ord(ch)
-        if code < 32 and ch not in '\t\n\r':
+        if code < 32 and ch not in "\t\n\r":
             damage += 1
         # Mojibake signatures left behind by decoding UTF-8 bytes as cp1252.
-        elif ch in '\u00c2\u00c3\u00e2\u20ac':
+        elif ch in "\u00c2\u00c3\u00e2\u20ac":
             damage += 1
     return damage
 
@@ -214,12 +221,11 @@ def _decode_bytes(data: bytes) -> str:
         except UnicodeDecodeError:
             continue
     if not candidates:
-        return data.decode('utf-8', errors='ignore')
+        return data.decode("utf-8", errors="ignore")
     return min(candidates, key=_encoding_damage)
 
 
 class IngestionAgent(BaseAgent):
-
     def __init__(self, llm_factory: LLMFactory, config: Dict[str, Any]):
         super().__init__(llm_factory, config, name="IngestionAgent")
         # Metadata extraction costs one LLM round-trip per document and nothing in
@@ -239,7 +245,7 @@ class IngestionAgent(BaseAgent):
 
         if not input_path:
             raw_text = io.raw_text or ""
-        elif input_path.lower().endswith('.pdf'):
+        elif input_path.lower().endswith(".pdf"):
             raw_text = self._read_pdf(input_path)
         else:
             raw_text = self._read_file(input_path)
@@ -293,7 +299,7 @@ class IngestionAgent(BaseAgent):
             return ""
         try:
             parts = []
-            with open(path, 'rb') as f:
+            with open(path, "rb") as f:
                 reader = PyPDF2.PdfReader(f)
                 for page in reader.pages:
                     page_text = page.extract_text()
@@ -306,7 +312,7 @@ class IngestionAgent(BaseAgent):
 
     def _read_file(self, path: str) -> str:
         try:
-            with open(path, 'rb') as f:
+            with open(path, "rb") as f:
                 data = f.read()
         except OSError as e:
             logger.warning(f"[{self.name}] Could not read {path}: {e}")
@@ -325,10 +331,9 @@ class IngestionAgent(BaseAgent):
         )
 
         llm = self._build_llm(temperature=0.1).with_structured_output(DocumentMetadata)
-        response = await self._call_llm(llm, [
-            SystemMessage(content=self.system_prompt),
-            HumanMessage(content=prompt)
-        ])
+        response = await self._call_llm(
+            llm, [SystemMessage(content=self.system_prompt), HumanMessage(content=prompt)]
+        )
         try:
             return self._normalize_metadata(response.model_dump())
         except Exception as e:
@@ -338,7 +343,7 @@ class IngestionAgent(BaseAgent):
     def _normalize_metadata(self, raw: Dict) -> Dict[str, Any]:
         authors = raw.get("authors", [])
         if isinstance(authors, str):
-            authors = [a.strip() for a in authors.split(',') if a.strip()]
+            authors = [a.strip() for a in authors.split(",") if a.strip()]
         elif not isinstance(authors, list):
             authors = []
         return {
@@ -351,5 +356,11 @@ class IngestionAgent(BaseAgent):
         }
 
     def _default_metadata(self) -> Dict[str, Any]:
-        return {"title": "N/A", "authors": [], "journal": "N/A",
-                "pub_date": "N/A", "doi": "N/A", "abstract": ""}
+        return {
+            "title": "N/A",
+            "authors": [],
+            "journal": "N/A",
+            "pub_date": "N/A",
+            "doi": "N/A",
+            "abstract": "",
+        }

@@ -49,11 +49,15 @@ if str(PROJECT_ROOT) not in sys.path:
 CHUNK_DIR = PROJECT_ROOT / "data" / "processed" / "chunks"
 
 from agent.data_types import (  # noqa: E402
-    get_source_entries, merge_into, set_source_entries, source_file_names,
+    get_source_entries,
+    merge_into,
+    set_source_entries,
+    source_file_names,
 )
 
 try:
     from dotenv import load_dotenv
+
     ENV_PATH = PROJECT_ROOT / "config" / ".env"
     if ENV_PATH.exists():
         load_dotenv(ENV_PATH, override=False)
@@ -201,12 +205,14 @@ def _disable_reasoning(effort: str = "none") -> None:
         import litellm as _litellm_mod  # 生产里已被 kg_gen 加载；先 import openai 可避开循环依赖
     except Exception:  # noqa: BLE001
         from dspy.clients._litellm import get_litellm as _get_llm
+
         _litellm_mod = _get_llm(feature="LiteLLM engine")  # lazy proxy，setattr 会转发到真实模块
 
     import inspect as _inspect
 
     def _mk_litellm(orig, is_responses):
         if _inspect.iscoroutinefunction(orig):
+
             async def _w(*args, **kwargs):
                 kwargs["reasoning_effort"] = effort
                 if is_responses:
@@ -216,6 +222,7 @@ def _disable_reasoning(effort: str = "none") -> None:
                     kwargs.setdefault("allowed_openai_params", ["reasoning_effort"])
                 return await orig(*args, **kwargs)
         else:
+
             def _w(*args, **kwargs):
                 kwargs["reasoning_effort"] = effort
                 if is_responses:
@@ -223,11 +230,16 @@ def _disable_reasoning(effort: str = "none") -> None:
                 else:
                     kwargs.setdefault("allowed_openai_params", ["reasoning_effort"])
                 return orig(*args, **kwargs)
+
         _w.__wrapped__ = orig
         return _w
 
-    for _name, _is_resp in (("completion", False), ("responses", True),
-                            ("acompletion", False), ("aresponses", True)):
+    for _name, _is_resp in (
+        ("completion", False),
+        ("responses", True),
+        ("acompletion", False),
+        ("aresponses", True),
+    ):
         try:
             _orig = getattr(_litellm_mod, _name)
             setattr(_litellm_mod, _name, _mk_litellm(_orig, _is_resp))
@@ -242,11 +254,13 @@ def get_llm_config() -> Dict[str, str]:
     from agent.llm_factory import LOCAL_PLACEHOLDER_KEY
 
     return {
-        "api_key": (os.getenv("LLM_API_KEY") or os.getenv("LOCAL_API_KEY")
-                    or LOCAL_PLACEHOLDER_KEY),
+        "api_key": (
+            os.getenv("LLM_API_KEY") or os.getenv("LOCAL_API_KEY") or LOCAL_PLACEHOLDER_KEY
+        ),
         # OpenAI 兼容口带 /v1 后缀；LiteLLM 的 ollama_chat 要的是裸 host:port。
-        "base_url": (os.getenv("LLM_BASE_URL") or os.getenv("LOCAL_BASE_URL")
-                     or "http://localhost:11434/v1"),
+        "base_url": (
+            os.getenv("LLM_BASE_URL") or os.getenv("LOCAL_BASE_URL") or "http://localhost:11434/v1"
+        ),
         "model": (os.getenv("LLM_MODEL") or os.getenv("LOCAL_MODEL") or "qwen3.5:9b"),
     }
 
@@ -280,8 +294,7 @@ def _source(source_file_name: Optional[str], chunk_ids=None) -> list:
     return [{"file": source_file_name, "chunk_ids": ids}]
 
 
-def write_text_chunks(stem: str, chunks: List[str], chunk_dir: Path,
-                      cache_suffix: str) -> Path:
+def write_text_chunks(stem: str, chunks: List[str], chunk_dir: Path, cache_suffix: str) -> Path:
     """把切好的分块原文写成项目约定的缓存（供 ChunkStore 读取）。
 
     文件名 ``{stem}_{suffix}_chunks.json``，suffix 用基线输出目录名；
@@ -335,13 +348,13 @@ def generate_chunked(kg, text: str, chunk_size: Optional[int], **gen_kwargs):
         futures = [ex.submit(_one, i, c) for i, c in todo]
         for fut in as_completed(futures):
             idx, g = fut.result()
-            for name in (getattr(g, "entities", None) or set()):
+            for name in getattr(g, "entities", None) or set():
                 name = str(name).strip()
                 if not name:
                     continue
                 entities.add(name)
                 ent_src.setdefault(name.lower(), set()).add(idx)
-            for rel in (getattr(g, "relations", None) or set()):
+            for rel in getattr(g, "relations", None) or set():
                 if len(rel) < 3:
                     continue
                 key = (str(rel[0]).strip(), str(rel[1]).strip(), str(rel[2]).strip())
@@ -350,8 +363,7 @@ def generate_chunked(kg, text: str, chunk_size: Optional[int], **gen_kwargs):
                 relations.add(key)
                 rel_src.setdefault(tuple(x.lower() for x in key), set()).add(idx)
 
-    graph = Graph(entities=entities, relations=relations,
-                  edges={r[1] for r in relations})
+    graph = Graph(entities=entities, relations=relations, edges={r[1] for r in relations})
     return graph, chunks, ent_src, rel_src
 
 
@@ -366,9 +378,13 @@ def _placeholder_quality(source: str) -> Dict[str, Any]:
     若这里写 ``True``，0.5 会被当成真实的"中等"分算进均值。
     """
     return {
-        "confidence": 0.5, "clarity": 0.5, "relevance": 0.5,
+        "confidence": 0.5,
+        "clarity": 0.5,
+        "relevance": 0.5,
         "source": source,
-        "has_confidence": False, "has_clarity": False, "has_relevance": False,
+        "has_confidence": False,
+        "has_clarity": False,
+        "has_relevance": False,
         "is_complete": False,
     }
 
@@ -382,11 +398,15 @@ def _rel_id(head: str, relation: str, tail: str) -> str:
     return hashlib.md5(key.encode("utf-8")).hexdigest()[:16]
 
 
-def kggen_to_kg(graph, source_file: str, ent_src: Optional[Dict[str, set]] = None,
-                rel_src: Optional[Dict[tuple, set]] = None,
-                chunks: Optional[List[str]] = None,
-                chunk_dir: Optional[Path] = None,
-                cache_suffix: str = "kggen_baseline") -> Dict[str, Any]:
+def kggen_to_kg(
+    graph,
+    source_file: str,
+    ent_src: Optional[Dict[str, set]] = None,
+    rel_src: Optional[Dict[tuple, set]] = None,
+    chunks: Optional[List[str]] = None,
+    chunk_dir: Optional[Path] = None,
+    cache_suffix: str = "kggen_baseline",
+) -> Dict[str, Any]:
     """把 KGGen 的 ``Graph`` 翻译成项目统一的 KG 结构（含分块溯源）。"""
     source_file_name = Path(source_file).name
     ent_src = ent_src or {}
@@ -421,35 +441,35 @@ def kggen_to_kg(graph, source_file: str, ent_src: Optional[Dict[str, set]] = Non
         if node_id in seen_ids:
             continue
         seen_ids.add(node_id)
-        knowledge_nodes.append({
-            "id": node_id,
-            "name": name,
-            "type": KG_GEN_ENTITY_TYPE,
-            "description": "",
-            # kg-gen 不做本体映射 —— Table 7 的「本体标识符覆盖率」因此是 0%
-            "normalized_id": "N/A",
-            "normalized_name": "",
-            "quality": _placeholder_quality("KGGen"),
-            "evidence_sentence": "",
-            "source_files": _source(source_file_name, ent_src.get(name.lower(), set())),
-            "original_names": [],
-            "properties": {
-                "baseline": "KGGen",
-                # 保留原样：kg-gen 根本没有类型字段，写 None 比编一个更诚实
-                "kggen_type": None,
-            },
-            "corrected": False,
-            "correction_attempts": 0,
-        })
+        knowledge_nodes.append(
+            {
+                "id": node_id,
+                "name": name,
+                "type": KG_GEN_ENTITY_TYPE,
+                "description": "",
+                # kg-gen 不做本体映射 —— Table 7 的「本体标识符覆盖率」因此是 0%
+                "normalized_id": "N/A",
+                "normalized_name": "",
+                "quality": _placeholder_quality("KGGen"),
+                "evidence_sentence": "",
+                "source_files": _source(source_file_name, ent_src.get(name.lower(), set())),
+                "original_names": [],
+                "properties": {
+                    "baseline": "KGGen",
+                    # 保留原样：kg-gen 根本没有类型字段，写 None 比编一个更诚实
+                    "kggen_type": None,
+                },
+                "corrected": False,
+                "correction_attempts": 0,
+            }
+        )
 
     binary_relations: List[Dict[str, Any]] = []
     seen_rel_keys = set()
     for rel in relations:
         if len(rel) < 3:
             continue
-        head, relation, tail = (str(rel[0]).strip(),
-                                str(rel[1]).strip(),
-                                str(rel[2]).strip())
+        head, relation, tail = (str(rel[0]).strip(), str(rel[1]).strip(), str(rel[2]).strip())
         if not (head and relation and tail):
             continue
         key = (head.lower(), relation.lower(), tail.lower())
@@ -458,25 +478,31 @@ def kggen_to_kg(graph, source_file: str, ent_src: Optional[Dict[str, set]] = Non
         seen_rel_keys.add(key)
         rel_chunks = rel_src.get(key, set())
 
-        binary_relations.append({
-            "id": _rel_id(head, relation, tail),
-            "head": by_lower.get(head.lower(), head),
-            "relation": relation,
-            "tail": by_lower.get(tail.lower(), tail),
-            "confidence": 0.5,
-            "clarity": 0.5,
-            "relevance": 0.5,
-            "source": "KGGen",
-            "evidence_sentence": "",
-            "head_type": KG_GEN_ENTITY_TYPE,
-            "tail_type": KG_GEN_ENTITY_TYPE,
-            "properties": {"baseline": "KGGen"},
-            "type": "binary",
-            "has_confidence": False, "has_clarity": False, "has_relevance": False,
-            "is_complete": False,
-            "source_files": _source(source_file_name, rel_chunks),
-            "corrected": False, "correction_attempts": 0, "deleted": False,
-        })
+        binary_relations.append(
+            {
+                "id": _rel_id(head, relation, tail),
+                "head": by_lower.get(head.lower(), head),
+                "relation": relation,
+                "tail": by_lower.get(tail.lower(), tail),
+                "confidence": 0.5,
+                "clarity": 0.5,
+                "relevance": 0.5,
+                "source": "KGGen",
+                "evidence_sentence": "",
+                "head_type": KG_GEN_ENTITY_TYPE,
+                "tail_type": KG_GEN_ENTITY_TYPE,
+                "properties": {"baseline": "KGGen"},
+                "type": "binary",
+                "has_confidence": False,
+                "has_clarity": False,
+                "has_relevance": False,
+                "is_complete": False,
+                "source_files": _source(source_file_name, rel_chunks),
+                "corrected": False,
+                "correction_attempts": 0,
+                "deleted": False,
+            }
+        )
 
     entity_clusters = getattr(graph, "entity_clusters", None) or {}
     edge_clusters = getattr(graph, "edge_clusters", None) or {}
@@ -522,22 +548,21 @@ def merge_to_global(global_kg: Dict, paper_result: Dict) -> Dict:
             if eid:
                 existing_ids[eid] = len(global_kg["knowledge_nodes"]) - 1
 
-    binary_keys = {(b.get("head", "").lower(),
-                    b.get("relation", "").lower(),
-                    b.get("tail", "").lower())
-                   for b in global_kg.get("binary_relations", [])}
+    binary_keys = {
+        (b.get("head", "").lower(), b.get("relation", "").lower(), b.get("tail", "").lower())
+        for b in global_kg.get("binary_relations", [])
+    }
     for b in paper_result.get("binary_relations", []):
-        key = (b.get("head", "").lower(),
-               b.get("relation", "").lower(),
-               b.get("tail", "").lower())
+        key = (b.get("head", "").lower(), b.get("relation", "").lower(), b.get("tail", "").lower())
         if key not in binary_keys:
             global_kg["binary_relations"].append(b)
             binary_keys.add(key)
     return global_kg
 
 
-def _resolve_files(input_path: Path, pattern: str, file_list: Optional[str],
-                   limit: int) -> List[Path]:
+def _resolve_files(
+    input_path: Path, pattern: str, file_list: Optional[str], limit: int
+) -> List[Path]:
     if input_path.is_file():
         return [input_path]
     available = {p.name: p for p in input_path.glob(pattern)}
@@ -558,14 +583,22 @@ def _resolve_files(input_path: Path, pattern: str, file_list: Optional[str],
     return files[:limit] if limit > 0 else files
 
 
-def run_baseline(input_path: Path, output_dir: Path, kg_global_path: Path,
-                 limit: int = 0, pattern: str = "*.md", force: bool = False,
-                 file_list: Optional[str] = None, chunk_size: Optional[int] = None,
-                 provider: str = "openai", dedup: str = "none",
-                 model_override: Optional[str] = None,
-                 api_base_override: Optional[str] = None,
-                 max_tokens: int = 16000,
-                 llm_timeout: float = DEFAULT_LLM_TIMEOUT) -> int:
+def run_baseline(
+    input_path: Path,
+    output_dir: Path,
+    kg_global_path: Path,
+    limit: int = 0,
+    pattern: str = "*.md",
+    force: bool = False,
+    file_list: Optional[str] = None,
+    chunk_size: Optional[int] = None,
+    provider: str = "openai",
+    dedup: str = "none",
+    model_override: Optional[str] = None,
+    api_base_override: Optional[str] = None,
+    max_tokens: int = 16000,
+    llm_timeout: float = DEFAULT_LLM_TIMEOUT,
+) -> int:
     try:
         KGGen = _import_kggen()
     except ImportError as exc:
@@ -640,7 +673,7 @@ def run_baseline(input_path: Path, output_dir: Path, kg_global_path: Path,
     # 与 karma_baseline 对齐：单篇结果写成 data/final/<篇名>_<后缀>_kg.json，
     # 断点也以它为准（而不是只看全局图里登记过的篇目）。
     cache_dir = kg_global_path.parent
-    cache_suffix = output_dir.name            # 例如 kggen_baseline
+    cache_suffix = output_dir.name  # 例如 kggen_baseline
     cache_dir.mkdir(parents=True, exist_ok=True)
     CHUNK_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -649,8 +682,10 @@ def run_baseline(input_path: Path, output_dir: Path, kg_global_path: Path,
         for sf in source_file_names(node):
             if sf:
                 processed.add(sf)
-    processed |= {p.name[: -len(f"_{cache_suffix}_kg.json")]
-                  for p in cache_dir.glob(f"*_{cache_suffix}_kg.json")}
+    processed |= {
+        p.name[: -len(f"_{cache_suffix}_kg.json")]
+        for p in cache_dir.glob(f"*_{cache_suffix}_kg.json")
+    }
     logger.info(f"已处理 {len(processed)} 篇文献")
 
     global_kg.setdefault("metadata", {})["cache_suffix"] = cache_suffix
@@ -674,12 +709,17 @@ def run_baseline(input_path: Path, output_dir: Path, kg_global_path: Path,
             # 逐块生成（内部复用 kg-gen 自己的 chunk_text）：
             # 与原来「generate(整篇, chunk_size=3000)」对每个块的 LLM 调用逐字等价，
             # 但能拿到实体/关系的分块归属，忠实度核验才有原文可回溯。
-            graph, chunks, ent_src, rel_src = generate_chunked(
-                kg, text, chunk_size, **gen_kwargs)
+            graph, chunks, ent_src, rel_src = generate_chunked(kg, text, chunk_size, **gen_kwargs)
 
             paper_result = kggen_to_kg(
-                graph, str(fp), ent_src=ent_src, rel_src=rel_src, chunks=chunks,
-                chunk_dir=CHUNK_DIR, cache_suffix=cache_suffix)
+                graph,
+                str(fp),
+                ent_src=ent_src,
+                rel_src=rel_src,
+                chunks=chunks,
+                chunk_dir=CHUNK_DIR,
+                cache_suffix=cache_suffix,
+            )
             elapsed = time.time() - t0
             paper_result["statistics"]["processing_time_seconds"] = round(elapsed, 1)
 
@@ -704,6 +744,7 @@ def run_baseline(input_path: Path, output_dir: Path, kg_global_path: Path,
             elapsed = time.time() - t0
             logger.error(f"  失败: {type(exc).__name__}: {exc}（耗时 {elapsed:.1f}s）")
             import traceback
+
             traceback.print_exc()
             failed += 1
             continue
@@ -722,31 +763,54 @@ def main() -> int:
     p = argparse.ArgumentParser(description="kg-gen baseline runner")
     p.add_argument("--input", "-i", default="data/raw/md/")
     p.add_argument("--output", "-o", default="output/kggen_baseline/")
-    p.add_argument("--kg-global-path", dest="kg_global_path",
-                   default="data/final/kg_global_KGGEN.json")
+    p.add_argument(
+        "--kg-global-path", dest="kg_global_path", default="data/final/kg_global_KGGEN.json"
+    )
     p.add_argument("--limit", "-l", type=int, default=0)
     p.add_argument("--pattern", "-p", default="*.md")
-    p.add_argument("--file-list", default=None,
-                   help="显式文件清单（每行一个文件名），例如 config/subset100.txt")
+    p.add_argument(
+        "--file-list",
+        default=None,
+        help="显式文件清单（每行一个文件名），例如 config/subset100.txt",
+    )
     p.add_argument("--force", action="store_true")
-    p.add_argument("--chunk-size", type=int, default=None,
-                   help="kg-gen 的切块长度（字符）。不传则整篇一次性提交 —— "
-                        "整篇可能超出上下文，100 篇实验建议给 3000，与其他方法的分块一致")
-    p.add_argument("--provider", default="openai",
-                   help="LiteLLM provider 前缀。默认 openai —— 我们的 Ollama 实例本身就"
-                        "暴露 OpenAI 兼容口（/v1/chat/completions），主流水线走的也是这条路；"
-                        "实测 ollama_chat 前缀在本集群上会被 dspy 的客户端打成 404")
+    p.add_argument(
+        "--chunk-size",
+        type=int,
+        default=None,
+        help="kg-gen 的切块长度（字符）。不传则整篇一次性提交 —— "
+        "整篇可能超出上下文，100 篇实验建议给 3000，与其他方法的分块一致",
+    )
+    p.add_argument(
+        "--provider",
+        default="openai",
+        help="LiteLLM provider 前缀。默认 openai —— 我们的 Ollama 实例本身就"
+        "暴露 OpenAI 兼容口（/v1/chat/completions），主流水线走的也是这条路；"
+        "实测 ollama_chat 前缀在本集群上会被 dspy 的客户端打成 404",
+    )
     p.add_argument("--model", default=None, help="覆盖模型名（默认取 .env 的 LLM_/LOCAL_MODEL）")
     p.add_argument("--api-base", default=None, help="覆盖 api_base（默认由 .env 推导）")
-    p.add_argument("--max-tokens", type=int, default=16000,
-                   help="kg-gen 自己的默认值；它要求 gpt-5 家族 >=16000")
-    p.add_argument("--llm-timeout", type=float, default=DEFAULT_LLM_TIMEOUT,
-                   help=f"每次 LLM 调用的超时秒数（默认 {DEFAULT_LLM_TIMEOUT:g}）。"
-                        f"dspy 自带的 read 超时只有 600s，本地 9B 抽一个块常要十几分钟，"
-                        f"不改就会整篇报 `read timed out waiting for headers`")
-    p.add_argument("--dedup", choices=["none", "semhash", "lm_based", "full"], default="none",
-                   help="kg-gen 的原生去重档位。semhash/lm_based/full 需要 "
-                        "sentence-transformers 能拉到嵌入模型，离线环境会失败")
+    p.add_argument(
+        "--max-tokens",
+        type=int,
+        default=16000,
+        help="kg-gen 自己的默认值；它要求 gpt-5 家族 >=16000",
+    )
+    p.add_argument(
+        "--llm-timeout",
+        type=float,
+        default=DEFAULT_LLM_TIMEOUT,
+        help=f"每次 LLM 调用的超时秒数（默认 {DEFAULT_LLM_TIMEOUT:g}）。"
+        f"dspy 自带的 read 超时只有 600s，本地 9B 抽一个块常要十几分钟，"
+        f"不改就会整篇报 `read timed out waiting for headers`",
+    )
+    p.add_argument(
+        "--dedup",
+        choices=["none", "semhash", "lm_based", "full"],
+        default="none",
+        help="kg-gen 的原生去重档位。semhash/lm_based/full 需要 "
+        "sentence-transformers 能拉到嵌入模型，离线环境会失败",
+    )
     args = p.parse_args()
 
     input_path = (PROJECT_ROOT / args.input).resolve()

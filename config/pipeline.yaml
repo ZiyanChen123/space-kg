@@ -9,7 +9,8 @@ paths:
   processed_binary: "data/processed/binary"
   processed_hyper: "data/processed/hyper"
   final: "data/final"
-  final_kg: "data/final/kg_global.json"
+  # 主存为 SQLite；旧的 .json 仍可直接作为输入/输出（见 src/kgstore）。
+  final_kg: "data/final/kg_global.db"
   logs: "logs"
   cache: "cache"
 
@@ -42,6 +43,15 @@ ingestion:
   # pub_date/abstract. Nothing in the pipeline consumes those fields (the PubTator
   # lookup uses the filename-derived DOI), so batch runs can set this to false.
   llm_metadata: true
+
+storage:
+  # 知识图谱存储后端。sqlite：新构建默认写 .db（增量 upsert）；
+  # 若 --kg-global-path 显式给 .json，则仍按 JSON 语义整图读写。
+  backend: sqlite
+  # 构建结束后是否额外导出一份同名 .json（默认关闭，需要时用
+  # `python -m src.kgstore export <db>` 或打开此开关）。
+  export_json: false
+  export_json_dir: "data/final"
 
 pubtator:
   enable: true

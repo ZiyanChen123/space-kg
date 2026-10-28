@@ -44,7 +44,7 @@ class EntityModel(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    @field_validator('type')
+    @field_validator("type")
     @classmethod
     def validate_type(cls, v: str) -> str:
         v = (v or "").upper().strip()
@@ -68,7 +68,7 @@ class EntityCorrectionModel(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    @field_validator('corrected_type')
+    @field_validator("corrected_type")
     @classmethod
     def validate_type(cls, v: str) -> str:
         v = (v or "").upper().strip()
@@ -96,7 +96,11 @@ def _build_type_prompt_block() -> str:
 def build_entity_prompt(text: str, feedback_context: str = "", diagnosis: str = "") -> str:
     types_block = _build_type_prompt_block()
     feedback_section = f"\nFEEDBACK:\n{feedback_context}\n" if feedback_context else ""
-    diagnosis_section = f"\n## DIAGNOSIS FROM PREVIOUS EXTRACTION\n{diagnosis}\nPlease address these issues in your re-extraction.\n" if diagnosis else ""
+    diagnosis_section = (
+        f"\n## DIAGNOSIS FROM PREVIOUS EXTRACTION\n{diagnosis}\nPlease address these issues in your re-extraction.\n"
+        if diagnosis
+        else ""
+    )
 
     scope_constraint = """
 Extraction scope:
@@ -193,18 +197,22 @@ async def extract_entities_from_chunk(
     # retries; a nested loop would multiply the worst-case call count.
     try:
         result = await asyncio.wait_for(
-            structured_llm.ainvoke([
-                SystemMessage(content="Entity extraction expert. Extract biomedical entities only, ignore administrative metadata."),
-                HumanMessage(content=prompt)
-            ]),
-            timeout=timeout
+            structured_llm.ainvoke(
+                [
+                    SystemMessage(
+                        content="Entity extraction expert. Extract biomedical entities only, ignore administrative metadata."
+                    ),
+                    HumanMessage(content=prompt),
+                ]
+            ),
+            timeout=timeout,
         )
     except asyncio.TimeoutError as exc:
         raise TimeoutError(f"Timeout after {timeout}s") from exc
 
     entities = []
     dropped = 0
-    for e in (getattr(result, "entities", None) or []):
+    for e in getattr(result, "entities", None) or []:
         data = e.model_dump()
         # An entity without a name has no usable identity: its id would be the md5
         # of the empty string, so every unnamed entity collapsed onto one node.
@@ -231,11 +239,13 @@ async def correct_entity(
         prompt = build_entity_correction_prompt(entity, chunk_text)
 
         response = await asyncio.wait_for(
-            structured_llm.ainvoke([
-                SystemMessage(content="Entity normalization expert."),
-                HumanMessage(content=prompt)
-            ]),
-            timeout=timeout
+            structured_llm.ainvoke(
+                [
+                    SystemMessage(content="Entity normalization expert."),
+                    HumanMessage(content=prompt),
+                ]
+            ),
+            timeout=timeout,
         )
 
         if response.confidence < 0.35 or response.relevance < 0.35:
@@ -283,7 +293,6 @@ async def correct_entity(
 
 
 class EntityExtractionAgent(BaseAgent):
-
     def __init__(self, llm_factory: LLMFactory, config: Dict[str, Any]):
         super().__init__(llm_factory, config, name="EntityExtractionAgent")
         cfg = PipelineConfig()
@@ -291,7 +300,9 @@ class EntityExtractionAgent(BaseAgent):
         self.temperature = config.get("temperature", entity_cfg.get("temperature", 0.0))
         self.chunk_timeout = config.get("chunk_timeout", entity_cfg.get("chunk_timeout", 300.0))
         self.max_chunks = config.get("max_chunks", entity_cfg.get("max_chunks", 50))
-        self.max_concurrent_chunks = config.get("max_concurrent_chunks", entity_cfg.get("max_concurrent_chunks", 4))
+        self.max_concurrent_chunks = config.get(
+            "max_concurrent_chunks", entity_cfg.get("max_concurrent_chunks", 4)
+        )
         self.max_retries_per_chunk = config.get("max_retries_per_chunk", 3)
         self.high_threshold = 0.6
         self.medium_threshold = 0.35
@@ -337,11 +348,13 @@ class EntityExtractionAgent(BaseAgent):
         if target_chunk_ids is not None:
             text_sources = [s for s in text_sources if s.get("chunk_index", -1) in target_chunk_ids]
             if not text_sources:
-                logger.info(f"[{self.name}] No chunks to process for target_chunk_ids={target_chunk_ids}")
+                logger.info(
+                    f"[{self.name}] No chunks to process for target_chunk_ids={target_chunk_ids}"
+                )
                 return io
 
         if len(text_sources) > self.max_chunks:
-            text_sources = text_sources[:self.max_chunks]
+            text_sources = text_sources[: self.max_chunks]
 
         chunks = []
         for i, s in enumerate(text_sources):
@@ -366,7 +379,8 @@ class EntityExtractionAgent(BaseAgent):
             for attempt in range(self.max_retries_per_chunk):
                 try:
                     entity_dicts, dropped, ok = await extract_entities_from_chunk(
-                        content, self.llm_factory,
+                        content,
+                        self.llm_factory,
                         feedback_context=self._feedback_context,
                         diagnosis=self._diagnosis,
                         temperature=self.temperature,
@@ -374,7 +388,9 @@ class EntityExtractionAgent(BaseAgent):
                         chunk_index=chunk_index,
                     )
                     if ok:
-                        converted = [self._convert(d, chunk_index, io.source_file) for d in entity_dicts]
+                        converted = [
+                            self._convert(d, chunk_index, io.source_file) for d in entity_dicts
+                        ]
                         return converted, dropped, False
                 except Exception as e:
                     last_error = e
@@ -400,17 +416,13 @@ class EntityExtractionAgent(BaseAgent):
         all_entities = []
         failed_chunks = []
         total_dropped = 0
-        chunk_results = await asyncio.gather(
-            *(worker(c) for c in chunks), return_exceptions=True
-        )
+        chunk_results = await asyncio.gather(*(worker(c) for c in chunks), return_exceptions=True)
         if pbar is not None:
             pbar.close()
 
         for chunk, result in zip(chunks, chunk_results):
             if isinstance(result, BaseException):
-                logger.warning(
-                    f"[{self.name}] Chunk {chunk['index']} extraction failed: {result}"
-                )
+                logger.warning(f"[{self.name}] Chunk {chunk['index']} extraction failed: {result}")
                 failed_chunks.append(chunk["index"])
                 continue
             entities, dropped, failed = result
@@ -420,13 +432,15 @@ class EntityExtractionAgent(BaseAgent):
                 failed_chunks.append(chunk["index"])
 
         if total_dropped > 0:
-            logger.warning(f"[{self.name}] Total {total_dropped} entities dropped due to validation failure")
+            logger.warning(
+                f"[{self.name}] Total {total_dropped} entities dropped due to validation failure"
+            )
             io.metadata["entity_validation_dropped"] = total_dropped
         self._total_dropped = total_dropped
 
         if target_chunk_ids is not None:
             existing_entities = []
-            for e in (io.normalized_entities or io.entities):
+            for e in io.normalized_entities or io.entities:
                 if not any(cid in target_chunk_ids for cid in _chunk_ids_of(e)):
                     existing_entities.append(e)
             all_entities = self._dedup(all_entities)
@@ -450,7 +464,10 @@ class EntityExtractionAgent(BaseAgent):
                 elif grade == "medium":
                     chunk_text = self._find_chunk_text(chunks, _chunk_ids_of(entity))
                     corrected = await correct_entity(entity, chunk_text, self.llm_factory)
-                    if corrected and self._entity_aggregated_score(corrected) >= self.high_threshold:
+                    if (
+                        corrected
+                        and self._entity_aggregated_score(corrected) >= self.high_threshold
+                    ):
                         corrected_entities.append(corrected)
                         stats["corrected"] += 1
                     else:
@@ -495,7 +512,9 @@ class EntityExtractionAgent(BaseAgent):
         description = e_dict.get("description", "")
         if len(description) > 1000:
             description = description[:1000] + "...[truncated]"
-            logger.debug(f"[{self.name}] Truncated description for {name} from {len(description)} to 1000 chars")
+            logger.debug(
+                f"[{self.name}] Truncated description for {name} from {len(description)} to 1000 chars"
+            )
 
         return KGEntity(
             entity_id=entity_id,

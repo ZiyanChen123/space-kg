@@ -41,7 +41,7 @@ CATEGORY_SCORES: Dict[str, float] = {
     "uncertain": 0.5,
     "maybe_true": 0.75,
     "definitely_true": 1.0,
-    "cannot_comment": 0.5,   # 弃权：按 0.5 计入，但单独统计
+    "cannot_comment": 0.5,  # 弃权：按 0.5 计入，但单独统计
 }
 
 SURPRISE_ELICIT_PROMPT = """Judge whether the statement below is true, using only your own domain
@@ -85,6 +85,7 @@ Output JSON only: {{"judgment": "option"}}
 # Beta 分布与惊奇度
 # ======================================================================
 
+
 @dataclass
 class BetaBelief:
     """一个 Beta 信念分布。"""
@@ -106,7 +107,7 @@ class BetaBelief:
         total = self.alpha + self.beta
         if total <= 0:
             return 0.0
-        return (self.alpha * self.beta) / (total ** 2 * (total + 1))
+        return (self.alpha * self.beta) / (total**2 * (total + 1))
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -123,13 +124,13 @@ class SurpriseResult:
     kind: str = ""
     prior: BetaBelief = field(default_factory=BetaBelief)
     posterior: BetaBelief = field(default_factory=BetaBelief)
-    kl: float = 0.0                    # v1.0 口径（对照）
-    delta_mean: float = 0.0            # |μ_post − μ_prior|
-    delta_max: float = 0.0             # 理论最大可变幅度
-    normalized_surprise: float = 0.0   # delta_mean / delta_max（v1.1 主口径）
-    surprisal: bool = False            # 是否跨过 δ（v1.0 的二值 reward）
-    shifted: bool = False              # 是否发生方向翻转
-    direction: str = ""                # towards_support | towards_refute | none
+    kl: float = 0.0  # v1.0 口径（对照）
+    delta_mean: float = 0.0  # |μ_post − μ_prior|
+    delta_max: float = 0.0  # 理论最大可变幅度
+    normalized_surprise: float = 0.0  # delta_mean / delta_max（v1.1 主口径）
+    surprisal: bool = False  # 是否跨过 δ（v1.0 的二值 reward）
+    shifted: bool = False  # 是否发生方向翻转
+    direction: str = ""  # towards_support | towards_refute | none
     error: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -164,18 +165,22 @@ def beta_kl(posterior: BetaBelief, prior: BetaBelief) -> float:
     if _betaln is None or _digamma is None:  # pragma: no cover
         return 0.0
     try:
-        return max(0.0, float(
-            (_betaln(a0, b0) - _betaln(a1, b1))
-            + (a1 - a0) * _digamma(a1)
-            + (b1 - b0) * _digamma(b1)
-            + (a0 - a1 + b0 - b1) * _digamma(a1 + b1)
-        ))
+        return max(
+            0.0,
+            float(
+                (_betaln(a0, b0) - _betaln(a1, b1))
+                + (a1 - a0) * _digamma(a1)
+                + (b1 - b0) * _digamma(b1)
+                + (a0 - a1 + b0 - b1) * _digamma(a1 + b1)
+            ),
+        )
     except Exception:
         return 0.0
 
 
-def delta_max(N: int, w: float = DEFAULT_EVIDENCE_WEIGHT,
-              alpha: float = 1.0, beta: float = 1.0) -> float:
+def delta_max(
+    N: int, w: float = DEFAULT_EVIDENCE_WEIGHT, alpha: float = 1.0, beta: float = 1.0
+) -> float:
     """理论上界 Δt_max（论文 §Bayesian Surprise）。
 
     S = α+β；d = min(α,β)；t = w·N；在可行域 u ∈ [S, S+N] 上最大化
@@ -198,8 +203,11 @@ def delta_max(N: int, w: float = DEFAULT_EVIDENCE_WEIGHT,
     return max(0.0, t * (u_opt - d) / denom)
 
 
-def belief_from_samples(judgments: Sequence[str], prior_counts: Optional[Dict[str, float]] = None,
-                        mode: str = "categorical") -> BetaBelief:
+def belief_from_samples(
+    judgments: Sequence[str],
+    prior_counts: Optional[Dict[str, float]] = None,
+    mode: str = "categorical",
+) -> BetaBelief:
     """把一次采样的判定序列折算为 Beta 分布。
 
     ``prior_counts`` 是先验阶段的 (k, n)，用于构造后验：
@@ -219,7 +227,7 @@ def belief_from_samples(judgments: Sequence[str], prior_counts: Optional[Dict[st
             if key == "cannot_comment":
                 n_abstain += 1
         else:
-            k += 0.5   # 无法解析时按"不确定"处理
+            k += 0.5  # 无法解析时按"不确定"处理
             n_abstain += 1
 
     kp = float((prior_counts or {}).get("k", 0.0))
@@ -237,6 +245,7 @@ def belief_from_samples(judgments: Sequence[str], prior_counts: Optional[Dict[st
 # ======================================================================
 # 采样器
 # ======================================================================
+
 
 class BayesianSurpriseScorer:
     """用 LLM 采样先验/后验信念计算惊奇度。``temperature`` 用论文的 0.7（温度 0 会让 n
@@ -298,8 +307,14 @@ class BayesianSurpriseScorer:
         except Exception:
             pass
         low = raw.lower()
-        for cat in ("definitely_false", "maybe_false", "uncertain",
-                    "maybe_true", "definitely_true", "cannot_comment"):
+        for cat in (
+            "definitely_false",
+            "maybe_false",
+            "uncertain",
+            "maybe_true",
+            "definitely_true",
+            "cannot_comment",
+        ):
             if cat in low:
                 return cat
         if "true" in low:
@@ -321,15 +336,15 @@ class BayesianSurpriseScorer:
         """采样 n 次判定。``batch=True`` 时合并为一次调用。"""
         if not self.batch:
             prompt = prompt_template.format(**fmt)
-            return list(await asyncio.gather(
-                *[self._sample_once(prompt) for _ in range(self.samples)]
-            ))
+            return list(
+                await asyncio.gather(*[self._sample_once(prompt) for _ in range(self.samples)])
+            )
 
         # 合并调用：要求模型一次给出 n 个独立判断
         batched = (
             prompt_template.format(**fmt)
             + f"\n\nGive {self.samples} independent judgments (do not consult each other). "
-              f'Output JSON only: {{"judgments": ["option 1", ..., "option {self.samples}"]}}'
+            f'Output JSON only: {{"judgments": ["option 1", ..., "option {self.samples}"]}}'
         )
         try:
             llm = self._build_llm()
@@ -345,15 +360,14 @@ class BayesianSurpriseScorer:
             # 反复给出同一判断"的假证据，会假性放大 Beta 分布的浓度。
             logger.debug(
                 "[Surprise] 批量采样只返回 %d/%d 条，退回逐次采样",
-                len(items) if isinstance(items, list) else 0, self.samples,
+                len(items) if isinstance(items, list) else 0,
+                self.samples,
             )
         except Exception as exc:
             logger.debug("[Surprise] 批量采样失败，退回逐次采样: %s", exc)
         # 退化：逐次采样
         prompt = prompt_template.format(**fmt)
-        return list(await asyncio.gather(
-            *[self._sample_once(prompt) for _ in range(self.samples)]
-        ))
+        return list(await asyncio.gather(*[self._sample_once(prompt) for _ in range(self.samples)]))
 
     # ------------------------------------------------------------------
     async def score(
@@ -382,7 +396,8 @@ class BayesianSurpriseScorer:
         ev = (evidence_text or "(the generator had no material)")[: self.max_evidence_chars]
         post_judgments = await self._sample_many(
             update_prompt,
-            statement=stmt, evidence=ev,
+            statement=stmt,
+            evidence=ev,
         )
         posterior = belief_from_samples(
             post_judgments,
@@ -397,11 +412,12 @@ class BayesianSurpriseScorer:
         # N 取**单阶段**采样次数：prior.alpha/beta 已折进先验阶段的抽样，再加会重复计算。
         result.delta_max = delta_max(
             posterior.n_samples,
-            self.evidence_weight, prior.alpha, prior.beta,
+            self.evidence_weight,
+            prior.alpha,
+            prior.beta,
         )
         result.normalized_surprise = (
-            min(1.0, result.delta_mean / result.delta_max)
-            if result.delta_max > 0 else 0.0
+            min(1.0, result.delta_mean / result.delta_max) if result.delta_max > 0 else 0.0
         )
 
         # v1.0 的二值 surprisal：先验与后验均值落在 δ 两侧
@@ -422,8 +438,12 @@ class BayesianSurpriseScorer:
         """汇总一组惊奇度结果。"""
         n = len(results)
         if not n:
-            return {"n": 0, "mean_normalized_surprise": None,
-                    "mean_kl": None, "surprisal_rate": None}
+            return {
+                "n": 0,
+                "mean_normalized_surprise": None,
+                "mean_kl": None,
+                "surprisal_rate": None,
+            }
         surprises = [r.normalized_surprise for r in results]
         kls = [r.kl for r in results]
         dirs: Dict[str, int] = {}
@@ -447,6 +467,7 @@ class BayesianSurpriseScorer:
 # 单一惊奇度（供推理主流程与评测脚本共用）
 # ======================================================================
 
+
 async def compute_context_surprise(
     scorer: "BayesianSurpriseScorer",
     statements: Sequence[str],
@@ -462,8 +483,7 @@ async def compute_context_surprise(
     items = [str(s).strip() for s in (statements or []) if str(s).strip()]
     items = items[:max_assertions]
     if not items:
-        return {"n": 0, "mean_normalized_surprise": None, "items": [],
-                "note": "没有可用的断言"}
+        return {"n": 0, "mean_normalized_surprise": None, "items": [], "note": "没有可用的断言"}
 
     # 没有材料时这个指标**无定义**：后验与先验看到的是同一组信息，两者之间的差异
     # 只能来自提示框架与采样噪声，不是证据引起的信念更新。``score`` 里那句
@@ -471,8 +491,12 @@ async def compute_context_surprise(
     # 所以这里直接判为不适用，让上游把该题记成空值（表里呈现为 N/A），
     # 而不是编出一个看起来像测量结果的数字。
     if not str(material or "").strip():
-        return {"n": 0, "mean_normalized_surprise": None, "items": [],
-                "note": "没有可供条件化的材料，贝叶斯惊奇度不适用"}
+        return {
+            "n": 0,
+            "mean_normalized_surprise": None,
+            "items": [],
+            "note": "没有可供条件化的材料，贝叶斯惊奇度不适用",
+        }
 
     sem = asyncio.Semaphore(max(1, concurrency))
 
@@ -480,7 +504,9 @@ async def compute_context_surprise(
         async with sem:
             try:
                 return await scorer.score(
-                    statement=stmt, evidence_text=material, context=question,
+                    statement=stmt,
+                    evidence_text=material,
+                    context=question,
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.warning("[Surprise] 上下文惊奇度计算失败: %s", exc)
@@ -488,8 +514,7 @@ async def compute_context_surprise(
 
     results = [r for r in await asyncio.gather(*[_one(s) for s in items]) if r is not None]
     if not results:
-        return {"n": 0, "mean_normalized_surprise": None, "items": [],
-                "note": "全部断言计算失败"}
+        return {"n": 0, "mean_normalized_surprise": None, "items": [], "note": "全部断言计算失败"}
     summary = dict(BayesianSurpriseScorer.summarize(results))
     summary["items"] = [r.to_dict() for r in results][:40]
     return summary

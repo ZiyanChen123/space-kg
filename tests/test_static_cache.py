@@ -48,11 +48,15 @@ def main() -> int:
     c.check("首页确实引用了静态资源（否则这条测试是空转）", len(refs) >= 3, refs)
     unversioned = [f for f, v in refs if not v]
     c.check("每个 js/css 引用都带 ?v= 内容版本号", not unversioned, unversioned)
-    c.check("版本号是内容派生的（mtime+size 十六进制）",
-            all(re.fullmatch(r"[0-9a-f]+", v) for _, v in refs), refs)
+    c.check(
+        "版本号是内容派生的（mtime+size 十六进制）",
+        all(re.fullmatch(r"[0-9a-f]+", v) for _, v in refs),
+        refs,
+    )
 
     # 版本号必须跟着文件内容变：改一个字节就应该换一个版本号
     import web.server as s
+
     idx = s.STATIC_DIR / "app.js"
     v1 = s._asset_version(idx)
     c.check("_asset_version 对同一文件稳定", s._asset_version(idx) == v1, v1)
@@ -70,21 +74,20 @@ def main() -> int:
 
     # 带 ?v= 的请求也要能正常取到（StaticFiles 会忽略 query）
     rr = client.get(f"/static/app.js?v={v1}")
-    c.check("带 ?v= 的静态资源仍返回 200 且内容一致",
-            rr.status_code == 200 and rr.text == idx.read_text(encoding="utf-8"),
-            rr.status_code)
+    c.check(
+        "带 ?v= 的静态资源仍返回 200 且内容一致",
+        rr.status_code == 200 and rr.text == idx.read_text(encoding="utf-8"),
+        rr.status_code,
+    )
 
     # ---- 3) 前端必须真的用了 pretty.js 且监听器齐全 -----------------------
     # 这三条是"旧子资源"事故的直接症状，顺手一起锁
     app_js = idx.read_text(encoding="utf-8")
-    c.check("app.js 调用了 pretty（否则实体名会露出 $ 和反斜杠）",
-            "esc(pretty(e.name))" in app_js)
-    c.check("app.js 注册了 #jobs-clear 的监听器",
-            "$('#jobs-clear').addEventListener" in app_js)
+    c.check("app.js 调用了 pretty（否则实体名会露出 $ 和反斜杠）", "esc(pretty(e.name))" in app_js)
+    c.check("app.js 注册了 #jobs-clear 的监听器", "$('#jobs-clear').addEventListener" in app_js)
     css = (s.STATIC_DIR / "style.css").read_text(encoding="utf-8")
     c.check("style.css 有 th.num（否则表头与数据左右错开）", "th.num" in css)
-    c.check("index.html 引入了 pretty.js",
-            "/static/pretty.js" in html)
+    c.check("index.html 引入了 pretty.js", "/static/pretty.js" in html)
 
     return c.report()
 

@@ -37,7 +37,7 @@ class BinaryRelationModel(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    @field_validator('source_type', 'target_type')
+    @field_validator("source_type", "target_type")
     @classmethod
     def validate_type(cls, v: str) -> str:
         v = (v or "").upper().strip()
@@ -52,7 +52,7 @@ class HyperEdgeEntityModel(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    @field_validator('type')
+    @field_validator("type")
     @classmethod
     def validate_type(cls, v: str) -> str:
         v = (v or "").upper().strip()
@@ -79,6 +79,7 @@ class HyperEdgeModel(BaseModel):
 #      response_format）；
 #   2) 整体解析失败时用括号配平抠出已闭合的数组元素（抢救）；
 #   3) 无论哪条路径都按内容去重，循环产生的重复会塌缩回一条。
+
 
 def _content_to_text(resp: Any) -> str:
     """把 AIMessage.content 统一成字符串（可能是 str，也可能是 block 列表）。"""
@@ -143,7 +144,7 @@ def iterate_complete_array_items(raw: str, key: str) -> List[Dict[str, Any]]:
                 depth -= 1
                 if depth == 0 and obj_start >= 0:
                     try:
-                        obj = json.loads(raw[obj_start:i + 1])
+                        obj = json.loads(raw[obj_start : i + 1])
                     except Exception:
                         obj = None
                     if isinstance(obj, dict):
@@ -170,7 +171,8 @@ def _coerce_record(item: Dict[str, Any], model_cls) -> Optional[Dict[str, Any]]:
         sub_fields = set(HyperEdgeEntityModel.model_fields.keys())
         clean["entities"] = [
             {k2: v2 for k2, v2 in e.items() if k2 in sub_fields}
-            for e in clean["entities"] if isinstance(e, dict)
+            for e in clean["entities"]
+            if isinstance(e, dict)
         ]
     try:
         return model_cls(**clean).model_dump()
@@ -180,16 +182,17 @@ def _coerce_record(item: Dict[str, Any], model_cls) -> Optional[Dict[str, Any]]:
 
 def _dedup_signature(item: Dict[str, Any], kind: str) -> str:
     if kind == "binary":
-        return "|".join(str(item.get(k, "")).strip().lower()
-                        for k in ("source", "relation", "target"))
+        return "|".join(
+            str(item.get(k, "")).strip().lower() for k in ("source", "relation", "target")
+        )
     ents = item.get("entities") or []
-    names = sorted(str(e.get("name", "")).strip().lower()
-                   for e in ents if isinstance(e, dict))
+    names = sorted(str(e.get("name", "")).strip().lower() for e in ents if isinstance(e, dict))
     return "|".join(names) + "##" + str(item.get("description", "")).strip().lower()
 
 
-def parse_relation_records(text: str, key: str, model_cls,
-                           kind: str) -> Tuple[List[Dict[str, Any]], str]:
+def parse_relation_records(
+    text: str, key: str, model_cls, kind: str
+) -> Tuple[List[Dict[str, Any]], str]:
     """解析模型输出 -> (records, status)。
 
     status: ok / deduped / salvaged / empty / broken
@@ -247,8 +250,7 @@ LOOP_GUARD_MIN_UNIQUE_RATIO = 0.5
 class _RelationLoopGuard:
     """增量扫描模型输出，发现复读就返回 True 让调用方断开。"""
 
-    def __init__(self, key: str, kind: str, model_cls,
-                 repeat_limit: int = LOOP_GUARD_REPEAT_LIMIT):
+    def __init__(self, key: str, kind: str, model_cls, repeat_limit: int = LOOP_GUARD_REPEAT_LIMIT):
         self._key = key
         self._kind = kind
         self._model_cls = model_cls
@@ -302,7 +304,7 @@ class _RelationLoopGuard:
                 if self._depth > 0:
                     self._depth -= 1
                     if self._depth == 0 and self._obj_start >= 0:
-                        self._on_item(buf[self._obj_start:self._pos + 1])
+                        self._on_item(buf[self._obj_start : self._pos + 1])
                         self._obj_start = -1
                         if self.tripped:
                             self._pos += 1
@@ -333,18 +335,24 @@ class _RelationLoopGuard:
             ratio = len(self._counts) / self._total
             if ratio < LOOP_GUARD_MIN_UNIQUE_RATIO:
                 self.tripped = True
-                self.reason = (f"{self._total} 条里只有 {len(self._counts)} 条不重复"
-                               f"（去重率 {ratio:.0%}）")
+                self.reason = (
+                    f"{self._total} 条里只有 {len(self._counts)} 条不重复（去重率 {ratio:.0%}）"
+                )
 
 
-async def stream_relation_records(llm, messages, key: str, model_cls, kind: str,
-                                  timeout: float, chunk_index: int = -1,
-                                  guard_enabled: bool = True,
-                                  repeat_limit: int = LOOP_GUARD_REPEAT_LIMIT
-                                  ) -> Tuple[List[Dict[str, Any]], str, bool]:
+async def stream_relation_records(
+    llm,
+    messages,
+    key: str,
+    model_cls,
+    kind: str,
+    timeout: float,
+    chunk_index: int = -1,
+    guard_enabled: bool = True,
+    repeat_limit: int = LOOP_GUARD_REPEAT_LIMIT,
+) -> Tuple[List[Dict[str, Any]], str, bool]:
     """流式调用 + 跑飞守卫 + 抢救，返回 (records, status, tripped)。"""
-    guard = (_RelationLoopGuard(key, kind, model_cls, repeat_limit)
-             if guard_enabled else None)
+    guard = _RelationLoopGuard(key, kind, model_cls, repeat_limit) if guard_enabled else None
     pieces: List[str] = []
     tripped = False
 
@@ -366,11 +374,13 @@ async def stream_relation_records(llm, messages, key: str, model_cls, kind: str,
     if tripped:
         logger.warning(
             f"[Chunk {chunk_index}] 关系抽取跑飞（{guard.reason}），已在 {len(raw)} 字符处中断；"
-            f"用已生成的部分取出 {len(records)} 条（已去重）")
+            f"用已生成的部分取出 {len(records)} 条（已去重）"
+        )
     elif status in ("salvaged", "broken"):
         logger.warning(
             f"[Chunk {chunk_index}] 输出被截断（{status}），"
-            f"从残片抢救出 {len(records)} 条（已按内容去重）")
+            f"从残片抢救出 {len(records)} 条（已按内容去重）"
+        )
     return records, status, tripped
 
 
@@ -384,23 +394,30 @@ def _load_relation_config():
         "chunk_timeout": rel_cfg.get("chunk_timeout", 300.0),
         "max_entities_in_context": rel_cfg.get("max_entities_in_context", 80),
         "loop_guard": rel_cfg.get("loop_guard", True),
-        "loop_guard_repeat_limit": rel_cfg.get("loop_guard_repeat_limit",
-                                                LOOP_GUARD_REPEAT_LIMIT),
+        "loop_guard_repeat_limit": rel_cfg.get("loop_guard_repeat_limit", LOOP_GUARD_REPEAT_LIMIT),
     }
 
 
-def build_binary_prompt(text: str, entities: List[Dict], feedback_context: str = "",
-                        diagnosis: str = "", max_entities: int = 80) -> str:
-    entity_list = "\n".join([
-        f"  - {e['name']} ({e.get('type', 'Unknown')})"
-        for e in entities[:max_entities]
-    ])
+def build_binary_prompt(
+    text: str,
+    entities: List[Dict],
+    feedback_context: str = "",
+    diagnosis: str = "",
+    max_entities: int = 80,
+) -> str:
+    entity_list = "\n".join(
+        [f"  - {e['name']} ({e.get('type', 'Unknown')})" for e in entities[:max_entities]]
+    )
 
     feedback_section = f"\nFEEDBACK:\n{feedback_context}\n" if feedback_context else ""
-    diagnosis_section = f"\n## DIAGNOSIS FROM PREVIOUS EXTRACTION\n{diagnosis}\nPlease address these issues in your re-extraction.\n" if diagnosis else ""
+    diagnosis_section = (
+        f"\n## DIAGNOSIS FROM PREVIOUS EXTRACTION\n{diagnosis}\nPlease address these issues in your re-extraction.\n"
+        if diagnosis
+        else ""
+    )
 
     annotation_note = ""
-    if '@[' in text:
+    if "@[" in text:
         annotation_note = (
             "\nNOTE: In the TEXT, entities are annotated with the format @[TYPE]$name$. "
             "Use the name inside the markers as the source/target entity name. "
@@ -490,18 +507,26 @@ Rules:
 - Do NOT include explanations, markdown, or any text outside the JSON object"""
 
 
-def build_hyperedge_prompt(text: str, entities: List[Dict], feedback_context: str = "",
-                           diagnosis: str = "", max_entities: int = 80) -> str:
-    entity_list = "\n".join([
-        f"  - {e['name']} ({e.get('type', 'Unknown')})"
-        for e in entities[:max_entities]
-    ])
+def build_hyperedge_prompt(
+    text: str,
+    entities: List[Dict],
+    feedback_context: str = "",
+    diagnosis: str = "",
+    max_entities: int = 80,
+) -> str:
+    entity_list = "\n".join(
+        [f"  - {e['name']} ({e.get('type', 'Unknown')})" for e in entities[:max_entities]]
+    )
 
     feedback_section = f"\nFEEDBACK:\n{feedback_context}\n" if feedback_context else ""
-    diagnosis_section = f"\n## DIAGNOSIS FROM PREVIOUS EXTRACTION\n{diagnosis}\nPlease address these issues in your re-extraction.\n" if diagnosis else ""
+    diagnosis_section = (
+        f"\n## DIAGNOSIS FROM PREVIOUS EXTRACTION\n{diagnosis}\nPlease address these issues in your re-extraction.\n"
+        if diagnosis
+        else ""
+    )
 
     annotation_note = ""
-    if '@[' in text:
+    if "@[" in text:
         annotation_note = (
             "\nNote: in the text, entities are annotated as @[TYPE]$name$. Use the name "
             "inside the markers as the entity name. Do not put the @[...] markers or the "
@@ -586,12 +611,15 @@ async def extract_relations_from_chunk(
     #: 候选实体数决定候选实体对的数量（n 个实体 → n(n-1) 对），直接影响模型会不会"穷举式"过度生成。
     max_entities = int(config.get("max_entities_in_context", 80) or 80)
     loop_guard = bool(config.get("loop_guard", True))
-    loop_guard_repeat_limit = int(config.get("loop_guard_repeat_limit",
-                                             LOOP_GUARD_REPEAT_LIMIT) or LOOP_GUARD_REPEAT_LIMIT)
-    binary_prompt = build_binary_prompt(chunk_text, entities, feedback_context, diagnosis,
-                                        max_entities=max_entities)
-    hyper_prompt = build_hyperedge_prompt(chunk_text, entities, feedback_context, diagnosis,
-                                         max_entities=max_entities)
+    loop_guard_repeat_limit = int(
+        config.get("loop_guard_repeat_limit", LOOP_GUARD_REPEAT_LIMIT) or LOOP_GUARD_REPEAT_LIMIT
+    )
+    binary_prompt = build_binary_prompt(
+        chunk_text, entities, feedback_context, diagnosis, max_entities=max_entities
+    )
+    hyper_prompt = build_hyperedge_prompt(
+        chunk_text, entities, feedback_context, diagnosis, max_entities=max_entities
+    )
 
     async def call_binary():
         # 单次调用即可：重试策略归 RelationExtractionAgent.extract_one 管，传输层错误由
@@ -601,27 +629,43 @@ async def extract_relations_from_chunk(
         # 撞上上下文上限时直接抛 LengthFinishReasonError，原始文本拿不回来。
         records, status, tripped = await stream_relation_records(
             llm_binary,
-            [SystemMessage(content="Relation extraction expert."),
-             HumanMessage(content=binary_prompt)],
-            "relations", BinaryRelationModel, "binary",
-            timeout=timeout, chunk_index=chunk_index,
-            guard_enabled=loop_guard, repeat_limit=loop_guard_repeat_limit,
+            [
+                SystemMessage(content="Relation extraction expert."),
+                HumanMessage(content=binary_prompt),
+            ],
+            "relations",
+            BinaryRelationModel,
+            "binary",
+            timeout=timeout,
+            chunk_index=chunk_index,
+            guard_enabled=loop_guard,
+            repeat_limit=loop_guard_repeat_limit,
         )
         if not tripped and status not in ("salvaged", "broken"):
-            logger.debug(f"[Chunk {chunk_index}] Binary extraction returned {len(records)} relations ({status})")
+            logger.debug(
+                f"[Chunk {chunk_index}] Binary extraction returned {len(records)} relations ({status})"
+            )
         return records
 
     async def call_hyper():
         records, status, tripped = await stream_relation_records(
             llm_hyper,
-            [SystemMessage(content="Relation extraction expert."),
-             HumanMessage(content=hyper_prompt)],
-            "hyperedges", HyperEdgeModel, "hyper",
-            timeout=timeout, chunk_index=chunk_index,
-            guard_enabled=loop_guard, repeat_limit=loop_guard_repeat_limit,
+            [
+                SystemMessage(content="Relation extraction expert."),
+                HumanMessage(content=hyper_prompt),
+            ],
+            "hyperedges",
+            HyperEdgeModel,
+            "hyper",
+            timeout=timeout,
+            chunk_index=chunk_index,
+            guard_enabled=loop_guard,
+            repeat_limit=loop_guard_repeat_limit,
         )
         if not tripped and status not in ("salvaged", "broken"):
-            logger.debug(f"[Chunk {chunk_index}] Hyperedge extraction returned {len(records)} hyperedges ({status})")
+            logger.debug(
+                f"[Chunk {chunk_index}] Hyperedge extraction returned {len(records)} hyperedges ({status})"
+            )
         return records
 
     results = await asyncio.gather(call_binary(), call_hyper(), return_exceptions=True)
@@ -632,16 +676,19 @@ async def extract_relations_from_chunk(
     hyper_failed = isinstance(hyperedges, BaseException)
     if binary_failed and hyper_failed:
         raise RuntimeError(
-            f"binary/hyper relation extraction failed: {binary_relations} / {hyperedges}")
+            f"binary/hyper relation extraction failed: {binary_relations} / {hyperedges}"
+        )
     if binary_failed:
         logger.warning(
             f"[Chunk {chunk_index}] 二分关系抽取失败，保留已抽到的 {len(hyperedges)} 条超边: "
-            f"{binary_relations}")
+            f"{binary_relations}"
+        )
         binary_relations = []
     if hyper_failed:
         logger.warning(
             f"[Chunk {chunk_index}] 超边抽取失败，保留已抽到的 {len(binary_relations)} 条二分关系: "
-            f"{hyperedges}")
+            f"{hyperedges}"
+        )
         hyperedges = []
 
     for r in binary_relations:
@@ -668,14 +715,16 @@ def filter_binary_relations(relations: List[Dict], entities: List[Dict]) -> List
     dropped_low_confidence = 0
     dropped_invalid = 0
     dropped_endpoint = 0
-    for r in (relations or []):
+    for r in relations or []:
         if r is None:
             continue
 
         if r.get("confidence", 0) < MIN_CONFIDENCE:
             dropped += 1
             dropped_low_confidence += 1
-            logger.debug(f"Filtered relation due to low confidence: {r.get('confidence', 0):.2f} < {MIN_CONFIDENCE}")
+            logger.debug(
+                f"Filtered relation due to low confidence: {r.get('confidence', 0):.2f} < {MIN_CONFIDENCE}"
+            )
             continue
 
         source = r.get("source", "").strip()
@@ -690,7 +739,9 @@ def filter_binary_relations(relations: List[Dict], entities: List[Dict]) -> List
         else:
             dropped += 1
             dropped_endpoint += 1
-            logger.debug(f"Filtered relation: {source} --[{r.get('relation')}]--> {target} (source/target not in entity list)")
+            logger.debug(
+                f"Filtered relation: {source} --[{r.get('relation')}]--> {target} (source/target not in entity list)"
+            )
 
     if dropped > 0:
         logger.debug(
@@ -713,14 +764,16 @@ def filter_hyperedges(hyperedges: List[Dict], entities: List[Dict]) -> List[Dict
     dropped_low_confidence = 0
     dropped_invalid = 0
     dropped_endpoint = 0
-    for h in (hyperedges or []):
+    for h in hyperedges or []:
         if h is None:
             continue
 
         if h.get("confidence", 0) < MIN_CONFIDENCE:
             dropped += 1
             dropped_low_confidence += 1
-            logger.debug(f"Filtered hyperedge due to low confidence: {h.get('confidence', 0):.2f} < {MIN_CONFIDENCE}")
+            logger.debug(
+                f"Filtered hyperedge due to low confidence: {h.get('confidence', 0):.2f} < {MIN_CONFIDENCE}"
+            )
             continue
 
         raw = h.get("entities", [])
@@ -744,7 +797,8 @@ def filter_hyperedges(hyperedges: List[Dict], entities: List[Dict]) -> List[Dict
             dropped_endpoint += 1
             logger.debug(
                 f"Filtered hyperedge: {raw} (only {len(matched)}/{len(raw)} entities "
-                f"in list, {unmatched} outside the chunk entity table)")
+                f"in list, {unmatched} outside the chunk entity table)"
+            )
     if dropped > 0:
         logger.debug(
             f"filter_hyperedges: kept {len(filtered)}/{len(hyperedges)} (dropped {dropped}: "
@@ -754,13 +808,15 @@ def filter_hyperedges(hyperedges: List[Dict], entities: List[Dict]) -> List[Dict
     return filtered
 
 
-def to_binary_relations(dicts: List[Dict], source_file: str = None, agent_name: str = "RelationExtractionAgent") -> List[BinaryRelation]:
+def to_binary_relations(
+    dicts: List[Dict], source_file: str = None, agent_name: str = "RelationExtractionAgent"
+) -> List[BinaryRelation]:
     seen = set()
     results = []
-    for d in (dicts or []):
+    for d in dicts or []:
         if d is None:
             continue
-        key = f"{d.get('source','').lower()}__{d.get('relation','').lower()}__{d.get('target','').lower()}"
+        key = f"{d.get('source', '').lower()}__{d.get('relation', '').lower()}__{d.get('target', '').lower()}"
         if key in seen:
             continue
         seen.add(key)
@@ -770,31 +826,37 @@ def to_binary_relations(dicts: List[Dict], source_file: str = None, agent_name: 
         has_rel = d.get("relevance") is not None
         chunk_id = d.get("chunk_index", -1)
 
-        results.append(BinaryRelation(
-            head=d.get("source", ""),
-            relation=d.get("relation", ""),
-            tail=d.get("target", ""),
-            confidence=d.get("confidence", 0.0) if has_conf else 0.0,
-            clarity=d.get("clarity", 0.0) if has_clar else 0.0,
-            relevance=d.get("relevance", 0.0) if has_rel else 0.0,
-            source=agent_name,
-            evidence_sentence=d.get("evidence_sentence", ""),
-            head_type=d.get("source_type", "Other"),
-            tail_type=d.get("target_type", "Other"),
-            has_confidence=has_conf,
-            has_clarity=has_clar,
-            has_relevance=has_rel,
-            properties={"score_source": "llm" if (has_conf and has_clar and has_rel) else "partial"},
-            source_file=source_file,
-            source_chunk_ids=[chunk_id] if chunk_id >= 0 else [],
-        ))
+        results.append(
+            BinaryRelation(
+                head=d.get("source", ""),
+                relation=d.get("relation", ""),
+                tail=d.get("target", ""),
+                confidence=d.get("confidence", 0.0) if has_conf else 0.0,
+                clarity=d.get("clarity", 0.0) if has_clar else 0.0,
+                relevance=d.get("relevance", 0.0) if has_rel else 0.0,
+                source=agent_name,
+                evidence_sentence=d.get("evidence_sentence", ""),
+                head_type=d.get("source_type", "Other"),
+                tail_type=d.get("target_type", "Other"),
+                has_confidence=has_conf,
+                has_clarity=has_clar,
+                has_relevance=has_rel,
+                properties={
+                    "score_source": "llm" if (has_conf and has_clar and has_rel) else "partial"
+                },
+                source_file=source_file,
+                source_chunk_ids=[chunk_id] if chunk_id >= 0 else [],
+            )
+        )
     return results
 
 
-def to_hyperedges(dicts: List[Dict], source_file: str = None, agent_name: str = "RelationExtractionAgent") -> List[Hyperedge]:
+def to_hyperedges(
+    dicts: List[Dict], source_file: str = None, agent_name: str = "RelationExtractionAgent"
+) -> List[Hyperedge]:
     seen = set()
     results = []
-    for d in (dicts or []):
+    for d in dicts or []:
         if d is None:
             continue
         entities = d.get("entities", [])
@@ -813,27 +875,30 @@ def to_hyperedges(dicts: List[Dict], source_file: str = None, agent_name: str = 
         has_rel = d.get("relevance") is not None
         chunk_id = d.get("chunk_index", -1)
 
-        results.append(Hyperedge(
-            entities=names,
-            entity_types=types,
-            description=d.get("description", ""),
-            confidence=d.get("confidence", 0.0) if has_conf else 0.0,
-            clarity=d.get("clarity", 0.0) if has_clar else 0.0,
-            relevance=d.get("relevance", 0.0) if has_rel else 0.0,
-            source=agent_name,
-            evidence_sentence=d.get("evidence_sentence", ""),
-            has_confidence=has_conf,
-            has_clarity=has_clar,
-            has_relevance=has_rel,
-            properties={"score_source": "llm" if (has_conf and has_clar and has_rel) else "partial"},
-            source_file=source_file,
-            source_chunk_ids=[chunk_id] if chunk_id >= 0 else [],
-        ))
+        results.append(
+            Hyperedge(
+                entities=names,
+                entity_types=types,
+                description=d.get("description", ""),
+                confidence=d.get("confidence", 0.0) if has_conf else 0.0,
+                clarity=d.get("clarity", 0.0) if has_clar else 0.0,
+                relevance=d.get("relevance", 0.0) if has_rel else 0.0,
+                source=agent_name,
+                evidence_sentence=d.get("evidence_sentence", ""),
+                has_confidence=has_conf,
+                has_clarity=has_clar,
+                has_relevance=has_rel,
+                properties={
+                    "score_source": "llm" if (has_conf and has_clar and has_rel) else "partial"
+                },
+                source_file=source_file,
+                source_chunk_ids=[chunk_id] if chunk_id >= 0 else [],
+            )
+        )
     return results
 
 
 class RelationExtractionAgent(BaseAgent):
-
     def __init__(self, llm_factory, config: Dict[str, Any]):
         super().__init__(llm_factory, config, name="RelationExtractionAgent")
         cfg = PipelineConfig()
@@ -841,7 +906,9 @@ class RelationExtractionAgent(BaseAgent):
         self.temperature = config.get("temperature", rel_cfg.get("temperature", 0.0))
         self.chunk_timeout = config.get("chunk_timeout", rel_cfg.get("chunk_timeout", 300.0))
         self.max_chunks = config.get("max_chunks", rel_cfg.get("max_chunks", 30))
-        self.max_concurrent_chunks = config.get("max_concurrent_chunks", rel_cfg.get("max_concurrent_chunks", 4))
+        self.max_concurrent_chunks = config.get(
+            "max_concurrent_chunks", rel_cfg.get("max_concurrent_chunks", 4)
+        )
         self.max_retries_per_chunk = config.get("max_retries_per_chunk", 3)
         self.quality_threshold = config.get("chunk_quality_threshold", 0.5)
         self._feedback_context = ""
@@ -906,11 +973,13 @@ class RelationExtractionAgent(BaseAgent):
         if target_chunk_ids is not None:
             text_sources = [s for s in text_sources if s.get("chunk_index", -1) in target_chunk_ids]
             if not text_sources:
-                logger.info(f"[{self.name}] No chunks to process for target_chunk_ids={target_chunk_ids}")
+                logger.info(
+                    f"[{self.name}] No chunks to process for target_chunk_ids={target_chunk_ids}"
+                )
                 return io
 
         if len(text_sources) > self.max_chunks:
-            text_sources = text_sources[:self.max_chunks]
+            text_sources = text_sources[: self.max_chunks]
 
         all_binary, all_hyper = [], []
 
@@ -918,17 +987,19 @@ class RelationExtractionAgent(BaseAgent):
             entity_dicts = []
             for e in chunk_entities:
                 if isinstance(e, KGEntity):
-                    entity_dicts.append({
-                        "name": e.name,
-                        "type": e.entity_type,
-                        "description": e.description,
-                        "properties": e.properties,
-                        "confidence": e.quality.confidence,
-                        "clarity": e.quality.clarity,
-                        "relevance": e.quality.relevance,
-                        "original_names": e.original_names,
-                        "normalized_name": e.normalized_name,
-                    })
+                    entity_dicts.append(
+                        {
+                            "name": e.name,
+                            "type": e.entity_type,
+                            "description": e.description,
+                            "properties": e.properties,
+                            "confidence": e.quality.confidence,
+                            "clarity": e.quality.clarity,
+                            "relevance": e.quality.relevance,
+                            "original_names": e.original_names,
+                            "normalized_name": e.normalized_name,
+                        }
+                    )
                 elif isinstance(e, dict):
                     entity_dicts.append(e)
             return entity_dicts
@@ -942,13 +1013,17 @@ class RelationExtractionAgent(BaseAgent):
                 chunk_idx = -1
 
             if not content or len(content) < 30:
-                logger.debug(f"[{self.name}] Chunk {chunk_idx}: content too short ({len(content)} chars)")
+                logger.debug(
+                    f"[{self.name}] Chunk {chunk_idx}: content too short ({len(content)} chars)"
+                )
                 self._debug_stats["chunks_skipped_short"] += 1
                 return [], [], 0, 0, False
 
             chunk_entities = chunk_entity_map.get(chunk_idx, [])
             if len(chunk_entities) < 3:
-                logger.debug(f"[{self.name}] Chunk {chunk_idx}: only {len(chunk_entities)} entities (<3)")
+                logger.debug(
+                    f"[{self.name}] Chunk {chunk_idx}: only {len(chunk_entities)} entities (<3)"
+                )
                 self._debug_stats["chunks_skipped_entities"] += 1
                 return [], [], 0, 0, False
 
@@ -959,7 +1034,9 @@ class RelationExtractionAgent(BaseAgent):
             for attempt in range(self.max_retries_per_chunk):
                 try:
                     binary, hyper = await extract_relations_from_chunk(
-                        reannotated_text, entity_dicts, self.llm_factory,
+                        reannotated_text,
+                        entity_dicts,
+                        self.llm_factory,
                         feedback_context=self._feedback_context,
                         diagnosis=self._diagnosis,
                         temperature=self.temperature,
@@ -983,19 +1060,26 @@ class RelationExtractionAgent(BaseAgent):
                         all_rels = filtered_binary + filtered_hyper
                         if all_rels:
                             avg_conf = sum(r.get("confidence", 0) for r in all_rels) / len(all_rels)
-                            if avg_conf < self.quality_threshold and attempt < self.max_retries_per_chunk - 1:
+                            if (
+                                avg_conf < self.quality_threshold
+                                and attempt < self.max_retries_per_chunk - 1
+                            ):
                                 await asyncio.sleep(2 ** (attempt + 1))
                                 continue
 
                     return filtered_binary, filtered_hyper, raw_binary_count, raw_hyper_count, True
 
                 except Exception as e:
-                    logger.error(f"[{self.name}] Chunk {chunk_idx} attempt {attempt+1} failed: {type(e).__name__}: {e}")
+                    logger.error(
+                        f"[{self.name}] Chunk {chunk_idx} attempt {attempt + 1} failed: {type(e).__name__}: {e}"
+                    )
                     if attempt < self.max_retries_per_chunk - 1:
                         await asyncio.sleep(2 ** (attempt + 1))
                     else:
                         self._debug_stats["chunks_failed"] += 1
-                        logger.error(f"[{self.name}] Chunk {chunk_idx} failed after {self.max_retries_per_chunk} attempts")
+                        logger.error(
+                            f"[{self.name}] Chunk {chunk_idx} failed after {self.max_retries_per_chunk} attempts"
+                        )
                         return [], [], 0, 0, False
 
             return [], [], 0, 0, False
@@ -1013,9 +1097,7 @@ class RelationExtractionAgent(BaseAgent):
                 pbar.update(1)
             return result[0], result[1]
 
-        results = await asyncio.gather(
-            *(worker(s) for s in text_sources), return_exceptions=True
-        )
+        results = await asyncio.gather(*(worker(s) for s in text_sources), return_exceptions=True)
         if pbar is not None:
             pbar.close()
 
@@ -1030,11 +1112,11 @@ class RelationExtractionAgent(BaseAgent):
 
         if target_chunk_ids is not None:
             existing_binary = []
-            for b in (io.final_binary or io.aligned_binary or io.binary_relations):
+            for b in io.final_binary or io.aligned_binary or io.binary_relations:
                 if not any(cid in target_chunk_ids for cid in _chunk_ids_of(b)):
                     existing_binary.append(b)
             existing_hyper = []
-            for h in (io.final_hyperedges or io.aligned_hyperedges or io.hyperedges):
+            for h in io.final_hyperedges or io.aligned_hyperedges or io.hyperedges:
                 if not any(cid in target_chunk_ids for cid in _chunk_ids_of(h)):
                     existing_hyper.append(h)
 

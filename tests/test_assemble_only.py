@@ -85,11 +85,16 @@ def check_embedding_guard(c: Checker) -> None:
     except RuntimeError:
         raised = True
     c.check("嵌入未启用时抛错（不静默降级）", raised)
-    c.check("护栏在源码里显式说明禁止静默降级", "静默降级" in DedupAgent.assert_embeddings_ready.__doc__)
+    c.check(
+        "护栏在源码里显式说明禁止静默降级", "静默降级" in DedupAgent.assert_embeddings_ready.__doc__
+    )
 
 
 def check_version_stamp(c: Checker) -> None:
-    c.check("PIPELINE_VERSION 是非空字符串", isinstance(PIPELINE_VERSION, str) and bool(PIPELINE_VERSION.strip()))
+    c.check(
+        "PIPELINE_VERSION 是非空字符串",
+        isinstance(PIPELINE_VERSION, str) and bool(PIPELINE_VERSION.strip()),
+    )
     src = (ROOT / "agent" / "orchestrator.py").read_text(encoding="utf-8")
     c.check("全局图写入 pipeline_version", "pipeline_version" in src)
     c.check("全局图写入 built_at", "built_at" in src)

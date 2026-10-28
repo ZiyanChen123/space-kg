@@ -101,12 +101,14 @@ class RCATools:
             if key in seen_pairs:
                 continue
             seen_pairs.add(key)
-            flat.append({
-                "relation": rel,
-                "neighbor": nb,
-                "direction": "out",
-                "confidence": float(r.get("confidence", 0.5) or 0.5),
-            })
+            flat.append(
+                {
+                    "relation": rel,
+                    "neighbor": nb,
+                    "direction": "out",
+                    "confidence": float(r.get("confidence", 0.5) or 0.5),
+                }
+            )
         for r in self.kg.get_relations_to(name):
             rel = r.get("relation", "")
             nb = r.get("head", "")
@@ -116,12 +118,14 @@ class RCATools:
             if key in seen_pairs:
                 continue
             seen_pairs.add(key)
-            flat.append({
-                "relation": rel,
-                "neighbor": nb,
-                "direction": "in",
-                "confidence": float(r.get("confidence", 0.5) or 0.5),
-            })
+            flat.append(
+                {
+                    "relation": rel,
+                    "neighbor": nb,
+                    "direction": "in",
+                    "confidence": float(r.get("confidence", 0.5) or 0.5),
+                }
+            )
 
         flat.sort(key=lambda x: x["confidence"], reverse=True)
         flat = flat[:top_k]
@@ -130,24 +134,28 @@ class RCATools:
         seen_paths: set = set()
         for cand in flat:
             mid = cand["neighbor"]
-            for r2 in (self.kg.get_relations_from(mid) + self.kg.get_relations_to(mid)):
-                nb2 = r2.get("tail") if r2.get("head", "").lower() == mid.lower() else r2.get("head")
+            for r2 in self.kg.get_relations_from(mid) + self.kg.get_relations_to(mid):
+                nb2 = (
+                    r2.get("tail") if r2.get("head", "").lower() == mid.lower() else r2.get("head")
+                )
                 if not nb2 or nb2.lower() in (name.lower(), mid.lower()):
                     continue
                 key = (mid.lower(), nb2.lower())
                 if key in seen_paths:
                     continue
                 seen_paths.add(key)
-                two_hop.append({
-                    "mid": mid,
-                    "relation_1": cand["relation"],
-                    "relation_2": r2.get("relation", ""),
-                    "neighbor": nb2,
-                    "confidence": min(
-                        cand["confidence"],
-                        float(r2.get("confidence", 0.5) or 0.5),
-                    ),
-                })
+                two_hop.append(
+                    {
+                        "mid": mid,
+                        "relation_1": cand["relation"],
+                        "relation_2": r2.get("relation", ""),
+                        "neighbor": nb2,
+                        "confidence": min(
+                            cand["confidence"],
+                            float(r2.get("confidence", 0.5) or 0.5),
+                        ),
+                    }
+                )
                 if len(two_hop) >= two_hop_limit:
                     break
             if len(two_hop) >= two_hop_limit:
@@ -156,11 +164,13 @@ class RCATools:
 
         hyperedges = []
         for h in self.kg.get_hyperedges_with_entity(name):
-            hyperedges.append({
-                "entities": list(h.get("entities", [])),
-                "description": (h.get("description") or "")[:150],
-                "confidence": float(h.get("confidence", 0.5) or 0.5),
-            })
+            hyperedges.append(
+                {
+                    "entities": list(h.get("entities", [])),
+                    "description": (h.get("description") or "")[:150],
+                    "confidence": float(h.get("confidence", 0.5) or 0.5),
+                }
+            )
 
         return {
             "entity": name,
@@ -213,12 +223,14 @@ class RCATools:
                 hits.update(ents & obs_set)
 
             if hits:
-                out.append({
-                    **cand,
-                    "hits": sorted(hits),
-                    "hit_count": len(hits),
-                    "observation_hit_ratio": len(hits) / max(1, len(obs_set)),
-                })
+                out.append(
+                    {
+                        **cand,
+                        "hits": sorted(hits),
+                        "hit_count": len(hits),
+                        "observation_hit_ratio": len(hits) / max(1, len(obs_set)),
+                    }
+                )
 
         out.sort(key=lambda x: (x["hit_count"], x.get("confidence", 0.0)), reverse=True)
         return out[:top_k]
@@ -233,20 +245,24 @@ class RCATools:
     ) -> Dict[str, Any]:
         fragments: List[Dict[str, Any]] = []
         for b in hypothesis.binary_relations:
-            fragments.append({
-                "kind": "binary",
-                "head": b.head,
-                "relation": b.relation,
-                "tail": b.tail,
-                "confidence": b.confidence,
-            })
+            fragments.append(
+                {
+                    "kind": "binary",
+                    "head": b.head,
+                    "relation": b.relation,
+                    "tail": b.tail,
+                    "confidence": b.confidence,
+                }
+            )
         for h in hypothesis.hyperedges:
-            fragments.append({
-                "kind": "hyperedge",
-                "entities": list(h.entities),
-                "description": h.description,
-                "confidence": h.confidence,
-            })
+            fragments.append(
+                {
+                    "kind": "hyperedge",
+                    "entities": list(h.entities),
+                    "description": h.description,
+                    "confidence": h.confidence,
+                }
+            )
         fragments = fragments[:max_fragments]
 
         diagnosed: List[Dict[str, Any]] = []

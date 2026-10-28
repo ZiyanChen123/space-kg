@@ -13,7 +13,7 @@ run_web.py — 平台 Web 服务启动入口
     python run_web.py --host 0.0.0.0 --port 8000
 
     # 指定默认知识图谱
-    python run_web.py --kg data/final/kg_global_Q8.json
+    python run_web.py --kg data/final/kg_global_Q8.db
 
 安全提示
 --------
@@ -72,6 +72,7 @@ def main() -> int:
     # enable_utf8_console() 会把它改成"每行立即刷新"（顺带解决 Windows GBK 编码）。
     try:
         from agent.logging_utils import enable_utf8_console
+
         enable_utf8_console()
     except Exception:
         pass
@@ -81,13 +82,17 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    parser.add_argument("--host", default="127.0.0.1",
-                        help="监听地址；0.0.0.0 允许远程访问（默认 127.0.0.1）")
+    parser.add_argument(
+        "--host", default="127.0.0.1", help="监听地址；0.0.0.0 允许远程访问（默认 127.0.0.1）"
+    )
     parser.add_argument("--port", "-p", type=int, default=8000, help="端口（默认 8000）")
     parser.add_argument("--kg", default="", help="启动时预加载的知识图谱文件路径（可选）")
     parser.add_argument("--reload", action="store_true", help="开发模式：代码变更自动重载")
-    parser.add_argument("--log-level", default="info",
-                        choices=["critical", "error", "warning", "info", "debug", "trace"])
+    parser.add_argument(
+        "--log-level",
+        default="info",
+        choices=["critical", "error", "warning", "info", "debug", "trace"],
+    )
     parser.add_argument("--no-preload", action="store_true", help="不预加载知识图谱")
     args = parser.parse_args()
 
@@ -128,9 +133,11 @@ def main() -> int:
                 name = service.default_name() or ""
             if name:
                 loaded = service.load(name)
-                print(f"  已预加载 : {loaded.name}"
-                      f"（实体 {loaded.n_entities}，二元关系 {loaded.n_binary}，"
-                      f"超边 {loaded.n_hyperedges}）")
+                print(
+                    f"  已预加载 : {loaded.name}"
+                    f"（实体 {loaded.n_entities}，二元关系 {loaded.n_binary}，"
+                    f"超边 {loaded.n_hyperedges}）"
+                )
             else:
                 print("  [WARN] data/final/ 下没有找到知识图谱文件")
         except Exception as exc:

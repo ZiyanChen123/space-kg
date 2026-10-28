@@ -1,0 +1,267 @@
+TY  - JOUR
+AU  - Battiston, Federico
+AU  - Cencetti, Giulia
+AU  - Iacopini, Iacopo
+AU  - Latora, Vito
+AU  - Lucas, Maxime
+AU  - Patania, Alice
+AU  - Young, Jean-Gabriel
+AU  - Petri, Giovanni
+TI  - Networks beyond pairwise interactions: Structure and dynamics
+T2  - Physics Reports
+JO  - Physics Reports
+PY  - 2020
+VL  - 874
+SP  - 1
+EP  - 92
+ER  - 
+
+TY  - CPAPER
+AU  - Galkin, Mikhail
+AU  - Trivedi, Priyansh
+AU  - Maheshwari, Gaurav
+AU  - Usbeck, Ricardo
+AU  - Lehmann, Jens
+TI  - Message passing for hyper-relational knowledge graphs
+T2  - Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+PY  - 2020
+SP  - 7346
+EP  - 7359
+ER  - 
+
+TY  - CPAPER
+AU  - Song, Linfeng
+AU  - Zhang, Yue
+AU  - Wang, Zhiguo
+AU  - Gildea, Daniel
+TI  - N-ary relation extraction using graph-state LSTM
+T2  - Proceedings of the 2018 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+PY  - 2018
+SP  - 2226
+EP  - 2235
+ER  - 
+
+TY  - CPAPER
+AU  - Wei, Jiyao
+AU  - Guan, Saiping
+AU  - Li, Da
+AU  - Hou, Zhongni
+AU  - Su, Miao
+AU  - Guo, Yucan
+AU  - Jin, Xiaolong
+AU  - Guo, Jiafeng
+AU  - Cheng, Xueqi
+TI  - A survey of link prediction in N-ary knowledge graphs
+T2  - Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+PY  - 2025
+SP  - 28533
+EP  - 28555
+ER  - 
+
+TY  - JOUR
+AU  - Ji, Shaoxiong
+AU  - Pan, Shirui
+AU  - Cambria, Erik
+AU  - Marttinen, Pekka
+AU  - Yu, Philip S.
+TI  - A survey on knowledge graphs: Representation, acquisition, and applications
+T2  - IEEE Transactions on Neural Networks and Learning Systems
+JO  - IEEE Transactions on Neural Networks and Learning Systems
+PY  - 2022
+VL  - 33
+IS  - 2
+SP  - 494
+EP  - 514
+ER  - 
+
+TY  - JOUR
+AU  - Zhu, Yuqi
+AU  - Wang, Xiaohan
+AU  - Chen, Jing
+AU  - Qiao, Shuofei
+AU  - Ou, Yixin
+AU  - Yao, Yunzhi
+AU  - Deng, Shumin
+AU  - Chen, Huajun
+AU  - Zhang, Ningyu
+TI  - LLMs for knowledge graph construction and reasoning: recent capabilities and future opportunities
+T2  - World Wide Web
+JO  - World Wide Web
+PY  - 2024
+VL  - 27
+IS  - 5
+ER  - 
+
+TY  - JOUR
+AU  - Zheng, Lianmin
+AU  - Chiang, Wei-Lin
+AU  - Sheng, Ying
+AU  - Zhuang, Siyuan
+AU  - Wu, Zhanghao
+AU  - Zhuang, Yonghao
+AU  - Lin, Zi
+AU  - Li, Dacheng
+AU  - Xing, Eric
+AU  - Zhang, Hao
+AU  - Gonzalez, Joseph E.
+TI  - Judging LLM-as-a-judge with MT-Bench and Chatbot Arena
+T2  - Advances in Neural Information Processing Systems
+JO  - Advances in Neural Information Processing Systems
+PY  - 2023
+VL  - 36
+SP  - 46595
+EP  - 46623
+ER  - 
+
+TY  - CPAPER
+AU  - Min, Sewon
+AU  - Krishna, Kalpesh
+AU  - Lyu, Xinxi
+AU  - Lewis, Mike
+AU  - Yih, Wen-tau
+AU  - Koh, Pang Wei
+AU  - Iyyer, Mohit
+AU  - Zettlemoyer, Luke
+AU  - Hajishirzi, Hannaneh
+TI  - FActScore: fine-grained atomic evaluation of factual precision in long form text generation
+T2  - Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing (EMNLP)
+PY  - 2023
+SP  - 12076
+EP  - 12100
+ER  - 
+
+TY  - CPAPER
+AU  - Huang, Rizhuo
+AU  - Feng, Yifan
+AU  - Xue, Rundong
+AU  - Ying, Shihui
+AU  - Yong, Jun-Hai
+AU  - Shi, Chuan
+AU  - Du, Shaoyi
+AU  - Gao, Yue
+TI  - Hyper-KGGen: A skill-driven knowledge extractor for high-quality knowledge hypergraph generation
+T2  - Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining
+PY  - 2026
+SP  - 1898
+EP  - 1909
+ER  - 
+
+TY  - CPAPER
+AU  - Guo, Zirui
+AU  - Xia, Lianghao
+AU  - Yu, Yanhua
+AU  - Ao, Tu
+AU  - Huang, Chao
+TI  - LightRAG: Simple and fast retrieval-augmented generation
+T2  - Findings of the Association for Computational Linguistics: EMNLP 2025
+PY  - 2025
+SP  - 10746
+EP  - 10761
+ER  - 
+
+TY  - CPAPER
+AU  - Dhuliawala, Shehzaad
+AU  - Komeili, Mojtaba
+AU  - Xu, Jing
+AU  - Răileanu, Roberta
+AU  - Li, Xian
+AU  - Celikyilmaz, Asli
+AU  - Weston, Jason
+TI  - Chain-of-verification reduces hallucination in large language models
+T2  - Findings of the Association for Computational Linguistics: ACL 2024
+PY  - 2024
+SP  - 3563
+EP  - 3578
+ER  - 
+
+TY  - CPAPER
+AU  - Es, Shahul
+AU  - James, Jithin
+AU  - Espinosa-Anke, Luis
+AU  - Schockaert, Steven
+TI  - RAGAS: automated evaluation of retrieval augmented generation
+T2  - Proceedings of the 18th Conference of the European Chapter of the Association for Computational Linguistics: System Demonstrations
+PY  - 2024
+SP  - 150
+EP  - 158
+ER  - 
+
+TY  - JOUR
+AU  - Agarwal, Dhruv
+AU  - Majumder, Bodhisattwa Prasad
+AU  - Adamson, Reece
+AU  - Chakravorty, Megha
+AU  - Gavireddy, Satvika Reddy
+AU  - Parashar, Aditya
+AU  - Surana, Harshit
+AU  - Dalvi Mishra, Bhavana
+AU  - McCallum, Andrew
+AU  - Sabharwal, Ashish
+AU  - Clark, Peter A.
+TI  - AutoDiscovery: open-ended scientific discovery via Bayesian surprise
+T2  - Advances in Neural Information Processing Systems
+JO  - Advances in Neural Information Processing Systems
+PY  - 2025
+VL  - 38
+SP  - 28504
+EP  - 28542
+ER  - 
+
+TY  - JOUR
+AU  - Berrios, Daniel C.
+AU  - Galazka, Jonathan M.
+AU  - Grigorev, Kirill A.
+AU  - Gebre, Samrawit
+AU  - Costes, Sylvain V.
+TI  - NASA GeneLab: interfaces for the exploration of space omics data
+T2  - Nucleic Acids Research
+JO  - Nucleic Acids Research
+PY  - 2021
+VL  - 49
+IS  - D1
+SP  - D1515
+EP  - D1522
+ER  - 
+
+TY  - JOUR
+AU  - Overbey, Eliah G.
+AU  - Kim, JangKeun
+AU  - Tierney, Braden T.
+AU  - Park, Jiwoon
+AU  - Houerbi, Nadia
+AU  - Lucaci, Alexander G.
+AU  - Medina, S.
+AU  - Damle, Namita
+AU  - Najjar, Deena
+AU  - Grigorev, Kirill A.
+TI  - The Space Omics and Medical Atlas (SOMA) and international astronaut biobank
+T2  - Nature
+JO  - Nature
+PY  - 2024
+VL  - 632
+IS  - 8027
+SP  - 1145
+EP  - 1154
+ER  - 
+
+TY  - JOUR
+AU  - Luo, Haoran
+AU  - E, Haihong
+AU  - Chen, Guanting
+AU  - Zheng, Yandan
+AU  - Wu, Xiaobao
+AU  - Guo, Yikai
+AU  - Lin, Qika
+AU  - Feng, Yu
+AU  - Kuang, Zemin
+AU  - Song, Meina
+AU  - Zhu, Yifan
+AU  - Tuan, Luu Anh
+TI  - HyperGraphRAG: Retrieval-Augmented Generation via Hypergraph-Structured Knowledge Representation
+T2  - Advances in Neural Information Processing Systems
+JO  - Advances in Neural Information Processing Systems
+PY  - 2025
+VL  - 38
+SP  - 152206
+EP  - 152234
+ER  - 

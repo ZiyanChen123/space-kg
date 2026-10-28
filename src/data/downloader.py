@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 # curl_cffi (Sci-Hub)
 try:
     from curl_cffi import requests as curl_requests
+
     CURL_AVAILABLE = True
 except ImportError:
     CURL_AVAILABLE = False
@@ -67,15 +68,15 @@ if not OPENALEX_API_KEY:
 PROXY = f"http://127.0.0.1:{PROXY_PORT}" if PROXY_PORT else None
 
 # 清除系统代理（使用自定义代理）
-for var in ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy']:
+for var in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"]:
     os.environ.pop(var, None)
-os.environ['NO_PROXY'] = '*'
+os.environ["NO_PROXY"] = "*"
 
 # OpenAlex Headers
 OPENALEX_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     "Accept": "application/json",
-    "Authorization": f"Bearer {OPENALEX_API_KEY}"
+    "Authorization": f"Bearer {OPENALEX_API_KEY}",
 }
 
 # 统计
@@ -98,19 +99,20 @@ def update_stats(key: str):
 # DOI 文件名处理
 # ============================================================
 
+
 def doi_to_filename(doi: str) -> str:
     """DOI 转安全文件名（替换非法字符）"""
-    safe = doi.replace('/', '_').replace(':', '_').replace('\\', '_')
-    safe = re.sub(r'[<>"|?*]', '', safe)
+    safe = doi.replace("/", "_").replace(":", "_").replace("\\", "_")
+    safe = re.sub(r'[<>"|?*]', "", safe)
     return safe
 
 
 def filename_to_doi(filename: str) -> Optional[str]:
     """从文件名还原 DOI"""
     stem = Path(filename).stem
-    m = re.search(r'(10[._]\d{4,9}[._][-._;()/:A-Za-z0-9]+)', stem)
+    m = re.search(r"(10[._]\d{4,9}[._][-._;()/:A-Za-z0-9]+)", stem)
     if m:
-        return m.group(1).replace('_', '/')
+        return m.group(1).replace("_", "/")
     return None
 
 
@@ -119,8 +121,8 @@ def is_pdf(filepath: Path) -> bool:
     try:
         if not filepath.exists() or filepath.stat().st_size < 20 * 1024:
             return False
-        with open(filepath, 'rb') as f:
-            return f.read(4) == b'%PDF'
+        with open(filepath, "rb") as f:
+            return f.read(4) == b"%PDF"
     except Exception:
         return False
 
@@ -144,11 +146,11 @@ def scan_existing() -> Set[str]:
 def extract_doi_from_pdf(filepath: Path) -> Optional[str]:
     """从 PDF 文件内容提取 DOI"""
     try:
-        with open(filepath, 'rb') as f:
-            content = f.read(100_000).decode('ascii', errors='ignore')
-            m = re.search(r'(?:doi[:\s]*)?(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)', content, re.I)
+        with open(filepath, "rb") as f:
+            content = f.read(100_000).decode("ascii", errors="ignore")
+            m = re.search(r"(?:doi[:\s]*)?(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", content, re.I)
             if m:
-                return m.group(1).rstrip('.')
+                return m.group(1).rstrip(".")
     except Exception:
         pass
     return None
@@ -158,11 +160,12 @@ def extract_doi_from_pdf(filepath: Path) -> Optional[str]:
 # 免费下载渠道
 # ============================================================
 
+
 def fetch_scihub(doi: str) -> Optional[bytes]:
     """Sci-Hub 下载"""
     if not CURL_AVAILABLE:
         return None
-    mirrors = ['sci-hub.se', 'sci-hub.ru', 'sci-hub.st']
+    mirrors = ["sci-hub.se", "sci-hub.ru", "sci-hub.st"]
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         "Accept": "text/html,application/xhtml+xml",
@@ -175,7 +178,7 @@ def fetch_scihub(doi: str) -> Optional[bytes]:
                 impersonate="chrome120",
                 timeout=30,
                 allow_redirects=True,
-                proxies={"http": PROXY, "https": PROXY} if PROXY else None
+                proxies={"http": PROXY, "https": PROXY} if PROXY else None,
             )
             if resp.status_code != 200:
                 continue
@@ -202,9 +205,9 @@ def fetch_scihub(doi: str) -> Optional[bytes]:
             if not pdf_url:
                 continue
 
-            if pdf_url.startswith('//'):
-                pdf_url = 'https:' + pdf_url
-            elif pdf_url.startswith('/'):
+            if pdf_url.startswith("//"):
+                pdf_url = "https:" + pdf_url
+            elif pdf_url.startswith("/"):
                 pdf_url = f"https://{mirror}{pdf_url}"
 
             resp2 = curl_requests.get(
@@ -213,7 +216,7 @@ def fetch_scihub(doi: str) -> Optional[bytes]:
                 impersonate="chrome120",
                 timeout=60,
                 stream=True,
-                proxies={"http": PROXY, "https": PROXY} if PROXY else None
+                proxies={"http": PROXY, "https": PROXY} if PROXY else None,
             )
             if resp2.status_code == 200:
                 return resp2.content
@@ -226,8 +229,7 @@ def fetch_pmc(doi: str) -> Optional[bytes]:
     """PMC 下载"""
     try:
         r = requests.get(
-            f"https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids={doi}&format=json",
-            timeout=15
+            f"https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/?ids={doi}&format=json", timeout=15
         )
         if r.status_code != 200:
             return None
@@ -242,7 +244,7 @@ def fetch_pmc(doi: str) -> Optional[bytes]:
             headers=headers,
             impersonate="chrome120",
             timeout=30,
-            proxies={"http": PROXY, "https": PROXY} if PROXY else None
+            proxies={"http": PROXY, "https": PROXY} if PROXY else None,
         )
         if resp.status_code != 200:
             return None
@@ -250,14 +252,14 @@ def fetch_pmc(doi: str) -> Optional[bytes]:
         if not m:
             return None
         pdf_url = m.group(1)
-        if pdf_url.startswith('/'):
+        if pdf_url.startswith("/"):
             pdf_url = f"https://www.ncbi.nlm.nih.gov{pdf_url}"
         resp2 = curl_requests.get(
             pdf_url,
             headers=headers,
             impersonate="chrome120",
             timeout=60,
-            proxies={"http": PROXY, "https": PROXY} if PROXY else None
+            proxies={"http": PROXY, "https": PROXY} if PROXY else None,
         )
         if resp2.status_code == 200:
             return resp2.content
@@ -272,7 +274,7 @@ def fetch_openalex_oa(doi: str) -> Optional[bytes]:
         resp = requests.get(
             f"https://api.openalex.org/works/https://doi.org/{doi}",
             headers=OPENALEX_HEADERS,
-            timeout=15
+            timeout=15,
         )
         if resp.status_code != 200:
             return None
@@ -287,7 +289,7 @@ def fetch_openalex_oa(doi: str) -> Optional[bytes]:
         for url in urls:
             try:
                 r = requests.get(url, timeout=60, stream=True)
-                if r.status_code == 200 and r.content[:4] == b'%PDF':
+                if r.status_code == 200 and r.content[:4] == b"%PDF":
                     return r.content
             except Exception:
                 continue
@@ -299,10 +301,7 @@ def fetch_openalex_oa(doi: str) -> Optional[bytes]:
 def fetch_unpaywall(doi: str) -> Optional[bytes]:
     """Unpaywall 下载"""
     try:
-        r = requests.get(
-            f"https://api.unpaywall.org/v2/{doi}?email=919868758@qq.com",
-            timeout=15
-        )
+        r = requests.get(f"https://api.unpaywall.org/v2/{doi}?email=919868758@qq.com", timeout=15)
         if r.status_code != 200:
             return None
         data = r.json()
@@ -316,7 +315,7 @@ def fetch_unpaywall(doi: str) -> Optional[bytes]:
         for url in urls:
             try:
                 r = requests.get(url, timeout=60, stream=True)
-                if r.status_code == 200 and r.content[:4] == b'%PDF':
+                if r.status_code == 200 and r.content[:4] == b"%PDF":
                     return r.content
             except Exception:
                 continue
@@ -344,7 +343,7 @@ def fetch_direct(doi: str) -> Optional[bytes]:
     for url in urls:
         try:
             r = requests.get(url, timeout=60, stream=True)
-            if r.status_code == 200 and r.content[:4] == b'%PDF':
+            if r.status_code == 200 and r.content[:4] == b"%PDF":
                 return r.content
         except Exception:
             continue
@@ -355,6 +354,7 @@ def fetch_direct(doi: str) -> Optional[bytes]:
 # 付费下载
 # ============================================================
 
+
 def fetch_openalex_paid(doi: str) -> Optional[bytes]:
     """OpenAlex 付费下载"""
     if not OPENALEX_API_KEY:
@@ -363,7 +363,7 @@ def fetch_openalex_paid(doi: str) -> Optional[bytes]:
         resp = requests.get(
             f"https://api.openalex.org/works/https://doi.org/{doi}",
             headers=OPENALEX_HEADERS,
-            timeout=15
+            timeout=15,
         )
         if resp.status_code != 200:
             return None
@@ -378,9 +378,9 @@ def fetch_openalex_paid(doi: str) -> Optional[bytes]:
             params={"api_key": OPENALEX_API_KEY},
             timeout=60,
             stream=True,
-            allow_redirects=True
+            allow_redirects=True,
         )
-        if r.status_code == 200 and r.content[:4] == b'%PDF':
+        if r.status_code == 200 and r.content[:4] == b"%PDF":
             return r.content
         elif r.status_code == 402:
             log("     [ERROR] Insufficient balance")
@@ -394,6 +394,7 @@ def fetch_openalex_paid(doi: str) -> Optional[bytes]:
 # ============================================================
 # 单篇下载
 # ============================================================
+
 
 def download_one(row: Dict, existing_dois: Set, paid_count: List[int]):
     """下载单篇论文"""
@@ -434,11 +435,11 @@ def download_one(row: Dict, existing_dois: Set, paid_count: List[int]):
         log("     [INFO] Trying paid download...")
         content = fetch_openalex_paid(doi)
         if content:
-            log(f"     [OK] Paid success (${(stats['paid']+1)*0.01:.2f})")
+            log(f"     [OK] Paid success (${(stats['paid'] + 1) * 0.01:.2f})")
             update_stats("paid")
 
-    if content and content[:4] == b'%PDF':
-        with open(save_path, 'wb') as f:
+    if content and content[:4] == b"%PDF":
+        with open(save_path, "wb") as f:
             f.write(content)
         update_stats("success")
         existing_dois.add(doi)
@@ -451,6 +452,7 @@ def download_one(row: Dict, existing_dois: Set, paid_count: List[int]):
 # CSV 读取
 # ============================================================
 
+
 def read_csv() -> List[Dict]:
     """读取 publications.csv"""
     rows = []
@@ -458,14 +460,14 @@ def read_csv() -> List[Dict]:
         print(f"ERROR: CSV file not found: {CSV_FILE}")
         return []
 
-    with open(CSV_FILE, 'r', encoding='utf-8-sig') as f:
+    with open(CSV_FILE, "r", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         doi_col = None
         title_col = None
-        for col in (reader.fieldnames or []):
-            if 'doi' in col.lower():
+        for col in reader.fieldnames or []:
+            if "doi" in col.lower():
                 doi_col = col
-            if 'title' in col.lower():
+            if "title" in col.lower():
                 title_col = col
         if not doi_col:
             print(f"ERROR: DOI column not found in CSV: {reader.fieldnames}")
@@ -473,20 +475,25 @@ def read_csv() -> List[Dict]:
 
         seen_dois = set()
         for row in reader:
-            doi = row.get(doi_col, '').strip()
-            doi = doi.replace('https://doi.org/', '').replace('http://doi.org/', '')
+            doi = row.get(doi_col, "").strip()
+            doi = doi.replace("https://doi.org/", "").replace("http://doi.org/", "")
             if doi and doi not in seen_dois:
                 seen_dois.add(doi)
-                rows.append({
-                    'doi': doi,
-                    'title': row.get(title_col, 'Untitled').strip() if title_col else 'Untitled'
-                })
+                rows.append(
+                    {
+                        "doi": doi,
+                        "title": row.get(title_col, "Untitled").strip()
+                        if title_col
+                        else "Untitled",
+                    }
+                )
     return rows
 
 
 # ============================================================
 # 主流程
 # ============================================================
+
 
 def main():
     """主入口"""
@@ -532,13 +539,12 @@ def main():
     paid_count = [0]
 
     for i in range(0, total, BATCH_SIZE):
-        batch = pending[i:i+BATCH_SIZE]
-        print(f"\n[Batch {i//BATCH_SIZE + 1}]")
+        batch = pending[i : i + BATCH_SIZE]
+        print(f"\n[Batch {i // BATCH_SIZE + 1}]")
 
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             futures = {
-                executor.submit(download_one, p, existing_dois, paid_count): p
-                for p in batch
+                executor.submit(download_one, p, existing_dois, paid_count): p for p in batch
             }
             for f in as_completed(futures):
                 try:
@@ -546,8 +552,10 @@ def main():
                 except Exception as e:
                     log(f"  [EXCEPTION] {e}")
 
-        print(f"  Progress: {min(i+BATCH_SIZE, total)}/{total} | "
-              f"OK: {stats['success']} FAILED: {stats['failed']} PAID: {stats['paid']}")
+        print(
+            f"  Progress: {min(i + BATCH_SIZE, total)}/{total} | "
+            f"OK: {stats['success']} FAILED: {stats['failed']} PAID: {stats['paid']}"
+        )
         time.sleep(2)
 
     print("\n" + "=" * 60)
@@ -557,11 +565,11 @@ def main():
     print(f"   Paid success: {stats['paid']}")
     print(f"   Failed: {stats['failed']}")
     print(f"   Skipped: {stats['skipped']}")
-    if stats['paid'] > 0:
+    if stats["paid"] > 0:
         print(f"   Total cost: ${stats['paid'] * 0.01:.2f}")
     total_papers = len(papers)
     downloaded = len(existing_dois)
-    print(f"   Progress: {downloaded}/{total_papers} ({downloaded/total_papers*100:.1f}%)")
+    print(f"   Progress: {downloaded}/{total_papers} ({downloaded / total_papers * 100:.1f}%)")
 
 
 if __name__ == "__main__":

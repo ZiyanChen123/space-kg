@@ -36,10 +36,24 @@ logger = logging.getLogger(__name__)
 
 #: 检索式简化时保留的停用词（这些词在 Europe PMC 里几乎不贡献区分度，
 #: 却是"检索不到"的常见原因：词一多就被当成全 AND 匹配）。
-_QUERY_STOPWORDS = frozenset({
-    "the", "of", "in", "and", "on", "for", "with", "during", "after",
-    "effect", "effects", "role", "study", "analysis",
-})
+_QUERY_STOPWORDS = frozenset(
+    {
+        "the",
+        "of",
+        "in",
+        "and",
+        "on",
+        "for",
+        "with",
+        "during",
+        "after",
+        "effect",
+        "effects",
+        "role",
+        "study",
+        "analysis",
+    }
+)
 
 
 def _simplify_query(query: str) -> str:
@@ -78,7 +92,9 @@ class ExternalEvidenceTools:
         entity_types: Optional[Dict[str, str]] = None,
     ):
         self.client = get_shared_client()
-        self.sources: List[BaseSource] = list(sources) if sources else build_default_sources(client=self.client)
+        self.sources: List[BaseSource] = (
+            list(sources) if sources else build_default_sources(client=self.client)
+        )
         self.entity_types: Dict[str, str] = dict(entity_types or {})
 
     def _available(self) -> List[BaseSource]:
@@ -120,7 +136,7 @@ class ExternalEvidenceTools:
                 lines.append(f"  - {ident} | {label} | match confidence {conf:.2f}")
         if not lines:
             return (
-                f"No standard identifier found for \"{name}\" in external knowledge bases. "
+                f'No standard identifier found for "{name}" in external knowledge bases. '
                 "Note: this does not mean the concept does not exist; it only means the "
                 "general biomedical ontologies do not cover it yet."
             )
@@ -161,8 +177,8 @@ class ExternalEvidenceTools:
             blocks.append("\n".join(lines))
         if not blocks:
             return (
-                f"No structured record between \"{head}\" and \"{tail}\" for "
-                f"\"{relation}\" in external knowledge bases. "
+                f'No structured record between "{head}" and "{tail}" for '
+                f'"{relation}" in external knowledge bases. '
                 "Note: absence from external databases does not mean the relation "
                 "is false (especially for mechanisms specific to spatial biology)."
             )
@@ -174,7 +190,11 @@ class ExternalEvidenceTools:
     def check_hyperedge(self, entities: str, description: str = "") -> str:
         names = [
             p.strip()
-            for p in (entities or "").replace("；", ",").replace(";", ",").replace("、", ",").split(",")
+            for p in (entities or "")
+            .replace("；", ",")
+            .replace(";", ",")
+            .replace("、", ",")
+            .split(",")
             if p.strip()
         ]
         if len(names) < 3:
@@ -198,7 +218,7 @@ class ExternalEvidenceTools:
                 shared = []
             if shared:
                 shared_blocks.append(
-                    f"[{src.name}] \"{names[0]}\" and \"{names[1]}\" have "
+                    f'[{src.name}] "{names[0]}" and "{names[1]}" have '
                     f"{len(shared)} shared neighbors in the external graph: {', '.join(shared[:10])}"
                 )
         if shared_blocks:
@@ -231,15 +251,22 @@ class ExternalEvidenceTools:
                 data = self._europepmc(simple, max_results)
                 used = simple
         if not data:
-            return (f"Literature search failed (Europe PMC returned nothing; "
-                    f"already retried with the most simplified query). "
-                    f"Consider retrying with web_search. Query: {query}")
+            return (
+                f"Literature search failed (Europe PMC returned nothing; "
+                f"already retried with the most simplified query). "
+                f"Consider retrying with web_search. Query: {query}"
+            )
         results = ((data.get("resultList") or {}).get("result")) or []
         if not results:
-            return (f"Literature search returned no results (0 hits). "
-                    f"Try different keywords or use web_search. Query: {used}")
-        lines = [f"{data.get('hitCount', 0)} hits, returning the first {len(results)}"
-                 + (f" (query simplified to: {used})" if used != query else "") + ":"]
+            return (
+                f"Literature search returned no results (0 hits). "
+                f"Try different keywords or use web_search. Query: {used}"
+            )
+        lines = [
+            f"{data.get('hitCount', 0)} hits, returning the first {len(results)}"
+            + (f" (query simplified to: {used})" if used != query else "")
+            + ":"
+        ]
         # 每条给标题 + 期刊年份 + PMID + **完整摘要**，不截断、不编号：工具名与 PMID 已够定位。
         for item in results:
             title = item.get("title") or ""
@@ -259,8 +286,10 @@ class ExternalEvidenceTools:
             "europepmc",
             "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
             params={
-                "query": query, "format": "json",
-                "pageSize": max_results, "resultType": "core",
+                "query": query,
+                "format": "json",
+                "pageSize": max_results,
+                "resultType": "core",
                 "sort": "CITED desc",
             },
         )
@@ -307,7 +336,7 @@ class ExternalEvidenceTools:
             resolved = src.resolve(entity_a)
             if not resolved:
                 return "", False
-            lines = [f"\"{entity_a}\" resolved as:"]
+            lines = [f'"{entity_a}" resolved as:']
             for r in resolved[:limit]:
                 lines.append(f"  - {r.label} ({r.identifier})")
             return "\n".join(lines), True
@@ -326,7 +355,9 @@ class ExternalEvidenceTools:
 
         kg_sources = self._kg_sources()
         if not kg_sources:
-            return "External knowledge graph sources are unavailable (not configured or not enabled)."
+            return (
+                "External knowledge graph sources are unavailable (not configured or not enabled)."
+            )
 
         blocks: List[str] = []
         for src in kg_sources:
@@ -336,10 +367,10 @@ class ExternalEvidenceTools:
 
         if not blocks:
             return (
-                f"No connection or shared neighbor found for \"{entity_a}\""
-                + (f" and \"{entity_b}\"" if entity_b else "")
+                f'No connection or shared neighbor found for "{entity_a}"'
+                + (f' and "{entity_b}"' if entity_b else "")
                 + " in external knowledge graphs. Note: absence from external "
-                  "databases does not mean the assertion is false."
+                "databases does not mean the assertion is false."
             )
         return "\n\n".join(blocks)
 
@@ -361,15 +392,20 @@ class ExternalEvidenceTools:
                 "use Biolink Model standard terms (for example biolink:causes)."
             ),
         }
-        description = desc_map.get(name, f"Structured query tool for the external knowledge graph {name}.")
+        description = desc_map.get(
+            name, f"Structured query tool for the external knowledge graph {name}."
+        )
         # schema 摘要优先用运行时枚举结果（比快照全），枚举不到才回落快照。
         live = None
         try:
             live = src._schema() if hasattr(src, "_schema") else None
         except Exception as exc:  # noqa: BLE001
             logger.debug("[ExternalTools] %s schema 枚举失败: %s", name, exc)
-        hint = (live.hint(max_edges=10, max_nodes=8) if live is not None
-                else schema_hint(name, max_edges=10, max_nodes=8))
+        hint = (
+            live.hint(max_edges=10, max_nodes=8)
+            if live is not None
+            else schema_hint(name, max_edges=10, max_nodes=8)
+        )
         if hint:
             description += f" Known schema: {hint}."
 
@@ -382,14 +418,15 @@ class ExternalEvidenceTools:
             block, found = self._query_kg_source(src, entity_a, entity_b, limit, max_limit=10)
             if not found:
                 if entity_b:
-                    return f"[{name}] No association found between \"{entity_a}\" and \"{entity_b}\"."
-                return f"[{name}] Entity \"{entity_a}\" not found."
+                    return f'[{name}] No association found between "{entity_a}" and "{entity_b}".'
+                return f'[{name}] Entity "{entity_a}" not found.'
             return f"[{name}] {block}"
 
         return StructuredTool.from_function(
             func=_query,
             name=f"{name}_query",
-            description=description + " Input one or two entity names; returns directed connections or shared neighbors.",
+            description=description
+            + " Input one or two entity names; returns directed connections or shared neighbors.",
         )
 
     # ---------------------------------------------------------------
@@ -399,7 +436,8 @@ class ExternalEvidenceTools:
         """构建外部工具表（满足 ``tool_protocol.ToolProvider`` 的 ``build(**kwargs)``）。"""
         tools: List[Any] = [
             StructuredTool.from_function(
-                func=self.resolve_entity, name="resolve_entity",
+                func=self.resolve_entity,
+                name="resolve_entity",
                 description=(
                     "Resolve a biomedical entity name to standard identifiers in external "
                     "ontologies (UMLS/MeSH/DOID/MONDO/CHEBI and others). "
@@ -408,7 +446,8 @@ class ExternalEvidenceTools:
                 ),
             ),
             StructuredTool.from_function(
-                func=self.check_relation, name="check_relation",
+                func=self.check_relation,
+                name="check_relation",
                 description=(
                     "Retrieve external structured relation evidence between two entities "
                     "(Open Targets / DGIdb / STRING / Europe PMC / external knowledge graphs). "
@@ -421,7 +460,8 @@ class ExternalEvidenceTools:
                 ),
             ),
             StructuredTool.from_function(
-                func=self.check_hyperedge, name="check_hyperedge",
+                func=self.check_hyperedge,
+                name="check_hyperedge",
                 description=(
                     "Verify a complete n-ary hyperedge (>=3 member entities). "
                     "Input member entities (comma separated) and the hyperedge description. "
@@ -429,7 +469,8 @@ class ExternalEvidenceTools:
                 ),
             ),
             StructuredTool.from_function(
-                func=self.literature_search, name="literature_search",
+                func=self.literature_search,
+                name="literature_search",
                 description=(
                     "Search Europe PMC biomedical literature. Input a query; returns title, "
                     "journal, year and abstract. Use it to find mechanistic evidence that "
@@ -437,7 +478,8 @@ class ExternalEvidenceTools:
                 ),
             ),
             StructuredTool.from_function(
-                func=self.external_graph_query, name="external_graph_query",
+                func=self.external_graph_query,
+                name="external_graph_query",
                 description=(
                     "Query entity connections and shared neighbors in large external "
                     "biomedical knowledge graphs. It queries all connected graphs at once "
@@ -453,7 +495,8 @@ class ExternalEvidenceTools:
             # web_search 只回标题+摘要，正文另走 web_fetch（对照 Qwen-Agent 的两工具划分）。
             tools.append(
                 StructuredTool.from_function(
-                    func=self._web_search, name="web_search",
+                    func=self._web_search,
+                    name="web_search",
                     description=(
                         "General web search. Returns titles, URLs and short snippets only - "
                         "not page bodies. Input a query. When a snippet is not enough, call "
@@ -463,7 +506,8 @@ class ExternalEvidenceTools:
             )
             tools.append(
                 StructuredTool.from_function(
-                    func=self._web_fetch, name="web_fetch",
+                    func=self._web_fetch,
+                    name="web_fetch",
                     description=(
                         "Fetch the body of ONE url and return the parts relevant to the "
                         "question (the body is ranked against the question and cut to a "
@@ -475,10 +519,12 @@ class ExternalEvidenceTools:
 
     def _web_search(self, query: str, max_results: int = 5) -> str:
         from ..baselines.web_tools import tavily_search
+
         return tavily_search(query, max_results)
 
     def _web_fetch(self, url: str, query: str = "") -> str:
         from ..baselines.web_tools import tavily_extract
+
         return tavily_extract(url, query)
 
 

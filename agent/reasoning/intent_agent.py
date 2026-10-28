@@ -127,9 +127,7 @@ class IntentAgent:
 
         types = [(self.kg.get_entity(n) or {}).get("type", "") for n in names]
         try:
-            ok = self._entity_index.build(
-                names=names, types=types, llm_factory=self.llm_factory
-            )
+            ok = self._entity_index.build(names=names, types=types, llm_factory=self.llm_factory)
         except Exception as exc:
             logger.warning(f"实体向量索引构建失败，回退字符串相似度: {exc}")
             ok = False
@@ -172,8 +170,11 @@ class IntentAgent:
 
         if concepts:
             merged, gaps = self._recall_by_concepts(concepts)
-            self.last_concepts = {"concepts": list(concepts), "gaps": gaps,
-                                  "n_candidates": len(merged)}
+            self.last_concepts = {
+                "concepts": list(concepts),
+                "gaps": gaps,
+                "n_candidates": len(merged),
+            }
             if merged:
                 return merged[:top_k]
             # 所有概念在图谱里都没有对应实体 → 记录事实，并退回整句召回兜底
@@ -181,9 +182,7 @@ class IntentAgent:
 
         q_vec = self._get_embedding(query)
         if q_vec is not None:
-            results = self._entity_index.search(
-                q_vec, top_k=top_k, min_similarity=min_similarity
-            )
+            results = self._entity_index.search(q_vec, top_k=top_k, min_similarity=min_similarity)
             if results:
                 return results
 
@@ -220,8 +219,9 @@ class IntentAgent:
                 gaps.append(concept)
                 continue
             cutoff = max(CONCEPT_MIN_SIMILARITY, float(hits[0][1]) - margin)
-            kept = [(n, s, t) for n, s, t in hits
-                    if s >= cutoff and self._lexically_related(concept, n)]
+            kept = [
+                (n, s, t) for n, s, t in hits if s >= cutoff and self._lexically_related(concept, n)
+            ]
             if not kept:
                 gaps.append(concept)
                 continue
@@ -265,7 +265,6 @@ class IntentAgent:
         except Exception as exc:  # noqa: BLE001
             logger.warning("[IntentAgent] 概念抽取失败，退回整句召回: %s", exc)
             return []
-
 
     @staticmethod
     def _token_set(text: str) -> set:
@@ -360,9 +359,12 @@ Return JSON only."""
             query, top_k=50, min_similarity=0.1, concepts=concepts
         )
         if concepts:
-            logger.info("[IntentAgent] 概念=%s 候选=%d 图谱无对应实体的概念=%s",
-                        concepts, len(candidates),
-                        (self.last_concepts or {}).get("gaps"))
+            logger.info(
+                "[IntentAgent] 概念=%s 候选=%d 图谱无对应实体的概念=%s",
+                concepts,
+                len(candidates),
+                (self.last_concepts or {}).get("gaps"),
+            )
 
         if not candidates:
             return {

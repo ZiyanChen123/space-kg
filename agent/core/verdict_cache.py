@@ -113,7 +113,9 @@ class VerdictCache:
         tmp = self.path.with_suffix(".tmp")
         try:
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"verdicts": self._verdicts}, f, ensure_ascii=False, separators=(",", ":"))
+                json.dump(
+                    {"verdicts": self._verdicts}, f, ensure_ascii=False, separators=(",", ":")
+                )
             os.replace(tmp, self.path)
         except Exception as e:
             logger.warning(f"[VerdictCache] 写缓存失败 {self.path}: {e}")

@@ -9,6 +9,7 @@
 2. ``--concurrency`` 必须真的并发（原先在循环里逐次 ``await``，参数形同虚设），
    且随机交换 A/B 后要把胜者还原回原本的方法名。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -75,21 +76,28 @@ def main() -> int:
 
     # ---- 1. 胜者 token 归一 ----
     async def token_of(content):
-        llm = types.SimpleNamespace(
-            ainvoke=lambda prompt, _c=content: _ret(_c))
-        return await tp._pairwise_one(llm, "Overall", "def", "q", "a", "b",
-                                      asyncio.Semaphore(1))
+        llm = types.SimpleNamespace(ainvoke=lambda prompt, _c=content: _ret(_c))
+        return await tp._pairwise_one(llm, "Overall", "def", "q", "a", "b", asyncio.Semaphore(1))
 
     async def _ret(content):
         return types.SimpleNamespace(content=content)
 
-    cases = [('{"winner": "A"}', "A"), ('{"winner": "a"}', "A"),
-             ('{"winner": "B"}', "B"), ('{"winner": "b"}', "B"),
-             ('{"winner": "tie"}', "tie"), ('{"winner": "Tie"}', "tie"),
-             ('{"winner": "??"}', "error"), ("not json", "error")]
+    cases = [
+        ('{"winner": "A"}', "A"),
+        ('{"winner": "a"}', "A"),
+        ('{"winner": "B"}', "B"),
+        ('{"winner": "b"}', "B"),
+        ('{"winner": "tie"}', "tie"),
+        ('{"winner": "Tie"}', "tie"),
+        ('{"winner": "??"}', "error"),
+        ("not json", "error"),
+    ]
     got = [asyncio.run(token_of(text)) for text, _ in cases]
-    c.check("胜者 token 归一为 A/B/tie/error（大小写不敏感）",
-            got == [want for _, want in cases], list(zip(got, [w for _, w in cases])))
+    c.check(
+        "胜者 token 归一为 A/B/tie/error（大小写不敏感）",
+        got == [want for _, want in cases],
+        list(zip(got, [w for _, w in cases])),
+    )
 
     # ---- 2. 端到端：并发 + 胜者还原 ----
     counters = {"cur": 0, "max": 0}
@@ -99,8 +107,16 @@ def main() -> int:
     inp.write_text(json.dumps(_raw()), encoding="utf-8")
 
     tp._load_llm_factory = lambda args: _StubFactory(counters)
-    args = types.SimpleNamespace(input=inp, output=out, base_url=None, api_key=None,
-                                 model=None, concurrency=6, max_answer_length=8000, seed=42)
+    args = types.SimpleNamespace(
+        input=inp,
+        output=out,
+        base_url=None,
+        api_key=None,
+        model=None,
+        concurrency=6,
+        max_answer_length=8000,
+        seed=42,
+    )
     with contextlib.redirect_stdout(io.StringIO()):
         rc = asyncio.run(tp.cmd_pairwise(args))
     c.check("端到端正常退出", rc == 0, rc)
@@ -108,27 +124,36 @@ def main() -> int:
     blob = json.loads(out.read_text(encoding="utf-8"))
     details = blob["details"]
     n_pairs, n_dim = 3, 4
-    c.check("明细条数 = 方法对 × 题数 × 维度",
-            len(details) == n_pairs * 3 * n_dim, len(details))
-    c.check("明细按 (题号, 方法对, 维度) 排序（并发后仍可复现）",
-            details == sorted(details, key=lambda d: (
-                d["question"], d["method_a"], d["method_b"], d["dimension"])))
-    c.check("没有一条判定落进 error",
-            all(d["winner"] != "error" for d in details),
-            sorted({d["winner"] for d in details}))
-    c.check("--concurrency 真的并发（观测到的最大并发 > 1）",
-            counters["max"] > 1, counters["max"])
+    c.check("明细条数 = 方法对 × 题数 × 维度", len(details) == n_pairs * 3 * n_dim, len(details))
+    c.check(
+        "明细按 (题号, 方法对, 维度) 排序（并发后仍可复现）",
+        details
+        == sorted(
+            details, key=lambda d: (d["question"], d["method_a"], d["method_b"], d["dimension"])
+        ),
+    )
+    c.check(
+        "没有一条判定落进 error",
+        all(d["winner"] != "error" for d in details),
+        sorted({d["winner"] for d in details}),
+    )
+    c.check("--concurrency 真的并发（观测到的最大并发 > 1）", counters["max"] > 1, counters["max"])
 
-    c.check("胜者已还原回原始方法名：hyper 参与的两对全胜、none vs binary 全平",
-            all(blob["summary"]["dimensions"][dim]["matrix"]["none_vs_hyper"]["B_wins"] == 3
-                and blob["summary"]["dimensions"][dim]["matrix"]["binary_vs_hyper"]["B_wins"] == 3
-                and blob["summary"]["dimensions"][dim]["matrix"]["none_vs_binary"]["tie"] == 3
-                for dim in ("Comprehensiveness", "Diversity", "Empowerment", "Overall")),
-            {dim: blob["summary"]["dimensions"][dim]["matrix"]
-             for dim in ("Comprehensiveness",)})
+    c.check(
+        "胜者已还原回原始方法名：hyper 参与的两对全胜、none vs binary 全平",
+        all(
+            blob["summary"]["dimensions"][dim]["matrix"]["none_vs_hyper"]["B_wins"] == 3
+            and blob["summary"]["dimensions"][dim]["matrix"]["binary_vs_hyper"]["B_wins"] == 3
+            and blob["summary"]["dimensions"][dim]["matrix"]["none_vs_binary"]["tie"] == 3
+            for dim in ("Comprehensiveness", "Diversity", "Empowerment", "Overall")
+        ),
+        {dim: blob["summary"]["dimensions"][dim]["matrix"] for dim in ("Comprehensiveness",)},
+    )
 
-    c.check("胜率只在 A/B 之间归一（x/(A+B)），平局不进分子",
-            blob["summary"]["dimensions"]["Overall"]["matrix"]["none_vs_hyper"]["win_rate_B"] == 1.0)
+    c.check(
+        "胜率只在 A/B 之间归一（x/(A+B)），平局不进分子",
+        blob["summary"]["dimensions"]["Overall"]["matrix"]["none_vs_hyper"]["win_rate_B"] == 1.0,
+    )
 
     return c.report()
 

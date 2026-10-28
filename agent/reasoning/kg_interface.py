@@ -39,10 +39,10 @@ class KGInterface:
 
         # 2. 向量检索相关（延迟初始化）
         self._entity_embeddings: Optional[np.ndarray] = None
-        self._entity_names_list: List[str] = []   # 与向量矩阵顺序一致
+        self._entity_names_list: List[str] = []  # 与向量矩阵顺序一致
 
         self._hyperedge_embeddings: Optional[np.ndarray] = None
-        self._hyperedge_list: List[Dict] = []     # 与向量矩阵顺序一致
+        self._hyperedge_list: List[Dict] = []  # 与向量矩阵顺序一致
 
         self._embedding_model = None
         self._embedding_initialized = False
@@ -248,7 +248,7 @@ class KGInterface:
                 top_n = min(len(self._entity_names_list), top_k * 2)
                 top_indices = np.argsort(similarities)[-top_n:][::-1]
                 for idx in top_indices:
-                    if similarities[idx] > 0.3:   # 相似度阈值，避免乱匹配
+                    if similarities[idx] > 0.3:  # 相似度阈值，避免乱匹配
                         name = self._entity_names_list[idx]
                         entity = self.entity_by_name.get(name)
                         if entity:
@@ -401,10 +401,7 @@ class KGInterface:
         return out
 
     def get_relations_between(
-        self,
-        head: str,
-        tail: str,
-        relation_type: Optional[str] = None
+        self, head: str, tail: str, relation_type: Optional[str] = None
     ) -> List[Dict]:
         """获取两个实体之间的关系"""
         key = (head.lower().strip(), tail.lower().strip())
@@ -476,9 +473,7 @@ class KGInterface:
         return result
 
     def get_common_relations(
-        self,
-        entity_names: List[str],
-        min_confidence: float = 0.4
+        self, entity_names: List[str], min_confidence: float = 0.4
     ) -> List[Dict]:
         """
         获取多个实体共同参与的关系
@@ -490,11 +485,19 @@ class KGInterface:
         for name in entity_names:
             rels = set()
             for r in self.get_relations_from(name):
-                rel_key = (r.get("head", "").lower(), r.get("relation", "").lower(), r.get("tail", "").lower())
+                rel_key = (
+                    r.get("head", "").lower(),
+                    r.get("relation", "").lower(),
+                    r.get("tail", "").lower(),
+                )
                 if r.get("confidence", 0) >= min_confidence:
                     rels.add(rel_key)
             for r in self.get_relations_to(name):
-                rel_key = (r.get("head", "").lower(), r.get("relation", "").lower(), r.get("tail", "").lower())
+                rel_key = (
+                    r.get("head", "").lower(),
+                    r.get("relation", "").lower(),
+                    r.get("tail", "").lower(),
+                )
                 if r.get("confidence", 0) >= min_confidence:
                     rels.add(rel_key)
             entity_rels.append(rels)

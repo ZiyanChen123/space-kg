@@ -21,8 +21,8 @@ class AnnotatorMode(Enum):
 # Canonical marker format. The API annotators (PubTator / BioPortal) emit
 # ``@[TYPE]$term$`` and every consumer documents that form. The bracket-less
 # ``@TYPE$term$`` is also recognised so already-cached annotated files are repaired.
-_ANNOTATION_RE = re.compile(r'@\[([^\]]+)\]\$([^$]+)\$')
-_LEGACY_ANNOTATION_RE = re.compile(r'@([A-Z][A-Z_]{2,})\$([^$]+)\$')
+_ANNOTATION_RE = re.compile(r"@\[([^\]]+)\]\$([^$]+)\$")
+_LEGACY_ANNOTATION_RE = re.compile(r"@([A-Z][A-Z_]{2,})\$([^$]+)\$")
 
 _MARKER_STRIP_RES = (_ANNOTATION_RE, _LEGACY_ANNOTATION_RE)
 
@@ -33,20 +33,21 @@ def strip_annotations(text: str) -> str:
     Peeling is repeated because markers can nest, and one pass only unwraps the
     outer layer. Brackets left over from a malformed marker are then dropped.
     """
-    if not text or '$' not in text:
+    if not text or "$" not in text:
         return text
     for _ in range(5):
         before = text
         for pattern in _MARKER_STRIP_RES:
-            text = pattern.sub(r'\2', text)
-        text = re.sub(r'@\[[^\]]*\]\s*(?!\$)', '', text)
+            text = pattern.sub(r"\2", text)
+        text = re.sub(r"@\[[^\]]*\]\s*(?!\$)", "", text)
         if text == before:
             break
     return text
 
 
-def _collect_tagged_entities(entities: List[Any], max_entities: int,
-                             min_name_length: int = 4) -> List[Tuple[str, str]]:
+def _collect_tagged_entities(
+    entities: List[Any], max_entities: int, min_name_length: int = 4
+) -> List[Tuple[str, str]]:
     """Normalised, de-duplicated ``(name, TYPE)`` pairs, longest name first."""
     best: Dict[str, Tuple[str, str]] = {}
     for e in entities:
@@ -74,8 +75,8 @@ def _name_pattern(name: str) -> str:
     Without the boundaries an entity called "flight" would also match inside
     "spaceflight".
     """
-    prefix = r'(?<!\w)' if name[:1].isalnum() or name[:1] == '_' else ''
-    suffix = r'(?!\w)' if name[-1:].isalnum() or name[-1:] == '_' else ''
+    prefix = r"(?<!\w)" if name[:1].isalnum() or name[:1] == "_" else ""
+    suffix = r"(?!\w)" if name[-1:].isalnum() or name[-1:] == "_" else ""
     return f"{prefix}{re.escape(name)}{suffix}"
 
 
@@ -111,7 +112,6 @@ def reannotate_with_entities(text: str, entities: List[Any], max_entities: int =
 
 
 class AnnotatorAgent(BaseAgent):
-
     def __init__(self, llm_factory: LLMFactory, config: Dict[str, Any]):
         super().__init__(llm_factory, config, name="AnnotatorAgent")
 
@@ -136,16 +136,16 @@ class AnnotatorAgent(BaseAgent):
         self._failure_count = 0
         self._failure_threshold = 10
 
-        logger.info(f"[{self.name}] Initialized with mode={self.mode}, concurrent={self.max_concurrent}")
+        logger.info(
+            f"[{self.name}] Initialized with mode={self.mode}, concurrent={self.max_concurrent}"
+        )
 
     def _get_pubtator(self):
         if self._pubtator is None and self.enable_pubtator:
             try:
                 from src.data.pubtator_annotator import PubTatorAnnotator
-                self._pubtator = PubTatorAnnotator(
-                    proxy=self.pubtator_proxy,
-                    debug=False
-                )
+
+                self._pubtator = PubTatorAnnotator(proxy=self.pubtator_proxy, debug=False)
                 logger.info(f"[{self.name}] PubTator annotator initialized")
             except Exception as e:
                 logger.warning(f"[{self.name}] Failed to init PubTator: {e}")
@@ -156,10 +156,9 @@ class AnnotatorAgent(BaseAgent):
         if self._bioportal is None and self.enable_bioportal:
             try:
                 from src.data.ontology_annotator import create_ontology_annotator
+
                 self._bioportal = create_ontology_annotator(
-                    proxy=self.bioportal_proxy,
-                    debug=False,
-                    api_key=self.bioportal_api_key
+                    proxy=self.bioportal_proxy, debug=False, api_key=self.bioportal_api_key
                 )
                 logger.info(f"[{self.name}] BioPortal annotator initialized")
             except Exception as e:
@@ -189,7 +188,9 @@ class AnnotatorAgent(BaseAgent):
                 return io
             annotated_sources = await self._annotate_with_entities(text_sources, entities)
             io.annotated_segments = annotated_sources
-            logger.info(f"[{self.name}] Post-annotation complete: {len(annotated_sources)} segments")
+            logger.info(
+                f"[{self.name}] Post-annotation complete: {len(annotated_sources)} segments"
+            )
 
         elapsed = time.time() - t_start
         self._log_step(io, f"Annotated {len(text_sources)} segments (mode={self.mode})", elapsed)
@@ -214,9 +215,7 @@ class AnnotatorAgent(BaseAgent):
             return []
 
     async def _annotate_with_apis(
-        self,
-        text_sources: List[Dict],
-        io: IntermediateOutput
+        self, text_sources: List[Dict], io: IntermediateOutput
     ) -> List[Dict]:
 
         pubtator = self._get_pubtator()
@@ -226,14 +225,18 @@ class AnnotatorAgent(BaseAgent):
             logger.warning(f"[{self.name}] No annotation APIs available")
             return text_sources
 
-        logger.info(f"[{self.name}] Starting annotation for {len(text_sources)} segments with concurrency={self.max_concurrent}")
+        logger.info(
+            f"[{self.name}] Starting annotation for {len(text_sources)} segments with concurrency={self.max_concurrent}"
+        )
 
         semaphore = asyncio.Semaphore(self.max_concurrent)
         results: List[Optional[Dict]] = [None] * len(text_sources)
 
         async def annotate_one(idx: int, source: Dict) -> Tuple[int, Dict]:
             async with semaphore:
-                annotated = await self._annotate_single_with_timeout(source, io, pubtator, bioportal)
+                annotated = await self._annotate_single_with_timeout(
+                    source, io, pubtator, bioportal
+                )
                 return idx, annotated
 
         tasks = [annotate_one(i, src) for i, src in enumerate(text_sources)]
@@ -244,8 +247,12 @@ class AnnotatorAgent(BaseAgent):
                 logger.warning(f"[{self.name}] Annotation task failed: {item}")
                 self._failure_count += 1
                 if self._failure_count >= self._failure_threshold:
-                    logger.error(f"[{self.name}] Too many failures ({self._failure_count}), raising")
-                    raise RuntimeError(f"Annotation failures exceeded threshold {self._failure_threshold}")
+                    logger.error(
+                        f"[{self.name}] Too many failures ({self._failure_count}), raising"
+                    )
+                    raise RuntimeError(
+                        f"Annotation failures exceeded threshold {self._failure_threshold}"
+                    )
                 continue
             if not isinstance(item, tuple):
                 continue
@@ -262,23 +269,15 @@ class AnnotatorAgent(BaseAgent):
         return [item for item in results if item is not None]
 
     async def _annotate_single_with_timeout(
-        self,
-        source: Dict,
-        io: IntermediateOutput,
-        pubtator,
-        bioportal
+        self, source: Dict, io: IntermediateOutput, pubtator, bioportal
     ) -> Dict:
         return await asyncio.wait_for(
             self._annotate_single_with_retry(source, io, pubtator, bioportal),
-            timeout=self.api_timeout * 3
+            timeout=self.api_timeout * 3,
         )
 
     async def _annotate_single_with_retry(
-        self,
-        source: Dict,
-        io: IntermediateOutput,
-        pubtator,
-        bioportal
+        self, source: Dict, io: IntermediateOutput, pubtator, bioportal
     ) -> Dict:
         max_retries = self.max_retries
         last_error = None
@@ -289,15 +288,19 @@ class AnnotatorAgent(BaseAgent):
             except asyncio.TimeoutError as e:
                 last_error = e
                 if attempt < max_retries - 1:
-                    wait = 1.0 * (2 ** attempt)
-                    logger.warning(f"[{self.name}] Annotation timeout, retry {attempt+1}/{max_retries} in {wait}s")
+                    wait = 1.0 * (2**attempt)
+                    logger.warning(
+                        f"[{self.name}] Annotation timeout, retry {attempt + 1}/{max_retries} in {wait}s"
+                    )
                     await asyncio.sleep(wait)
                     continue
             except Exception as e:
                 last_error = e
                 if attempt < max_retries - 1:
-                    wait = 0.5 * (2 ** attempt)
-                    logger.warning(f"[{self.name}] Annotation error: {e}, retry {attempt+1}/{max_retries}")
+                    wait = 0.5 * (2**attempt)
+                    logger.warning(
+                        f"[{self.name}] Annotation error: {e}, retry {attempt + 1}/{max_retries}"
+                    )
                     await asyncio.sleep(wait)
                     continue
 
@@ -307,11 +310,7 @@ class AnnotatorAgent(BaseAgent):
         return {"text": str(source), "content": str(source), "has_annotations": False}
 
     async def _annotate_single(
-        self,
-        source: Dict,
-        io: IntermediateOutput,
-        pubtator,
-        bioportal
+        self, source: Dict, io: IntermediateOutput, pubtator, bioportal
     ) -> Dict:
         if isinstance(source, dict):
             text = source.get("text") or source.get("content") or source.get("summary") or ""
@@ -321,7 +320,11 @@ class AnnotatorAgent(BaseAgent):
             metadata = {}
 
         if not text or len(text) < 20:
-            return {**metadata, "text": text, "content": text, "has_annotations": False} if metadata else {"text": text, "content": text, "has_annotations": False}
+            return (
+                {**metadata, "text": text, "content": text, "has_annotations": False}
+                if metadata
+                else {"text": text, "content": text, "has_annotations": False}
+            )
 
         annotated_text = text
         pubtator_count = 0
@@ -332,7 +335,7 @@ class AnnotatorAgent(BaseAgent):
             try:
                 annotated_text, count, _ = await asyncio.wait_for(
                     self._run_async(pubtator.apply_to_text, annotated_text, doi),
-                    timeout=self.api_timeout
+                    timeout=self.api_timeout,
                 )
                 pubtator_count = count
             except asyncio.TimeoutError:
@@ -345,8 +348,7 @@ class AnnotatorAgent(BaseAgent):
         if bioportal:
             try:
                 annotated_text, count, _ = await asyncio.wait_for(
-                    self._run_async(bioportal.annotate, annotated_text),
-                    timeout=self.api_timeout
+                    self._run_async(bioportal.annotate, annotated_text), timeout=self.api_timeout
                 )
                 bioportal_count = count
             except asyncio.TimeoutError:
@@ -364,20 +366,20 @@ class AnnotatorAgent(BaseAgent):
             "pubtator_count": pubtator_count,
             "bioportal_count": bioportal_count,
             "has_annotations": pubtator_count + bioportal_count > 0,
-            **metadata
+            **metadata,
         }
         return result
 
     async def _annotate_with_entities(
-        self,
-        text_sources: List[Dict],
-        entities: List[Any]
+        self, text_sources: List[Dict], entities: List[Any]
     ) -> List[Dict]:
         annotated_sources = []
         for source in text_sources:
             if isinstance(source, dict):
                 text = source.get("text") or source.get("content") or source.get("summary") or ""
-                metadata = {k: v for k, v in source.items() if k not in ("text", "content", "summary")}
+                metadata = {
+                    k: v for k, v in source.items() if k not in ("text", "content", "summary")
+                }
             else:
                 text = str(source)
                 metadata = {}
@@ -388,13 +390,15 @@ class AnnotatorAgent(BaseAgent):
 
             tagged_text = reannotate_with_entities(text, entities, self.max_entities_for_tagging)
 
-            annotated_sources.append({
-                "text": tagged_text,
-                "content": tagged_text,
-                "entity_tag_count": tagged_text.count("@["),
-                "has_annotations": "@[" in tagged_text,
-                **metadata
-            })
+            annotated_sources.append(
+                {
+                    "text": tagged_text,
+                    "content": tagged_text,
+                    "entity_tag_count": tagged_text.count("@["),
+                    "has_annotations": "@[" in tagged_text,
+                    **metadata,
+                }
+            )
 
         return annotated_sources
 
@@ -405,7 +409,7 @@ class AnnotatorAgent(BaseAgent):
         prompt. Both the canonical ``@[TYPE]$term$`` and the bracket-less legacy
         form are recognised, and the marker is rewritten canonically.
         """
-        if not text or '$' not in text:
+        if not text or "$" not in text:
             return text
 
         matches = []
@@ -424,10 +428,7 @@ class AnnotatorAgent(BaseAgent):
             return strip_annotations(text)
 
         pattern = re.compile(
-            "|".join(
-                _name_pattern(term)
-                for term in sorted(first_type, key=len, reverse=True)
-            ),
+            "|".join(_name_pattern(term) for term in sorted(first_type, key=len, reverse=True)),
             re.IGNORECASE,
         )
         lower_map = {term.lower(): (term, etype) for term, etype in first_type.items()}
@@ -450,4 +451,3 @@ class AnnotatorAgent(BaseAgent):
     async def _run_async(self, func, *args, **kwargs):
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, func, *args, **kwargs)
-

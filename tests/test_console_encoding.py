@@ -9,6 +9,7 @@
 约定：给终端看的文本只用 ASCII。要好看的花样走 ``agent/logging_utils``（那边本来也写着
 「无 emoji、无花哨边框」）。``data/SpaceOmicsBench/`` 是 vendored 第三方代码，不在管辖范围。
 """
+
 from __future__ import annotations
 
 import ast
@@ -63,8 +64,11 @@ def scan() -> list:
             if name not in OUT_CALLS:
                 continue
             for a in node.args:
-                for s in [n for n in ast.walk(a)
-                          if isinstance(n, ast.Constant) and isinstance(n.value, str)]:
+                for s in [
+                    n
+                    for n in ast.walk(a)
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                ]:
                     for ch in _bad_chars(s.value):
                         hits.append((rel, s.lineno, f"U+{ord(ch):04X}"))
                         break
@@ -74,8 +78,7 @@ def scan() -> list:
 def main() -> int:
     c = Checker("终端输出只用 ASCII（中文 Windows 护栏）")
     hits = scan()
-    c.check("print / logger 里没有 GBK 编不了的字符",
-            not hits, hits[:12])
+    c.check("print / logger 里没有 GBK 编不了的字符", not hits, hits[:12])
     return c.report()
 
 

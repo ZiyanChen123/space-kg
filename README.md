@@ -94,7 +94,10 @@ python run_web.py --host 0.0.0.0 --port 8000
 
 复制即用。
 
-下面的 `data/final/kg_global_*.json` 是**本地产物**，仓库里不带，先按 2.1 构建出来。
+下面的 `data/final/kg_global_*.db` 是**本地产物**，仓库里不带，先按 2.1 构建出来。
+`.db`（SQLite）是默认存储；旧 `.json` 图谱仍可直接读取，路径写 `.json` 时会自动找同名
+`.db`，反之亦然（`src/kgstore/io.py:existing_kg_path`）。需要 JSON 副本时用
+`python -m src.kgstore export data/final/kg_global_Q8.db`。
 
 ### 2.1 构建知识图谱
 
@@ -104,7 +107,7 @@ python pipeline.py --batch \
     --file-list config/subset100.txt \
     -o output/abl_Q8/ \
     --iterative \
-    --kg-global-path data/final/kg_global_Q8.json
+    --kg-global-path data/final/kg_global_Q8.db
 ```
 
 - **断点续跑**：重跑同一条命令即可，已处理过的会跳过；`--force` 强制重做。
@@ -117,11 +120,11 @@ python pipeline.py --batch \
 ```bash
 # 单问题
 python reasoning_cli.py --query "Does microgravity cause bone loss?" \
-    --kg data/final/kg_global_Q8.json
+    --kg data/final/kg_global_Q8.db
 
 # 批量（queries.txt 每行一个问题）
 python reasoning_cli.py --batch --queries queries.txt \
-    --kg data/final/kg_global_Q8.json \
+    --kg data/final/kg_global_Q8.db \
     --output output/reasoning_result.json
 ```
 
@@ -135,34 +138,34 @@ python reasoning_cli.py --batch --queries queries.txt \
 ### 2.3 表 1–5 统计
 
 ```bash
-python scripts/stats_kg.py       --kg data/final/kg_global_Q8.json       # 表 1 规模
-python scripts/stats_quality.py  --kg data/final/kg_global_Q8.json       # 图 4 三维质量
-python scripts/stats_pipeline.py --kg data/final/kg_global_Q8.json
-python scripts/stats_dedup.py    --kg data/final/kg_global_Q8.json
+python scripts/kg/stats_kg.py       --kg data/final/kg_global_Q8.db       # 表 1 规模
+python scripts/kg/stats_quality.py  --kg data/final/kg_global_Q8.db       # 图 4 三维质量
+python scripts/kg/stats_pipeline.py --kg data/final/kg_global_Q8.db
+python scripts/kg/stats_dedup.py    --kg data/final/kg_global_Q8.db
 
-python scripts/verify_grounding.py --kg data/final/kg_global_Q8.json --sample 100    # 表 5
-python scripts/audit_provenance.py --kg data/final/kg_global_Q8.json --sample 300 --show 3
+python scripts/kg/verify_grounding.py --kg data/final/kg_global_Q8.db --sample 100    # 表 5
+python scripts/kg/audit_provenance.py --kg data/final/kg_global_Q8.db --sample 300 --show 3
 
 # 表 4 冲突与重复（--llm 才跑 LLM 辅助分组，慢）
-python scripts/stats_conflict.py --kg data/final/kg_global_Q8.json --llm --output data/reports/conflict
+python scripts/kg/stats_conflict.py --kg data/final/kg_global_Q8.db --llm --output data/reports/conflict
 # 落盘 data/reports/conflict/kg_global_Q8/stats.json（读取端按这个约定找）
 ```
 
 批量出报告、汇总 12 个消融组：
 
 ```bash
-python scripts/generate_report.py --batch --dir data/final/ --pattern "kg_global_*.json" \
+python scripts/kg/generate_report.py --batch --dir data/final/ --pattern "kg_global_*.db" \
     --output data/reports/full_report.json
 
-python scripts/ablation_summary.py --kg-dir data/final \
+python scripts/evaluation/ablation_summary.py --kg-dir data/final \
     --groups P1 P2 P3 P4 Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8
 ```
 
 ### 2.4 表 6 四方法对比
 
 ```bash
-python scripts/evaluate_comparison.py --queries queries.txt \
-    --kg data/final/kg_global_Q8.json \
+python scripts/evaluation/evaluate_comparison.py --queries queries.txt \
+    --kg data/final/kg_global_Q8.db \
     --methods web rag binary hyper \
     --output output/table6_comparison.json
 ```
@@ -177,10 +180,10 @@ python scripts/evaluate_comparison.py --queries queries.txt \
 
 ```bash
 # 0) 生成子集清单（固定种子 42）
-python scripts/make_subset.py --input data/raw/md --count 100 --seed 42 --output config/subset100.txt
+python scripts/data_prep/make_subset.py --input data/raw/md --count 100 --seed 42 --output config/subset100.txt
 
 # 1) 单智能体基线：跳过多智能体协作与迭代修正，每个文本块一次性产出实体/关系/超边
-python scripts/single_agent_baseline.py --batch \
+python scripts/kg/single_agent_baseline.py --batch \
     -i data/raw/md/ \
     --file-list config/subset100.txt \
     -o output/baseline_single_agent/
@@ -192,7 +195,7 @@ python karma_baseline.py \
     -i data/raw/md/ \
     --file-list config/subset100.txt \
     -o output/karma_baseline/ \
-    --kg-global-path data/final/kg_global_KARMA.json
+    --kg-global-path data/final/kg_global_KARMA.db
 # 产出 output/karma_baseline/kg_global.json + 逐篇 KG
 # KARMA 本体不产出节点级三维质量分，适配层置占位值，脚本记为 N/A（占位），不计入均值
 
@@ -201,7 +204,7 @@ python karma_baseline.py \
     -i data/raw/md/ \
     --file-list config/subset100.txt \
     -o output/kggen_baseline/ \
-    --kg-global-path data/final/kg_global_KGGEN.json \
+    --kg-global-path data/final/kg_global_KGGEN.db \
     --chunk-size 3000 --provider openai
 # 产出 output/kggen_baseline/kg_global.json + data/final/<篇名>_kggen_baseline_kg.json
 # **必须用单独的评测环境**（依赖 dspy-ai / sentence-transformers，与 langgraph_env 冲突）：
@@ -211,11 +214,11 @@ python karma_baseline.py \
 # kg-gen 无类型体系/无质量分/无本体映射/不支持超边，表中相应行记 N/A
 
 # 4) 对比出表
-python scripts/baseline_comparison.py \
+python scripts/evaluation/baseline_comparison.py \
     --single-agent output/baseline_single_agent/kg_global.json \
     --karma        output/karma_baseline/kg_global.json \
     --kg-gen       output/kggen_baseline/kg_global.json \
-    --ours         data/final/kg_global_Q8.json \
+    --ours         data/final/kg_global_Q8.db \
     -o output/baseline_comparison
 # 加 --verify --sample 100 才跑 LLM 抽样验证，补上「加权准确率」那一列（慢）
 ```
@@ -235,6 +238,37 @@ python scripts/baseline_comparison.py \
 它们是**一次性、面向 Windows 的数据准备脚本**：`downloader.py` / `pdf_converter.py` 里直接写死了 `D:\space_kg\...` 绝对路径，pipeline 运行时不 import 它们。
 
 同目录/邻目录下另有三个**不是**同类：`src/data/pubtator_annotator.py`、`src/data/ontology_annotator.py`、`src/graph/neo4j_importer.py` —— 它们会在运行时被 import（分别由 `agent/core/annotator.py`、`agent/core/neo4j.py` 调用），**不要当成一次性脚本一起删掉**。
+
+### 2.7 图谱存储与迁移（SQLite / JSON）
+
+默认后端是 SQLite（`src/kgstore/`），后缀决定读写方式：`.db` 走数据库，`.json` 走原文件；
+同名的另一种后缀会自动互找，所以旧的 `--kg xxx.json` 命令不用改。
+
+```bash
+python -m src.kgstore migrate --dir data/final          # 批量 kg_global*.json -> .db（默认逐张往返校验）
+python -m src.kgstore convert data/final/kg_global_Q8.json   # 单张转换
+python -m src.kgstore export  data/final/kg_global_Q8.db     # 导出同名 .json
+python -m src.kgstore verify  a.json b.db                    # 字段级比较（任意格式组合）
+python -m src.kgstore stats   data/final/kg_global_Q8.db     # 规模 + integrity_check
+python -m src.kgstore vacuum  data/final/kg_global_Q8.db
+```
+
+转换是**无损**的：`store.load()` 与 JSON 字段级一致，未知顶层字段也会原样保留。
+`data/final/` 下同名的 `.db` 与 `.json` 同时存在时，Web 列表与脚本默认只读 `.db`，JSON 视为导出副本。
+
+代价是磁盘占用：payload 与索引都落库，`.db` 通常比 `.json` 大 1.4–1.9 倍，换来的是
+**不把整图载进内存**与**增量写入**。Q8（5.5k 实体 / 4k 二元关系 / 2.8k 超边）实测：
+
+| 操作 | JSON | SQLite |
+|---|---|---|
+| 冷启动到首次检索 | ~71 ms | ~23 ms |
+| 冷启动到实体详情 | ~81 ms | ~3 ms |
+| 增量并入一篇（80 实体 / 80 关系 / 20 超边） | ~410 ms（整图读改写） | ~25 ms（只写涉及行） |
+| 峰值 Python 内存（检索一次） | ~66 MB | ~0.3 MB |
+
+小图上把整图读进内存后反复检索，JSON 的纯内存扫描仍更快；数据库的优势在冷启动、
+常驻内存、并发读取与增量构建。两者语义在 Web 的检索 / 详情 / 子图 / 统计口径上已对齐
+（`tests/test_kgstore.py` 用同一张图跑两种后端逐项比对）。
 
 ---
 
@@ -340,7 +374,7 @@ nohup ~/run_ablation_b.sh > ~/ablation_master_b.log 2>&1 &
 
 ### 5.5 数据安全
 
-`kg_global_<组>.json` 由 `pipeline.py --batch` 边跑边累积，没有「重建全局 KG」这一步，要重跑就归档别删；`data/processed/**` 与 `cache/**` 是缓存，删了要多跑好几天。
+`kg_global_<组>.db` 由 `pipeline.py --batch` 边跑边累积，没有「重建全局 KG」这一步，要重跑就归档别删；`data/processed/**` 与 `cache/**` 是缓存，删了要多跑好几天。
 
 ### 5.6 消融配置
 
@@ -383,16 +417,42 @@ nohup ~/run_ablation_b.sh > ~/ablation_master_b.log 2>&1 &
 ## 7. 回归测试
 
 ```bash
-python tests/run_all.py     # 24 个模块，不依赖真实数据产物
+python tests/run_all.py     # 33 个模块，不依赖真实数据产物
 ```
+
+---
+
+## 8. 目录结构
+
+```
+agent/                 多智能体流水线（orchestrator / 抽取 / 审计 / 推理 / 验证）
+src/                   data（语料准备）、graph（Neo4j）、kgstore（SQLite 存取）
+web/                   FastAPI 服务、前端静态资源、API 路由
+scripts/
+  kg/                  图谱统计、校验、修复、合并
+  evaluation/          表 6/表 7 评测、消融显著性、后处理
+  figures/             论文图（图 4/图 5、逐问题分布、人工评测报告）
+  data_prep/           语料子集、题集、LightRAG 索引、人工评测包
+  tools/               docx 编辑、冒烟检查等杂项
+tests/                 回归测试（python tests/run_all.py）
+config/                流水线 YAML 与 .env
+data/                  原始语料与图谱产物（不随仓库分发）
+```
+
+`scripts/` 顶层仍保留同名薄入口（如 `scripts/stats_kg.py`），内部 `import` 与命令行都转发到
+`scripts/<group>/` 下的实现，旧命令和集群脚本无需修改。新代码请直接引用分组路径。
 
 ---
 
 ## 附录：全部脚本
 
-脚本只有两处：**仓库根**的 5 个入口，和 **`scripts/`**。集群上不会另有一份（`sync_to_cluster.ps1`
+脚本只有两处：**仓库根**的 5 个入口，和 **`scripts/`**（按 `kg` / `evaluation` / `figures` /
+`data_prep` / `tools` 分组）。集群上不会另有一份（`sync_to_cluster.ps1`
 把 `scripts/` 整体推上去），所以**以本仓库为唯一权威**；如果发现集群上有仓库里没有的
 `.py`，那是现场改的，必须拉回来。
+
+`scripts/` 顶层的同名文件是兼容入口：命令行用 `runpy` 转发，`import` 直接返回分组里的
+模块对象。它们不含实现，改动请去对应分组目录。
 
 按「喂哪张表 / 图」排：
 
@@ -405,44 +465,44 @@ python tests/run_all.py     # 24 个模块，不依赖真实数据产物
 | `karma_baseline.py` | KARMA 基线适配 |
 | `kg_gen_baseline.py` | kg-gen（KGGen）基线适配（需单独的评测环境） |
 | **语料与题集** | |
-| `scripts/make_subset.py` | 生成可复现的文献子集清单（`--seed 42`） |
-| `scripts/single_agent_baseline.py` | 单智能体基线（跳过多智能体协作与迭代修正，一次性抽取） |
-| `scripts/generate_query_set.py` | 按 persona–task 方案从语料生成评测问题集（表 6 的题集） |
-| `scripts/dump_single_agent_chunks.py` | 给单智能体基线补写分块原文缓存（供分块级回溯核验） |
+| `scripts/data_prep/make_subset.py` | 生成可复现的文献子集清单（`--seed 42`） |
+| `scripts/kg/single_agent_baseline.py` | 单智能体基线（跳过多智能体协作与迭代修正，一次性抽取） |
+| `scripts/data_prep/generate_query_set.py` | 按 persona–task 方案从语料生成评测问题集（表 6 的题集） |
+| `scripts/data_prep/dump_single_agent_chunks.py` | 给单智能体基线补写分块原文缓存（供分块级回溯核验） |
 | **表 1** | |
-| `scripts/stats_kg.py` | KG 基本规模指标 |
+| `scripts/kg/stats_kg.py` | KG 基本规模指标 |
 | **表 2 / 表 3 / 图 4 / 图 5** | |
-| `scripts/ablation_summary.py` | 汇总 12 个消融组的规模与三维质量 |
-| `scripts/stats_quality.py` | 置信度 / 清晰度 / 相关性三维质量分布 |
-| `scripts/ablation_significance.py` | 消融配置的逐篇配对显著性检验（Wilcoxon + Holm 校正 + Cliff's δ） |
-| `scripts/figure_ablation_overview.py` | 图 4：消融实验汇总图（a 分布 + b 增量贡献） |
-| `scripts/figure_ablation_significance.py` | 图 5：逐篇配对检验的效应量热图 |
-| `scripts/stats_pipeline.py` | 各阶段统计汇总 |
-| `scripts/stats_dedup.py` | 去重阶段统计 |
+| `scripts/evaluation/ablation_summary.py` | 汇总 12 个消融组的规模与三维质量 |
+| `scripts/kg/stats_quality.py` | 置信度 / 清晰度 / 相关性三维质量分布 |
+| `scripts/evaluation/ablation_significance.py` | 消融配置的逐篇配对显著性检验（Wilcoxon + Holm 校正 + Cliff's δ） |
+| `scripts/figures/figure_ablation_overview.py` | 图 4：消融实验汇总图（a 分布 + b 增量贡献） |
+| `scripts/figures/figure_ablation_significance.py` | 图 5：逐篇配对检验的效应量热图 |
+| `scripts/kg/stats_pipeline.py` | 各阶段统计汇总 |
+| `scripts/kg/stats_dedup.py` | 去重阶段统计 |
 | **表 4** | |
-| `scripts/stats_conflict.py` | 事后冲突与重复检测（LLM 辅助分组） |
+| `scripts/kg/stats_conflict.py` | 事后冲突与重复检测（LLM 辅助分组） |
 | **表 5** | |
-| `scripts/verify_grounding.py` | 来源忠实度核验（裁判只看原文分块，不调工具） |
-| `scripts/grounding_repeats.py` | 表 5 的重复判定：同一条目判 N 次取多数票，并报出逐条一致率与重复间波动 |
-| `scripts/diagnose_faithfulness_naming.py` | 诊断配置间忠实率差异是否由「实体名与原文逐字形式不一致」造成（**纯离线，不调 LLM**） |
-| `scripts/audit_provenance.py` | 审计「KG 知识单元 → 原始文本分块」的回溯可靠性 |
+| `scripts/kg/verify_grounding.py` | 来源忠实度核验（裁判只看原文分块，不调工具） |
+| `scripts/kg/grounding_repeats.py` | 表 5 的重复判定：同一条目判 N 次取多数票，并报出逐条一致率与重复间波动 |
+| `scripts/kg/diagnose_faithfulness_naming.py` | 诊断配置间忠实率差异是否由「实体名与原文逐字形式不一致」造成（**纯离线，不调 LLM**） |
+| `scripts/kg/audit_provenance.py` | 审计「KG 知识单元 → 原始文本分块」的回溯可靠性 |
 | **表 6** | |
-| `scripts/evaluate_comparison.py` | 六方法对比评测（列序与论文表 6 表头一致） |
-| `scripts/table6_postprocess.py` | 表 6 后处理：外部审计 + 方法间 pairwise 四维度胜率 |
+| `scripts/evaluation/evaluate_comparison.py` | 六方法对比评测（列序与论文表 6 表头一致） |
+| `scripts/evaluation/table6_postprocess.py` | 表 6 后处理：外部审计 + 方法间 pairwise 四维度胜率 |
 | **表 7** | |
-| `scripts/baseline_comparison.py` | 单智能体 / KARMA / kg-gen / 本系统四者对比 |
-| `scripts/id_census.py` | 标识符核验的判据与统计（覆盖率 / 可解析率 / 正确率；可离线复盘已有明细） |
-| `scripts/id_correctness_significance.py` | 「标识符正确率」的两系统比较检验（Fisher 精确检验） |
-| `scripts/smoke_baseline_provenance.py` | 基线「分块级溯源」的轻量冒烟检查（不调 LLM、不占 GPU） |
+| `scripts/evaluation/baseline_comparison.py` | 单智能体 / KARMA / kg-gen / 本系统四者对比 |
+| `scripts/kg/id_census.py` | 标识符核验的判据与统计（覆盖率 / 可解析率 / 正确率；可离线复盘已有明细） |
+| `scripts/evaluation/id_correctness_significance.py` | 「标识符正确率」的两系统比较检验（Fisher 精确检验） |
+| `scripts/tools/smoke_baseline_provenance.py` | 基线「分块级溯源」的轻量冒烟检查（不调 LLM、不占 GPU） |
 | **运维与修复** | |
-| `scripts/generate_report.py` | 生成整合所有统计的完整报告 |
-| `scripts/build_lightrag_index.py` | 给 LightRAG 预建索引（只建一次，之后只查询） |
-| `scripts/merge_paper_into_global.py` | 把单篇结果并回全局 KG（集群补跑脚本调用） |
-| `scripts/repair_unmapped_penalty.py` | 修复「未映射实体被重复惩罚」的 confidence |
-| `scripts/repair_entity_types.py` | 把存量 KG 里体系外的实体类型改回兜底类别 `Other`（干跑/`--apply`） |
-| `scripts/docx_edit.py` | 安全的 `.docx` 编辑器（只动 run 级文本与段落样式） |
-| `scripts/score_bench_answers.py` | 把外部分数与过程指标并列成一条记录（SpaceOmicsBench 路径，未纳入论文） |
-| `scripts/merge_csv.py` | 合并两个 CSV 并按整行或指定列去重（原先散落在集群 `data/raw/` 下的一次性脚本） |
+| `scripts/kg/generate_report.py` | 生成整合所有统计的完整报告 |
+| `scripts/data_prep/build_lightrag_index.py` | 给 LightRAG 预建索引（只建一次，之后只查询） |
+| `scripts/kg/merge_paper_into_global.py` | 把单篇结果并回全局 KG（集群补跑脚本调用） |
+| `scripts/kg/repair_unmapped_penalty.py` | 修复「未映射实体被重复惩罚」的 confidence |
+| `scripts/kg/repair_entity_types.py` | 把存量 KG 里体系外的实体类型改回兜底类别 `Other`（干跑/`--apply`） |
+| `scripts/tools/docx_edit.py` | 安全的 `.docx` 编辑器（只动 run 级文本与段落样式） |
+| `scripts/evaluation/score_bench_answers.py` | 把外部分数与过程指标并列成一条记录（SpaceOmicsBench 路径，未纳入论文） |
+| `scripts/data_prep/merge_csv.py` | 合并两个 CSV 并按整行或指定列去重（原先散落在集群 `data/raw/` 下的一次性脚本） |
 
 `src/data/` 下另有三个**一次性**数据准备脚本（`downloader.py` / `pdf_converter.py` /
 `cleaner.py`），见 [§2.6](#26-语料准备一次性脚本不是流水线的一部分)；它们不在这张表里，

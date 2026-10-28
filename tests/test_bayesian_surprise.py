@@ -51,8 +51,11 @@ def main() -> int:
         exact = exact_max_shift(alpha, beta, 5)
         if exact > 0:
             over.append(delta_max(10, 1.0, alpha, beta) / exact)
-    c.check("旧的 N=两阶段之和 会超过精确上界 1.4 倍以上（归一化被系统性放大）",
-            min(over) > 1.4, f"最小 {min(over):.2f}×，落在 {[round(x, 2) for x in over]}")
+    c.check(
+        "旧的 N=两阶段之和 会超过精确上界 1.4 倍以上（归一化被系统性放大）",
+        min(over) > 1.4,
+        f"最小 {min(over):.2f}×，落在 {[round(x, 2) for x in over]}",
+    )
 
     # 3) 单调性：N 越大上界越大（所以传错方向只会让惊奇度偏小，不会爆表）
     c.check("N 单调递增", delta_max(10, 1.0, 3.5, 3.5) > delta_max(5, 1.0, 3.5, 3.5))
@@ -74,32 +77,45 @@ def main() -> int:
         return (["uncertain"] * 5) if calls["n"] == 1 else (["definitely_true"] * 5)
 
     scorer._sample_many = fake_sample_many  # type: ignore[method-assign]
-    res = asyncio.run(scorer.score("FAK activates PI3K", evidence_text="...",
-                                   kind="binary"))
+    res = asyncio.run(scorer.score("FAK activates PI3K", evidence_text="...", kind="binary"))
 
-    c.check("score() 两阶段各采样 5 次",
-            calls["n"] == 2 and res.prior.n_samples == 5 and res.posterior.n_samples == 5,
-            (calls["n"], res.prior.n_samples, res.posterior.n_samples))
+    c.check(
+        "score() 两阶段各采样 5 次",
+        calls["n"] == 2 and res.prior.n_samples == 5 and res.posterior.n_samples == 5,
+        (calls["n"], res.prior.n_samples, res.posterior.n_samples),
+    )
 
     want = delta_max(5, 1.0, res.prior.alpha, res.prior.beta)
     wrong = delta_max(10, 1.0, res.prior.alpha, res.prior.beta)
-    c.check("调用点传的是单阶段采样数", abs(res.delta_max - want) < 1e-9,
-            f"实际 {res.delta_max} 应为 {want}（若为 {wrong} 就是又传了两阶段之和）")
-    c.check("delta_max 未被两阶段之和放大",
-            abs(res.delta_max - wrong) > 1e-6,
-            f"{res.delta_max} vs 错误值 {wrong}")
+    c.check(
+        "调用点传的是单阶段采样数",
+        abs(res.delta_max - want) < 1e-9,
+        f"实际 {res.delta_max} 应为 {want}（若为 {wrong} 就是又传了两阶段之和）",
+    )
+    c.check(
+        "delta_max 未被两阶段之和放大",
+        abs(res.delta_max - wrong) > 1e-6,
+        f"{res.delta_max} vs 错误值 {wrong}",
+    )
 
     # 6) 归一化后的惊奇度必须落在 [0,1]
-    c.check("normalized_surprise 落在 [0,1]",
-            0.0 <= res.normalized_surprise <= 1.0, res.normalized_surprise)
-    c.check("后验明显更偏向支持 → 方向正确",
-            res.direction == "towards_support" and res.delta_mean > 0,
-            (res.direction, res.delta_mean))
+    c.check(
+        "normalized_surprise 落在 [0,1]",
+        0.0 <= res.normalized_surprise <= 1.0,
+        res.normalized_surprise,
+    )
+    c.check(
+        "后验明显更偏向支持 → 方向正确",
+        res.direction == "towards_support" and res.delta_mean > 0,
+        (res.direction, res.delta_mean),
+    )
 
     # 7) 归一化上界确实约束住了实际位移
-    c.check("delta_mean <= delta_max",
-            res.delta_mean <= res.delta_max + 1e-9,
-            (res.delta_mean, res.delta_max))
+    c.check(
+        "delta_mean <= delta_max",
+        res.delta_mean <= res.delta_max + 1e-9,
+        (res.delta_mean, res.delta_max),
+    )
 
     # 8) 采样必须逐轮（batch 默认 False）
     #
@@ -111,13 +127,15 @@ def main() -> int:
     from agent.validation.bayesian_surprise import BayesianSurpriseScorer as _BSS
 
     sig = _inspect.signature(_BSS.__init__)
-    c.check("BayesianSurpriseScorer 的 batch 默认 False",
-            sig.parameters["batch"].default is False,
-            sig.parameters["batch"].default)
+    c.check(
+        "BayesianSurpriseScorer 的 batch 默认 False",
+        sig.parameters["batch"].default is False,
+        sig.parameters["batch"].default,
+    )
 
     # 9) 批量返回不足 n 条时，不得用最后一条重复补齐（那是伪造样本）
     class _FakeMsg:
-        content = '{"judgments": ["maybe_true"]}'      # 只给 1 条
+        content = '{"judgments": ["maybe_true"]}'  # 只给 1 条
 
     class _FakeLLM:
         async def ainvoke(self, *_a, **_k):
@@ -134,11 +152,12 @@ def main() -> int:
     scorer2._sample_once = _fake_once
     out = asyncio.run(scorer2._sample_many("stmt={statement}", statement="x"))
 
-    c.check("不足 n 条时退回逐轮采样，而不是重复补齐",
-            len(per_round_calls) == 6 and set(out) == {"definitely_true"},
-            f"逐轮调用 {len(per_round_calls)} 次，结果 {out}")
-    c.check("结果里没有出现被伪造重复的那一条",
-            out != ["maybe_true"] * 6, out)
+    c.check(
+        "不足 n 条时退回逐轮采样，而不是重复补齐",
+        len(per_round_calls) == 6 and set(out) == {"definitely_true"},
+        f"逐轮调用 {len(per_round_calls)} 次，结果 {out}",
+    )
+    c.check("结果里没有出现被伪造重复的那一条", out != ["maybe_true"] * 6, out)
 
     return c.report()
 

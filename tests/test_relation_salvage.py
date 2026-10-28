@@ -26,15 +26,24 @@ from agent.core.relations import (  # noqa: E402
 )
 from tests.checker import Checker  # noqa: E402
 
-LOOPED = {"entities": [{"name": "aging", "type": "ENVIRONMENTAL_FACTOR"},
-                       {"name": "viral infections", "type": "ENVIRONMENTAL_FACTOR"},
-                       {"name": "chemotherapy", "type": "ENVIRONMENTAL_FACTOR"}],
-          "description": "contribute to thymus involution",
-          "confidence": 0.95, "clarity": 1.0, "relevance": 0.9,
-          "evidence_sentence": "Several factors contribute to thymus involution ."}
+LOOPED = {
+    "entities": [
+        {"name": "aging", "type": "ENVIRONMENTAL_FACTOR"},
+        {"name": "viral infections", "type": "ENVIRONMENTAL_FACTOR"},
+        {"name": "chemotherapy", "type": "ENVIRONMENTAL_FACTOR"},
+    ],
+    "description": "contribute to thymus involution",
+    "confidence": 0.95,
+    "clarity": 1.0,
+    "relevance": 0.9,
+    "evidence_sentence": "Several factors contribute to thymus involution .",
+}
 
-OTHER = dict(LOOPED, description="thymic regeneration requires IL-22",
-             evidence_sentence="IL-22 drives thymic regeneration .")
+OTHER = dict(
+    LOOPED,
+    description="thymic regeneration requires IL-22",
+    evidence_sentence="IL-22 drives thymic regeneration .",
+)
 
 
 def main() -> int:
@@ -52,9 +61,11 @@ def main() -> int:
     c.check("截断输出能抢救出完整元素", len(recs) >= 1, (len(recs), status))
     c.check("重复 15 遍去重后只剩 1 条", len(recs) == 1, len(recs))
     c.check("抢救路径标记为 salvaged", status == "salvaged", status)
-    c.check("抢救出的内容正确",
-            recs and recs[0]["description"] == LOOPED["description"],
-            recs[0]["description"] if recs else None)
+    c.check(
+        "抢救出的内容正确",
+        recs and recs[0]["description"] == LOOPED["description"],
+        recs[0]["description"] if recs else None,
+    )
 
     # --- 3. 截断发生在两条不同关系之后 ---
     body = '{"hyperedges": [' + json.dumps(LOOPED) + ", " + json.dumps(OTHER) + ', {"desc'
@@ -74,36 +85,53 @@ def main() -> int:
 
     # --- 6. 多余字段 / 超长字符串不该丢掉整条 ---
     noisy = dict(LOOPED, chunk_index=7, extra_note="x", description="d" * 900)
-    recs, _ = parse_relation_records(json.dumps({"hyperedges": [noisy]}),
-                                     "hyperedges", HyperEdgeModel, "hyper")
+    recs, _ = parse_relation_records(
+        json.dumps({"hyperedges": [noisy]}), "hyperedges", HyperEdgeModel, "hyper"
+    )
     c.check("多余字段被裁掉但不丢记录", len(recs) == 1, len(recs))
-    c.check("超长 description 被截到 500",
-            recs and len(recs[0]["description"]) == 500,
-            len(recs[0]["description"]) if recs else None)
+    c.check(
+        "超长 description 被截到 500",
+        recs and len(recs[0]["description"]) == 500,
+        len(recs[0]["description"]) if recs else None,
+    )
 
     # --- 7. 完全没救（一个完整对象都没有）---
-    recs, status = parse_relation_records('{"hyperedges": [{"entities": [',
-                                          "hyperedges", HyperEdgeModel, "hyper")
-    c.check("毫无完整元素时返回空且标记 broken", recs == [] and status == "broken",
-            (recs, status))
+    recs, status = parse_relation_records(
+        '{"hyperedges": [{"entities": [', "hyperedges", HyperEdgeModel, "hyper"
+    )
+    c.check("毫无完整元素时返回空且标记 broken", recs == [] and status == "broken", (recs, status))
 
     # --- 8. 二分关系的 (source, relation, target) 去重 ---
-    rel = {"source": "FAK", "source_type": "GENE", "target": "PI3K",
-           "target_type": "GENE", "relation": "ACTIVATION",
-           "confidence": 0.9, "clarity": 1.0, "relevance": 0.9,
-           "evidence_sentence": "FAK activates PI3K ."}
+    rel = {
+        "source": "FAK",
+        "source_type": "GENE",
+        "target": "PI3K",
+        "target_type": "GENE",
+        "relation": "ACTIVATION",
+        "confidence": 0.9,
+        "clarity": 1.0,
+        "relevance": 0.9,
+        "evidence_sentence": "FAK activates PI3K .",
+    }
     rel2 = dict(rel, target="ERK")
     recs, status = parse_relation_records(
-        json.dumps({"relations": [rel] * 4 + [rel2]}), "relations",
-        BinaryRelationModel, "binary")
+        json.dumps({"relations": [rel] * 4 + [rel2]}), "relations", BinaryRelationModel, "binary"
+    )
     c.check("二分关系按三元组去重", len(recs) == 2, len(recs))
 
     # --- 9. 括号配平：字符串里的 } 不该被当成对象结束 ---
-    tricky = {"entities": [{"name": "a}b", "type": "GENE"},
-                         {"name": "c", "type": "GENE"},
-                         {"name": "d", "type": "GENE"}],
-              "description": "brace } inside string", "confidence": 0.5,
-              "clarity": 0.5, "relevance": 0.5, "evidence_sentence": "x}"}
+    tricky = {
+        "entities": [
+            {"name": "a}b", "type": "GENE"},
+            {"name": "c", "type": "GENE"},
+            {"name": "d", "type": "GENE"},
+        ],
+        "description": "brace } inside string",
+        "confidence": 0.5,
+        "clarity": 0.5,
+        "relevance": 0.5,
+        "evidence_sentence": "x}",
+    }
     body = '{"hyperedges": [' + json.dumps(tricky) + ', {"trunc'
     items = iterate_complete_array_items(body, "hyperedges")
     c.check("字符串里的花括号不会错切对象", len(items) == 1, len(items))

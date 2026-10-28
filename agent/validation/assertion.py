@@ -5,7 +5,7 @@ assertion.py — 断言（assertion）的统一表示
 
 1. 假说推理：知识超图执行条数统计（内部断言）与外部核验（外部断言）；
 2. 基线方法：联网检索与向量检索按要求输出**结构化断言**，与图谱方法对齐输出格式；
-3. 事后验证脚本：``scripts/verify_grounding.py`` 对外部核验智能体的复用。
+3. 事后验证脚本：``scripts/kg/verify_grounding.py`` 对外部核验智能体的复用。
 
 断言只有两类：
 
@@ -143,6 +143,7 @@ class Assertion:
 # 构造辅助
 # ======================================================================
 
+
 def assertions_from_hypothesis(hypothesis: Dict[str, Any]) -> List[Assertion]:
     """从 ``Hypothesis.to_dict()`` 结构提取全部断言（二元 + 超边，超边不拆）。"""
     out: List[Assertion] = []
@@ -205,7 +206,9 @@ def parse_assertions(payload: Any) -> List[Assertion]:
 def _from_short(item: Any) -> Optional[Assertion]:
     """解析 ``["head", "relation", "tail"]`` 形式的简写。"""
     if isinstance(item, (list, tuple)) and len(item) >= 3:
-        return Assertion(kind=KIND_BINARY, head=str(item[0]), relation=str(item[1]), tail=str(item[2]))
+        return Assertion(
+            kind=KIND_BINARY, head=str(item[0]), relation=str(item[1]), tail=str(item[2])
+        )
     return None
 
 

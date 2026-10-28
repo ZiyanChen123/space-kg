@@ -49,8 +49,7 @@ def _cached_retain(cache, key: str, n_items: int) -> Optional[List[int]]:
     if not verdict:
         return None
     retain = [
-        i for i in (verdict.get("retain_indices") or [])
-        if isinstance(i, int) and 0 <= i < n_items
+        i for i in (verdict.get("retain_indices") or []) if isinstance(i, int) and 0 <= i < n_items
     ]
     return retain or None
 
@@ -63,7 +62,6 @@ class RetainDecision(BaseModel):
 
 
 class ConflictResolutionAgent(BaseAgent):
-
     def __init__(self, llm_factory: LLMFactory, config: Dict[str, Any]):
         super().__init__(llm_factory, config, name="ConflictResolutionAgent")
         cr_cfg = PipelineConfig().conflict_resolution
@@ -102,7 +100,9 @@ class ConflictResolutionAgent(BaseAgent):
 
         binary_before = io.aligned_binary or io.binary_relations
         hyper_before = io.aligned_hyperedges or io.hyperedges
-        logger.info(f"[{self.name}] Entering process: binary={len(binary_before)}, hyper={len(hyper_before)}")
+        logger.info(
+            f"[{self.name}] Entering process: binary={len(binary_before)}, hyper={len(hyper_before)}"
+        )
 
         self._stats = {
             "binary_candidates": 0,
@@ -134,25 +134,26 @@ class ConflictResolutionAgent(BaseAgent):
         io.aligned_hyperedges = resolved_hyperedges
 
         io.metadata["conflict_stats"] = self._stats
-        io.metadata["binary_conflict_interception_rate"] = (
-            self._stats["binary_discarded"] / max(1, self._stats["binary_candidates"])
+        io.metadata["binary_conflict_interception_rate"] = self._stats["binary_discarded"] / max(
+            1, self._stats["binary_candidates"]
         )
-        io.metadata["hyperedge_conflict_interception_rate"] = (
-            self._stats["hyperedge_discarded"] / max(1, self._stats["hyperedge_candidates"])
-        )
+        io.metadata["hyperedge_conflict_interception_rate"] = self._stats[
+            "hyperedge_discarded"
+        ] / max(1, self._stats["hyperedge_candidates"])
 
         logger.info(f"[{self.name}] After process: conflict_stats={self._stats}")
 
         elapsed = time.time() - t_start
-        self._log_step(io,
+        self._log_step(
+            io,
             f"Binary: {len(resolved_binary)} kept, {self._stats['binary_discarded']} discarded. "
             f"Hyperedge: {len(resolved_hyperedges)} kept, {self._stats['hyperedge_discarded']} discarded.",
-            elapsed)
+            elapsed,
+        )
         return io
 
     async def _resolve_binary_conflicts(
-        self,
-        relations: List[BinaryRelation]
+        self, relations: List[BinaryRelation]
     ) -> List[BinaryRelation]:
         if not relations:
             return relations
@@ -175,7 +176,9 @@ class ConflictResolutionAgent(BaseAgent):
             retain_indices = await self._judge_binary_group(items)
             if retain_indices is None:
                 retain_indices = list(range(len(items)))
-                logger.warning(f"[{self.name}] LLM judgment failed for group ({head_lower}, {tail_lower}); keeping all")
+                logger.warning(
+                    f"[{self.name}] LLM judgment failed for group ({head_lower}, {tail_lower}); keeping all"
+                )
 
             keep_set = set(retain_indices)
             kept = [items[i] for i in range(len(items)) if i in keep_set]
@@ -183,14 +186,16 @@ class ConflictResolutionAgent(BaseAgent):
             discarded_count += len(discarded)
 
             if discarded:
-                self._conflict_log.append({
-                    "type": "binary_contradiction",
-                    "head": items[0].head,
-                    "tail": items[0].tail,
-                    "kept": [r.relation for r in kept],
-                    "discarded": [r.relation for r in discarded],
-                    "reasoning": "LLM decision"
-                })
+                self._conflict_log.append(
+                    {
+                        "type": "binary_contradiction",
+                        "head": items[0].head,
+                        "tail": items[0].tail,
+                        "kept": [r.relation for r in kept],
+                        "discarded": [r.relation for r in discarded],
+                        "reasoning": "LLM decision",
+                    }
+                )
 
             resolved.extend(kept)
 
@@ -219,7 +224,7 @@ class ConflictResolutionAgent(BaseAgent):
         lines = []
         for i, rel in enumerate(items):
             lines.append(
-                f"{i+1}. {rel.head} --[{rel.relation}]--> {rel.tail}  (conf={rel.confidence:.2f})"
+                f"{i + 1}. {rel.head} --[{rel.relation}]--> {rel.tail}  (conf={rel.confidence:.2f})"
                 f"\n   Evidence: {rel.evidence_sentence[:200] if rel.evidence_sentence else 'N/A'}"
             )
         items_text = "\n".join(lines)
@@ -252,32 +257,34 @@ Example output: {{"retain_indices": [1], "reasoning": "Item 2 contradicts item 1
             cache.note_llm_call(f"conflict-binary@{PROMPT_REVISION}")
             llm = self._build_llm(temperature=0.0)
             structured_llm = llm.with_structured_output(RetainDecision)
-            response = await self._call_llm(structured_llm, [
-                SystemMessage(content=self.system_prompt),
-                HumanMessage(content=prompt)
-            ])
+            response = await self._call_llm(
+                structured_llm,
+                [SystemMessage(content=self.system_prompt), HumanMessage(content=prompt)],
+            )
             retain = [idx - 1 for idx in response.retain_indices if 1 <= idx <= len(items)]
             retain = sorted(set(retain))
             if not retain:
                 # 空结果不等于"全部保留"：说明没拿到有效决策，必须留痕
-                logger.warning(f"[{self.name}] 判定未给出任何保留索引，暂按全部保留: "
-                               f"{items[0].head} --[{items[0].relation}]--> {items[0].tail}, "
-                               f"reasoning={getattr(response, 'reasoning', '')!r}")
+                logger.warning(
+                    f"[{self.name}] 判定未给出任何保留索引，暂按全部保留: "
+                    f"{items[0].head} --[{items[0].relation}]--> {items[0].tail}, "
+                    f"reasoning={getattr(response, 'reasoning', '')!r}"
+                )
                 return list(range(len(items)))
-            cache.set(cache_key, {
-                "retain_indices": retain,
-                "reasoning": getattr(response, "reasoning", "") or "",
-                "group": [f"{r.head} --[{r.relation}]--> {r.tail}" for r in items],
-            })
+            cache.set(
+                cache_key,
+                {
+                    "retain_indices": retain,
+                    "reasoning": getattr(response, "reasoning", "") or "",
+                    "group": [f"{r.head} --[{r.relation}]--> {r.tail}" for r in items],
+                },
+            )
             return retain
         except Exception as e:
             logger.warning(f"[{self.name}] LLM judgment failed: {e}")
             return None
 
-    async def _resolve_hyperedge_conflicts(
-        self,
-        hyperedges: List[Hyperedge]
-    ) -> List[Hyperedge]:
+    async def _resolve_hyperedge_conflicts(self, hyperedges: List[Hyperedge]) -> List[Hyperedge]:
         if not hyperedges:
             return hyperedges
 
@@ -306,7 +313,9 @@ Example output: {{"retain_indices": [1], "reasoning": "Item 2 contradicts item 1
             retain_indices = await self._judge_hyperedge_group(items)
             if retain_indices is None:
                 retain_indices = list(range(len(items)))
-                logger.warning(f"[{self.name}] LLM judgment failed for exact hyperedge group {key}; keeping all")
+                logger.warning(
+                    f"[{self.name}] LLM judgment failed for exact hyperedge group {key}; keeping all"
+                )
 
             keep_set = set(retain_indices)
             kept = [items[i] for i in range(len(items)) if i in keep_set]
@@ -314,13 +323,15 @@ Example output: {{"retain_indices": [1], "reasoning": "Item 2 contradicts item 1
             discarded_count += len(discarded)
 
             if discarded:
-                self._conflict_log.append({
-                    "type": "hyperedge_contradiction_exact",
-                    "entities": list(key),
-                    "kept": [h.description[:100] for h in kept],
-                    "discarded": [h.description[:100] for h in discarded],
-                    "reasoning": "LLM decision"
-                })
+                self._conflict_log.append(
+                    {
+                        "type": "hyperedge_contradiction_exact",
+                        "entities": list(key),
+                        "kept": [h.description[:100] for h in kept],
+                        "discarded": [h.description[:100] for h in discarded],
+                        "reasoning": "LLM decision",
+                    }
+                )
 
             resolved.extend(kept)
 
@@ -339,7 +350,9 @@ Example output: {{"retain_indices": [1], "reasoning": "Item 2 contradicts item 1
                 retain_indices = await self._judge_hyperedge_group(items)
                 if retain_indices is None:
                     retain_indices = list(range(len(items)))
-                    logger.warning(f"[{self.name}] LLM judgment failed for fuzzy hyperedge group {group_idx}; keeping all")
+                    logger.warning(
+                        f"[{self.name}] LLM judgment failed for fuzzy hyperedge group {group_idx}; keeping all"
+                    )
 
                 keep_set = set(retain_indices)
                 kept = [items[i] for i in range(len(items)) if i in keep_set]
@@ -347,13 +360,15 @@ Example output: {{"retain_indices": [1], "reasoning": "Item 2 contradicts item 1
                 discarded_count += len(discarded)
 
                 if discarded:
-                    self._conflict_log.append({
-                        "type": "hyperedge_contradiction_fuzzy",
-                        "entities": [e for h in items for e in h.entities[:3]],
-                        "kept": [h.description[:100] for h in kept],
-                        "discarded": [h.description[:100] for h in discarded],
-                        "reasoning": "LLM decision"
-                    })
+                    self._conflict_log.append(
+                        {
+                            "type": "hyperedge_contradiction_fuzzy",
+                            "entities": [e for h in items for e in h.entities[:3]],
+                            "kept": [h.description[:100] for h in kept],
+                            "discarded": [h.description[:100] for h in discarded],
+                            "reasoning": "LLM decision",
+                        }
+                    )
 
                 resolved.extend(kept)
 
@@ -423,7 +438,7 @@ Example output: {{"retain_indices": [1], "reasoning": "Item 2 contradicts item 1
                 sims = [
                     pair_sim[(min(a, b), max(a, b))]
                     for pos, a in enumerate(indices)
-                    for b in indices[pos + 1:]
+                    for b in indices[pos + 1 :]
                     if (min(a, b), max(a, b)) in pair_sim
                 ]
                 avg_sim = sum(sims) / len(sims) if sims else 0.0
@@ -465,7 +480,9 @@ Example output: {{"retain_indices": [1], "reasoning": "Item 2 contradicts item 1
             # Judge the most confident subset, but keep the returned indices in the
             # coordinate system of the caller's list; everything outside the window
             # is retained below.
-            window = sorted(range(len(items)), key=lambda i: items[i].confidence, reverse=True)[:MAX_GROUP_SIZE]
+            window = sorted(range(len(items)), key=lambda i: items[i].confidence, reverse=True)[
+                :MAX_GROUP_SIZE
+            ]
         else:
             window = list(range(len(items)))
         judged = [items[i] for i in window]
@@ -474,13 +491,13 @@ Example output: {{"retain_indices": [1], "reasoning": "Item 2 contradicts item 1
         for pos, h in enumerate(judged):
             entities_str = ", ".join(h.entities[:5]) + ("..." if len(h.entities) > 5 else "")
             lines.append(
-                f"{pos+1}. Entities: {entities_str}\n   Description: {h.description[:200]}\n   Evidence: {h.evidence_sentence[:200] if h.evidence_sentence else 'N/A'}"
+                f"{pos + 1}. Entities: {entities_str}\n   Description: {h.description[:200]}\n   Evidence: {h.evidence_sentence[:200] if h.evidence_sentence else 'N/A'}"
             )
         items_text = "\n".join(lines)
 
         prompt = f"""You are given a set of hyperedge descriptions that share the same entity set (or highly similar entity sets).
 
-Entity set: {', '.join(items[window[0]].entities[:10])}
+Entity set: {", ".join(items[window[0]].entities[:10])}
 
 Descriptions:
 {items_text}
@@ -496,10 +513,17 @@ Output JSON with "retain_indices" (1-based) and "reasoning"."""
             cache.note_llm_call(f"conflict-hyperedge@{PROMPT_REVISION}")
             llm = self._build_llm(temperature=0.0)
             structured_llm = llm.with_structured_output(RetainDecision)
-            response = await self._call_llm(structured_llm, [
-                SystemMessage(content=self.system_prompt.replace("relationships", "hyperedge descriptions")),
-                HumanMessage(content=prompt)
-            ])
+            response = await self._call_llm(
+                structured_llm,
+                [
+                    SystemMessage(
+                        content=self.system_prompt.replace(
+                            "relationships", "hyperedge descriptions"
+                        )
+                    ),
+                    HumanMessage(content=prompt),
+                ],
+            )
             kept_positions = {idx - 1 for idx in response.retain_indices if 1 <= idx <= len(judged)}
             if not kept_positions:
                 logger.warning(f"[{self.name}] 超边判定未给出任何保留索引，暂按全部保留")
@@ -508,11 +532,14 @@ Output JSON with "retain_indices" (1-based) and "reasoning"."""
             # so they are retained rather than silently dropped.
             kept = {window[pos] for pos in kept_positions} | (set(range(len(items))) - set(window))
             kept = sorted(kept)
-            cache.set(cache_key, {
-                "retain_indices": kept,
-                "reasoning": getattr(response, "reasoning", "") or "",
-                "group": [", ".join(h.entities or []) for h in items],
-            })
+            cache.set(
+                cache_key,
+                {
+                    "retain_indices": kept,
+                    "reasoning": getattr(response, "reasoning", "") or "",
+                    "group": [", ".join(h.entities or []) for h in items],
+                },
+            )
             return kept
         except Exception as e:
             logger.warning(f"[{self.name}] LLM judgment failed: {e}")
@@ -520,9 +547,7 @@ Output JSON with "retain_indices" (1-based) and "reasoning"."""
 
     @staticmethod
     async def resolve_globally(
-        relations: List[BinaryRelation],
-        llm_factory: LLMFactory,
-        use_llm: bool = True
+        relations: List[BinaryRelation], llm_factory: LLMFactory, use_llm: bool = True
     ) -> List[BinaryRelation]:
         if not relations or len(relations) < 2:
             return relations
@@ -551,9 +576,7 @@ Output JSON with "retain_indices" (1-based) and "reasoning"."""
 
     @staticmethod
     async def resolve_hyperedges_globally(
-        hyperedges: List[Hyperedge],
-        llm_factory: LLMFactory,
-        use_llm: bool = True
+        hyperedges: List[Hyperedge], llm_factory: LLMFactory, use_llm: bool = True
     ) -> List[Hyperedge]:
         if not hyperedges or len(hyperedges) < 2:
             return hyperedges

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<style>
+  :root { --ink:#1F2A37; --muted:#5B6775; --line:#DDE2E7; --bg:#F7F8FA;
+          --blue:#2F5D8A; --teal:#3E7C74; --amber:#C08A2E; --red:#B04A3F; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:15px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  header { position:sticky; top:0; z-index:10; background:#fff; border-bottom:1px solid var(--line);
+           padding:10px 20px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0 12px 0 0; letter-spacing:.2px; }
+  .bar { flex:1 1 220px; height:6px; background:#EEF1F4; border-radius:3px; overflow:hidden; }
+  .bar > i { display:block; height:100%; width:0; background:var(--teal); transition:width .2s; }
+  .meta { color:var(--muted); font-size:13px; }
+  main { max-width:1000px; margin:18px auto 80px; padding:0 16px; }
+  .intro { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 16px;
+           color:var(--muted); font-size:13.5px; margin-bottom:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px 18px; }
+  .id { font-family:ui-monospace,Consolas,monospace; color:var(--muted); font-size:13px; }
+  .block { margin:12px 0; }
+  .block > .lbl { font-size:12.5px; color:var(--muted); letter-spacing:.3px; margin-bottom:4px; }
+  .block > .txt { white-space:pre-wrap; word-break:break-word; }
+  .block.quote .txt { background:#FAFBF7; border-left:3px solid var(--amber); padding:10px 12px;
+                      font-size:14px; }
+  .block.context .txt { background:#F6F8FA; border:1px solid var(--line); border-radius:6px;
+                        padding:10px 12px; max-height:260px; overflow:auto; font-size:13.5px;
+                        color:#333; }
+  .field { margin:16px 0 6px; }
+  .field > .lbl { font-weight:600; margin-bottom:6px; }
+  .opts { display:flex; gap:8px; flex-wrap:wrap; }
+  .opt { border:1px solid var(--line); border-radius:20px; padding:6px 14px; cursor:pointer;
+         background:#fff; user-select:none; font-size:14px; }
+  .opt.sel { border-color:var(--blue); background:#EDF3F9; color:var(--blue); font-weight:600; }
+  textarea { width:100%; min-height:64px; border:1px solid var(--line); border-radius:6px;
+             padding:8px 10px; font:inherit; resize:vertical; }
+  .nav { display:flex; gap:10px; align-items:center; margin-top:16px; }
+  button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:7px 14px;
+           font:inherit; cursor:pointer; }
+  button.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  .tip { color:var(--muted); font-size:12.5px; margin-left:auto; }
+  kbd { background:#EEF1F4; border-radius:3px; padding:1px 5px; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__</h1>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="meta" id="progress"></div>
+  <button id="btn-export" class="primary">导出结果 CSV</button>
+</header>
+<main>
+  <div class="intro">__INTRO__</div>
+  <div class="card" id="card"></div>
+  <div class="nav">
+    <button id="prev">← 上一条</button>
+    <button id="next">下一条 →</button>
+    <span class="tip">快捷键：<kbd>←</kbd>/<kbd>→</kbd> 切换，数字键选择选项。进度自动保存在本机浏览器。</span>
+  </div>
+</main>
+<script>
+const PACK = __DATA__;
+const KEY = "annot:" + PACK.key;
+let state = JSON.parse(localStorage.getItem(KEY) || "{}");
+let idx = parseInt(sessionStorage.getItem(KEY + ":idx") || "0", 10);
+if (isNaN(idx) || idx < 0 || idx >= PACK.items.length) idx = 0;
+
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+function itemDone(it) {
+  const r = state[it.id] || {};
+  return it.fields.every(f => r[f.key]) && (it.optional_text ? true : true);
+}
+function render() {
+  const it = PACK.items[idx];
+  const rec = state[it.id] || {};
+  const card = document.getElementById("card");
+  let html = `<div class="id">${it.id} · ${idx + 1} / ${PACK.items.length}</div>`;
+  for (const b of it.blocks) {
+    html += `<div class="block ${b.style || ""}"><div class="lbl">${b.label || ""}</div>
+             <div class="txt">${escapeHtml(b.text || "")}</div></div>`;
+  }
+  for (const f of it.fields) {
+    html += `<div class="field" data-key="${f.key}"><div class="lbl">${f.label}</div><div class="opts">`;
+    for (const o of f.options) {
+      const sel = rec[f.key] === o ? " sel" : "";
+      html += `<div class="opt${sel}" data-key="${f.key}" data-val="${escapeAttr(o)}">${o}</div>`;
+    }
+    html += `</div></div>`;
+  }
+  if (it.optional_text) {
+    html += `<div class="field"><div class="lbl">${it.optional_text}</div>
+      <textarea id="note" placeholder="不确定就写不确定，不要猜">${escapeHtml(rec.note || "")}</textarea></div>`;
+  }
+  card.innerHTML = html;
+  card.querySelectorAll(".opt").forEach(el => {
+    el.onclick = () => {
+      const k = el.dataset.key, v = el.dataset.val;
+      state[it.id] = state[it.id] || {};
+      state[it.id][k] = v;
+      save(); render();
+    };
+  });
+  const note = document.getElementById("note");
+  if (note) note.oninput = () => { state[it.id] = state[it.id] || {}; state[it.id].note = note.value; save(); };
+  const done = PACK.items.filter(itemDone).length;
+  document.getElementById("bar").style.width = (100 * done / PACK.items.length).toFixed(1) + "%";
+  document.getElementById("progress").textContent = `已完成 ${done} / ${PACK.items.length}`;
+  document.getElementById("prev").disabled = idx === 0;
+  document.getElementById("next").disabled = idx === PACK.items.length - 1;
+  sessionStorage.setItem(KEY + ":idx", idx);
+}
+function escapeHtml(s) { return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function escapeAttr(s) { return String(s).replace(/"/g, "&quot;"); }
+document.getElementById("prev").onclick = () => { if (idx > 0) { idx--; render(); } };
+document.getElementById("next").onclick = () => { if (idx < PACK.items.length - 1) { idx++; render(); } };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA") return;
+  if (e.key === "ArrowLeft") { if (idx > 0) { idx--; render(); } }
+  if (e.key === "ArrowRight") { if (idx < PACK.items.length - 1) { idx++; render(); } }
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 9) {
+    const card = document.getElementById("card");
+    const field = card.querySelector(".field");
+    if (field) {
+      const opts = field.querySelectorAll(".opt");
+      if (opts[n - 1]) opts[n - 1].click();
+    }
+  }
+});
+document.getElementById("btn-export").onclick = () => {
+  const head = ["id"].concat(PACK.items[0].fields.map(f => f.key), ["note"]);
+  const rows = [head.join(",")];
+  const esc = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+  for (const it of PACK.items) {
+    const r = state[it.id] || {};
+    rows.push([it.id, ...it.fields.map(f => r[f.key] || ""), r.note || ""].map(esc).join(","));
+  }
+  const blob = new Blob(["\ufeff" + rows.join("\r\n")], {type: "text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = PACK.outName;
+  a.click();
+};
+render();
+</script>
+</body>
+</html>

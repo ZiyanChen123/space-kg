@@ -45,6 +45,7 @@ from agent.logging_utils import (
     print_info,
     print_stats,
 )
+from src.kgstore import SQLiteKGStore, is_db_path, load_kg  # noqa: E402
 
 
 def _hms(seconds: float) -> str:
@@ -68,9 +69,15 @@ def _write_summary(path: Path, summary: Dict) -> None:
         json.dump(summary, f, ensure_ascii=False, indent=2)
 
 
-def _progress_label(cache_suffix: str, mode: str, max_iterations: int,
-                    no_summarizer: bool, no_annotator: bool,
-                    no_conflict: bool, no_dedup: bool) -> str:
+def _progress_label(
+    cache_suffix: str,
+    mode: str,
+    max_iterations: int,
+    no_summarizer: bool,
+    no_annotator: bool,
+    no_conflict: bool,
+    no_dedup: bool,
+) -> str:
     """进度条上的**配置**标签。
 
     组名优先取缓存后缀（它就是这个配置的唯一标识，如 ``abl_P3_direct_nosum_...``）；
@@ -90,9 +97,7 @@ def _progress_label(cache_suffix: str, mode: str, max_iterations: int,
     return " ".join(bits)
 
 
-def _resolve_input_files(
-    input_dir: str, pattern: str, limit: int, file_list: str, logger
-) -> list:
+def _resolve_input_files(input_dir: str, pattern: str, limit: int, file_list: str, logger) -> list:
     """解析本次要处理的输入文件清单。
 
     ``run_batch`` 与 ``run_assemble_only`` 必须解析出**同一份**清单（前者按清单抽，
@@ -212,13 +217,14 @@ def merge_paper_to_global(global_kg: Dict, paper_result: Dict) -> Dict:
 
 
 class Pipeline:
-
     def __init__(self, verbose: bool = False, kg_global_path: str = None):
         setup_logging(verbose=verbose, log_file="logs/pipeline.log")
         self.logger = logging.getLogger("Pipeline")
         self.config = PipelineConfig()
         self.verbose = verbose
-        self.kg_global_path = kg_global_path
+        # 默认值来自 config/pipeline.yaml 的 paths.final_kg（现已切到 SQLite）。
+        # 显式传入 .json 时仍走原 JSON 读写分支，旧命令行为不变。
+        self.kg_global_path = kg_global_path or str(self.config.path("final_kg"))
 
     async def run_paper(
         self,
@@ -245,22 +251,29 @@ class Pipeline:
         try:
             return await asyncio.wait_for(
                 orch.run_pipeline(
-                    input_path, domain, output_path, force, max_iterations, mode,
+                    input_path,
+                    domain,
+                    output_path,
+                    force,
+                    max_iterations,
+                    mode,
                     no_correction=no_correction,
                     no_conflict=no_conflict,
                     no_dedup=no_dedup,
                     no_summarizer=no_summarizer,
                     no_annotator=no_annotator,
                 ),
-                timeout=timeout_seconds
+                timeout=timeout_seconds,
             )
         except asyncio.TimeoutError:
             self.logger.error(f"TIMEOUT after {timeout_seconds}s: {Path(input_path).name}")
-            raise RuntimeError(f"Pipeline timeout after {timeout_seconds}s for {Path(input_path).name}")
+            raise RuntimeError(
+                f"Pipeline timeout after {timeout_seconds}s for {Path(input_path).name}"
+            )
         finally:
-            if hasattr(orch, 'agents') and 'normalization' in orch.agents:
-                norm_agent = orch.agents['normalization']
-                if hasattr(norm_agent, 'shutdown'):
+            if hasattr(orch, "agents") and "normalization" in orch.agents:
+                norm_agent = orch.agents["normalization"]
+                if hasattr(norm_agent, "shutdown"):
                     try:
                         await norm_agent.shutdown()
                         self.logger.debug("NormalizationAgent shutdown completed")
@@ -299,14 +312,25 @@ class Pipeline:
         out_path = Path(output_dir)
         out_path.mkdir(parents=True, exist_ok=True)
 
-        kg_global_path = Path(self.kg_global_path) if self.kg_global_path else Path("data/final/kg_global.json")
+        kg_global_path = (
+            Path(self.kg_global_path) if self.kg_global_path else Path("data/final/kg_global.db")
+        )
         kg_global_path.parent.mkdir(parents=True, exist_ok=True)
+        db_mode = is_db_path(kg_global_path)
+        store: Optional[SQLiteKGStore] = None
         global_kg = {}
-        if kg_global_path.exists() and not force:
+
+        if db_mode:
+            store = SQLiteKGStore(kg_global_path)
+            if force and not store.is_empty():
+                self.logger.info("Force mode: resetting global KG database")
+                store.replace_all({})
+        elif kg_global_path.exists() and not force:
             try:
-                with open(kg_global_path, 'r', encoding='utf-8') as f:
-                    global_kg = json.load(f)
-                self.logger.info(f"Loaded existing global KG with {len(global_kg.get('knowledge_nodes', []))} entities")
+                global_kg = load_kg(kg_global_path)
+                self.logger.info(
+                    f"Loaded existing global KG with {len(global_kg.get('knowledge_nodes', []))} entities"
+                )
             except Exception as e:
                 self.logger.warning(f"Failed to load global KG: {e}, starting fresh")
                 global_kg = {"knowledge_nodes": [], "binary_relations": [], "hyperedges": []}
@@ -314,17 +338,27 @@ class Pipeline:
             global_kg = {"knowledge_nodes": [], "binary_relations": [], "hyperedges": []}
 
         processed_files = set()
-        for bucket in ("knowledge_nodes", "binary_relations", "hyperedges"):
-            for item in global_kg.get(bucket, []):
-                for sf in source_file_names(item):
-                    if sf:
-                        processed_files.add(sf)
-                        processed_files.add(Path(sf).name)
+
+        def _remember_source(sf: str) -> None:
+            if sf:
+                processed_files.add(sf)
+                processed_files.add(Path(sf).name)
+
+        if db_mode:
+            for sf in store.all_source_files():
+                _remember_source(sf)
+        else:
+            for bucket in ("knowledge_nodes", "binary_relations", "hyperedges"):
+                for item in global_kg.get(bucket, []):
+                    for sf in source_file_names(item):
+                        _remember_source(sf)
 
         self.logger.info(f"Already processed {len(processed_files)} files in global KG")
 
         mode_label = "Direct" if mode == "direct" else f"Agent (max_iter={max_iterations})"
-        self.logger.info(f"Batch: {len(files)} files, mode={mode_label}, force={force}, run_dedup={run_dedup}, timeout={paper_timeout}s")
+        self.logger.info(
+            f"Batch: {len(files)} files, mode={mode_label}, force={force}, run_dedup={run_dedup}, timeout={paper_timeout}s"
+        )
         if cache_suffix:
             self.logger.info(f"Cache suffix: {cache_suffix}")
 
@@ -336,17 +370,22 @@ class Pipeline:
 
         # 每行进度都带上**配置标签**：后台跑时进度条是关掉的（见下），
         # 日志里就只剩这行能说明"现在是哪一组、什么配置"。
-        label = _progress_label(cache_suffix, mode, max_iterations,
-                                no_summarizer, no_annotator, no_conflict, no_dedup)
+        label = _progress_label(
+            cache_suffix, mode, max_iterations, no_summarizer, no_annotator, no_conflict, no_dedup
+        )
 
         from tqdm import tqdm
+
         # disable=None 表示"非 TTY 自动关闭"：后台跑时 stderr 指向日志文件，tqdm 的 \r
         # 回退在文件里不会擦除，会和紧随其后的日志行粘成一坨，日志没法读；
         # 交互式终端下仍然正常显示。
         pbar = tqdm(
             total=len(files),
             desc=f"Processing papers [{label}]",
-            unit="paper", leave=False, ncols=80, disable=None,
+            unit="paper",
+            leave=False,
+            ncols=80,
+            disable=None,
         )
 
         def log_progress(done: int) -> None:
@@ -374,8 +413,12 @@ class Pipeline:
 
             try:
                 r = await self.run_paper(
-                    str(fp), str(out_file) if write_paper_outputs else None, domain, mode,
-                    max_iterations, force,
+                    str(fp),
+                    str(out_file) if write_paper_outputs else None,
+                    domain,
+                    mode,
+                    max_iterations,
+                    force,
                     no_correction=no_correction,
                     no_conflict=no_conflict,
                     no_dedup=no_dedup,
@@ -387,19 +430,34 @@ class Pipeline:
                 results.append(r)
                 paper_files.append(out_file)
 
-                global_kg = merge_paper_to_global(global_kg, r)
-                # 溯源戳必须在这里补：批处理模式下这个文件由 run_batch 自己写，而
-                # KGOrchestrator._stamp_global_metadata 只在"跑全局去重"那条路径上被调用，
-                # 于是 --no-dedup 的组写出的全局 KG 里不会有 cache_suffix。
-                md = global_kg.setdefault("metadata", {})
-                md["cache_suffix"] = cache_suffix or ""
-                md["provenance_schema"] = PROVENANCE_SCHEMA_VERSION
-                _stamp_properties(md, cache_suffix, rebuild_source)
-                temp_path = kg_global_path.with_suffix(".tmp")
-                with open(temp_path, 'w', encoding='utf-8') as f:
-                    json.dump(global_kg, f, ensure_ascii=False, indent=2)
-                os.replace(temp_path, kg_global_path)
-                self.logger.info(f"Global KG updated: {len(global_kg['knowledge_nodes'])} entities")
+                if db_mode:
+                    store.merge_paper(r)
+                    # 溯源戳必须在这里补：批处理模式下全局图由 run_batch 自己维护，而
+                    # KGOrchestrator._stamp_global_metadata 只在"跑全局去重"那条路径上被调用，
+                    # 于是 --no-dedup 的组写出的全局 KG 里不会有 cache_suffix。
+                    md = store.get_metadata()
+                    md["cache_suffix"] = cache_suffix or ""
+                    md["provenance_schema"] = PROVENANCE_SCHEMA_VERSION
+                    _stamp_properties(md, cache_suffix, rebuild_source)
+                    store.set_metadata(md)
+                    counts = store.counts()
+                    self.logger.info(
+                        f"Global KG updated: {counts['knowledge_nodes']} entities "
+                        f"({counts['binary_relations']} binary / {counts['hyperedges']} hyper)"
+                    )
+                else:
+                    global_kg = merge_paper_to_global(global_kg, r)
+                    md = global_kg.setdefault("metadata", {})
+                    md["cache_suffix"] = cache_suffix or ""
+                    md["provenance_schema"] = PROVENANCE_SCHEMA_VERSION
+                    _stamp_properties(md, cache_suffix, rebuild_source)
+                    temp_path = kg_global_path.with_suffix(".tmp")
+                    with open(temp_path, "w", encoding="utf-8") as f:
+                        json.dump(global_kg, f, ensure_ascii=False, indent=2)
+                    os.replace(temp_path, kg_global_path)
+                    self.logger.info(
+                        f"Global KG updated: {len(global_kg['knowledge_nodes'])} entities"
+                    )
 
                 s = r.get("statistics", {})
                 self.logger.info(
@@ -421,19 +479,26 @@ class Pipeline:
 
                 error_file = out_path / f"{fp.stem}_error.json"
                 try:
-                    with open(error_file, 'w', encoding='utf-8') as f:
-                        json.dump({
-                            "file": fp.name,
-                            "error": error_msg,
-                            "timestamp": datetime.now().isoformat(),
-                        }, f, ensure_ascii=False, indent=2)
+                    with open(error_file, "w", encoding="utf-8") as f:
+                        json.dump(
+                            {
+                                "file": fp.name,
+                                "error": error_msg,
+                                "timestamp": datetime.now().isoformat(),
+                            },
+                            f,
+                            ensure_ascii=False,
+                            indent=2,
+                        )
                 except Exception as write_err:
                     self.logger.warning(f"Failed to write error file: {write_err}")
 
-                failed_papers.append({
-                    "file": fp.name,
-                    "error": error_msg,
-                })
+                failed_papers.append(
+                    {
+                        "file": fp.name,
+                        "error": error_msg,
+                    }
+                )
                 pbar.update(1)
                 log_progress(i)
                 continue
@@ -477,16 +542,20 @@ class Pipeline:
                 # 判定缓存与冲突档位由 _run_global_dedup 写进全局图 metadata，这里回读
                 # 一次放进 summary，重建脚本就不必再解析整个大图。
                 try:
-                    with open(kg_global_path, "r", encoding="utf-8") as f:
-                        props = json.load(f).get("metadata", {}).get("properties", {}) or {}
+                    if db_mode and store is not None:
+                        props = store.get_metadata().get("properties") or {}
+                    else:
+                        props = (load_kg(kg_global_path).get("metadata") or {}).get(
+                            "properties"
+                        ) or {}
                     summary["conflict_stage"] = props.get("conflict_stage")
                     summary["llm_verdicts"] = props.get("llm_verdicts")
                 except Exception as read_err:
                     self.logger.warning(f"Failed to read back verdict stats: {read_err}")
             finally:
-                if hasattr(orch, 'agents') and 'normalization' in orch.agents:
-                    norm_agent = orch.agents['normalization']
-                    if hasattr(norm_agent, 'shutdown'):
+                if hasattr(orch, "agents") and "normalization" in orch.agents:
+                    norm_agent = orch.agents["normalization"]
+                    if hasattr(norm_agent, "shutdown"):
                         try:
                             await norm_agent.shutdown()
                         except Exception as e:
@@ -504,6 +573,23 @@ class Pipeline:
             self.logger.warning(f"Failed papers ({len(failed_papers)}):")
             for p in failed_papers:
                 self.logger.warning(f"  - {p['file']}: {p['error'][:100]}...")
+
+        summary["kg_backend"] = "sqlite" if db_mode else "json"
+        if db_mode and store is not None:
+            try:
+                if self.config.storage.get("export_json"):
+                    out_dir = Path(
+                        self.config.storage.get("export_json_dir") or kg_global_path.parent
+                    )
+                    if not out_dir.is_absolute():
+                        out_dir = _ROOT / out_dir
+                    target = out_dir / f"{kg_global_path.stem}.json"
+                    store.to_json(target)
+                    summary["kg_export_json"] = str(target)
+                    self.logger.info(f"Global KG exported to JSON: {target}")
+                    _write_summary(summary_path, summary)
+            finally:
+                store.close()
 
         return summary
 
@@ -542,7 +628,9 @@ class Pipeline:
         """
         previous_suffix = os.environ.get("CACHE_SUFFIX")
         if force:
-            raise RuntimeError("--assemble-only 与 --force 互斥：force 会绕过缓存重新抽取（调 LLM）")
+            raise RuntimeError(
+                "--assemble-only 与 --force 互斥：force 会绕过缓存重新抽取（调 LLM）"
+            )
         if cache_suffix:
             os.environ["CACHE_SUFFIX"] = cache_suffix
         else:
@@ -565,7 +653,9 @@ class Pipeline:
                     f"逐篇缓存缺失 {len(missing)}/{len(files)}（例如 {preview}）。"
                     f"cache_suffix={cache_suffix!r}；拒绝回落重新抽取（那会调用 LLM）"
                 )
-            self.logger.info(f"[assemble-only] {len(files)}/{len(files)} 篇逐篇缓存齐全（suffix={cache_suffix!r}）")
+            self.logger.info(
+                f"[assemble-only] {len(files)}/{len(files)} 篇逐篇缓存齐全（suffix={cache_suffix!r}）"
+            )
 
             probe.assert_embeddings_ready()
         finally:
@@ -616,13 +706,23 @@ class Pipeline:
         # 这里曾写死回落值 "deepseek-ai/DeepSeek-V3.2"，而 pipeline.yaml 根本没有
         # agent.llm.model 这一项，于是 --show-config 永远打印一个与真实后端无关的名字。
         from agent.llm_factory import LLMFactory
+
         effective = LLMFactory()
         print_info(f"LLM: {effective.llm_model} @ {effective.llm_base_url}", self.logger)
-        print_info(f"Global KG path: {self.kg_global_path or 'default (data/final/kg_global.json)'}", self.logger)
+        print_info(
+            f"Global KG path: {self.kg_global_path}（.db 为 SQLite，.json 为兼容 JSON）",
+            self.logger,
+        )
         print_info("Modes:", self.logger)
         print_info("  --direct     : Extract once, no correction (baseline)", self.logger)
-        print_info("  --iterative  : Extract, check quality, retry low-quality chunks, correct", self.logger)
-        print_info(f"  max_iterations: {self.config.quality_scoring.get('max_retries', 2)} (Agent mode only)", self.logger)
+        print_info(
+            "  --iterative  : Extract, check quality, retry low-quality chunks, correct",
+            self.logger,
+        )
+        print_info(
+            f"  max_iterations: {self.config.quality_scoring.get('max_retries', 2)} (Agent mode only)",
+            self.logger,
+        )
         print_info("Ablation controls:", self.logger)
         print_info("  --no-correction : Disable iterative correction", self.logger)
         print_info("  --no-conflict   : Disable conflict resolution", self.logger)
@@ -638,9 +738,9 @@ async def run_dedup_only(kg_global_path: str = None, no_conflict: bool = False) 
     try:
         return await orch._run_global_dedup(no_conflict=no_conflict)
     finally:
-        if hasattr(orch, 'agents') and 'normalization' in orch.agents:
-            norm_agent = orch.agents['normalization']
-            if hasattr(norm_agent, 'shutdown'):
+        if hasattr(orch, "agents") and "normalization" in orch.agents:
+            norm_agent = orch.agents["normalization"]
+            if hasattr(norm_agent, "shutdown"):
                 try:
                     await norm_agent.shutdown()
                 except Exception as e:
@@ -695,53 +795,70 @@ Ablation examples:
     parser.add_argument("-d", "--domain", default="space_biology", help="Domain")
     parser.add_argument("-p", "--pattern", default="*.md", help="File pattern for batch")
     parser.add_argument("-l", "--limit", type=int, default=0, help="File limit for batch")
-    parser.add_argument("--timeout", type=int, default=7200, help="Timeout seconds per paper (default: 7200)")
+    parser.add_argument(
+        "--timeout", type=int, default=7200, help="Timeout seconds per paper (default: 7200)"
+    )
 
     mode_group = parser.add_mutually_exclusive_group()
-    mode_group.add_argument("--direct", action="store_true",
-                           help="Direct mode: extract once, no correction (baseline)")
-    mode_group.add_argument("--iterative", action="store_true",
-                           help="Agent mode: extract, check quality, retry low-quality chunks, correct")
-    parser.add_argument("--max-iter", type=int, default=None,
-                       help="Max iterations (Agent mode only, default: 2)")
+    mode_group.add_argument(
+        "--direct", action="store_true", help="Direct mode: extract once, no correction (baseline)"
+    )
+    mode_group.add_argument(
+        "--iterative",
+        action="store_true",
+        help="Agent mode: extract, check quality, retry low-quality chunks, correct",
+    )
+    parser.add_argument(
+        "--max-iter", type=int, default=None, help="Max iterations (Agent mode only, default: 2)"
+    )
 
-    parser.add_argument("--force", action="store_true",
-                       help="Force re-extract (ignore progress cache)")
-    parser.add_argument("--assemble-only", action="store_true",
-                       help="只跑全局拼装阶段：逐篇结果全部取自缓存，缺一篇即报错，"
-                            "绝不回落重新抽取（不调抽取用 LLM）")
-    parser.add_argument("--assemble-conflict", choices=["skip", "deterministic", "llm"],
-                       default=None,
-                       help="全局冲突消解档位：skip 不做 / deterministic 置信度差规则 / "
-                            "llm 问模型（判定结果按组内容落盘缓存）。默认 llm"
-                            "（--no-conflict 时默认 skip）")
-    parser.add_argument("--no-dedup", action="store_true",
-                       help="Disable semantic deduplication")
-    parser.add_argument("--no-conflict", action="store_true",
-                       help="Disable conflict resolution")
-    parser.add_argument("--no-correction", action="store_true",
-                       help="Disable iterative correction")
-    parser.add_argument("--no-summarizer", action="store_true",
-                       help="Disable summarizer agent")
-    parser.add_argument("--no-annotator", action="store_true",
-                       help="Disable annotator agent")
-    parser.add_argument("--cache-suffix", type=str, default=None,
-                       help="Custom cache suffix for isolation between experiments (auto-generated if not set)")
-    parser.add_argument("--dedup", action="store_true",
-                       help="Run global deduplication only")
-    parser.add_argument("--kg-global-path", default=None,
-                       help="Global KG path (for isolation in comparison experiments)")
-    parser.add_argument("--file-list", default=None,
-                       help="Text file with one input filename per line; processes exactly those "
-                            "files (use for a reproducible, randomly sampled subset)")
+    parser.add_argument(
+        "--force", action="store_true", help="Force re-extract (ignore progress cache)"
+    )
+    parser.add_argument(
+        "--assemble-only",
+        action="store_true",
+        help="只跑全局拼装阶段：逐篇结果全部取自缓存，缺一篇即报错，"
+        "绝不回落重新抽取（不调抽取用 LLM）",
+    )
+    parser.add_argument(
+        "--assemble-conflict",
+        choices=["skip", "deterministic", "llm"],
+        default=None,
+        help="全局冲突消解档位：skip 不做 / deterministic 置信度差规则 / "
+        "llm 问模型（判定结果按组内容落盘缓存）。默认 llm"
+        "（--no-conflict 时默认 skip）",
+    )
+    parser.add_argument("--no-dedup", action="store_true", help="Disable semantic deduplication")
+    parser.add_argument("--no-conflict", action="store_true", help="Disable conflict resolution")
+    parser.add_argument("--no-correction", action="store_true", help="Disable iterative correction")
+    parser.add_argument("--no-summarizer", action="store_true", help="Disable summarizer agent")
+    parser.add_argument("--no-annotator", action="store_true", help="Disable annotator agent")
+    parser.add_argument(
+        "--cache-suffix",
+        type=str,
+        default=None,
+        help="Custom cache suffix for isolation between experiments (auto-generated if not set)",
+    )
+    parser.add_argument("--dedup", action="store_true", help="Run global deduplication only")
+    parser.add_argument(
+        "--kg-global-path",
+        default=None,
+        help="Global KG path (for isolation in comparison experiments; "
+        ".db = SQLite, .json = legacy JSON)",
+    )
+    parser.add_argument(
+        "--file-list",
+        default=None,
+        help="Text file with one input filename per line; processes exactly those "
+        "files (use for a reproducible, randomly sampled subset)",
+    )
     parser.add_argument("--show-config", action="store_true", help="Display config")
     parser.add_argument("--stats", action="store_true", help="Show statistics")
     parser.add_argument("-v", "--verbose", action="store_true", help="Verbose logging")
     progress_group = parser.add_mutually_exclusive_group()
-    progress_group.add_argument("--progress", action="store_true",
-                                help="Force progress bars")
-    progress_group.add_argument("--no-progress", action="store_true",
-                                help="Disable progress bars")
+    progress_group.add_argument("--progress", action="store_true", help="Force progress bars")
+    progress_group.add_argument("--no-progress", action="store_true", help="Disable progress bars")
 
     args = parser.parse_args()
 
@@ -765,15 +882,19 @@ Ablation examples:
 
     print_header("Knowledge Graph Construction Pipeline", logger)
 
-    print_stats({
-        "Mode": "Direct" if mode == "direct" else "Agent",
-        "Max Iterations": max_iter,
-        "Input": args.input or "None",
-        "Output": args.output or "auto",
-        "Batch": args.batch,
-        "Force": args.force,
-        "Timeout": args.timeout,
-    }, "Configuration", logger)
+    print_stats(
+        {
+            "Mode": "Direct" if mode == "direct" else "Agent",
+            "Max Iterations": max_iter,
+            "Input": args.input or "None",
+            "Output": args.output or "auto",
+            "Batch": args.batch,
+            "Force": args.force,
+            "Timeout": args.timeout,
+        },
+        "Configuration",
+        logger,
+    )
 
     if args.show_config:
         Pipeline(verbose=args.verbose, kg_global_path=args.kg_global_path).show_config()
@@ -781,6 +902,7 @@ Ablation examples:
 
     if args.stats:
         from agent import KGOrchestrator
+
         KGOrchestrator(kg_global_path=args.kg_global_path).print_statistics()
         return
 
@@ -810,70 +932,79 @@ Ablation examples:
 
         if args.assemble_only:
             if not args.kg_global_path:
-                print_error("--assemble-only 必须显式给 --kg-global-path（避免写到默认的 "
-                            "data/final/kg_global.json 上）", logger)
+                print_error(
+                    "--assemble-only 必须显式给 --kg-global-path（避免写到默认的 "
+                    "data/final/kg_global.db 上）",
+                    logger,
+                )
                 return
             print_info(f"Assemble-only: conflict_mode={args.assemble_conflict or 'llm'}", logger)
-            asyncio.run(pipeline.run_assemble_only(
+            asyncio.run(
+                pipeline.run_assemble_only(
+                    input_dir=args.input,
+                    output_dir=output_dir,
+                    domain=args.domain,
+                    pattern=args.pattern,
+                    limit=args.limit,
+                    file_list=args.file_list,
+                    cache_suffix=cache_suffix,
+                    mode=mode,
+                    max_iterations=max_iter,
+                    force=args.force,
+                    conflict_mode=args.assemble_conflict or ("skip" if args.no_conflict else "llm"),
+                    no_correction=args.no_correction,
+                    no_conflict=args.no_conflict,
+                    no_dedup=args.no_dedup,
+                    no_summarizer=args.no_summarizer,
+                    no_annotator=args.no_annotator,
+                    paper_timeout=args.timeout,
+                )
+            )
+            print_success("Assemble-only complete", logger)
+            return
+
+        asyncio.run(
+            pipeline.run_batch(
                 input_dir=args.input,
                 output_dir=output_dir,
                 domain=args.domain,
                 pattern=args.pattern,
                 limit=args.limit,
-                file_list=args.file_list,
-                cache_suffix=cache_suffix,
                 mode=mode,
                 max_iterations=max_iter,
                 force=args.force,
-                conflict_mode=args.assemble_conflict or ("skip" if args.no_conflict else "llm"),
+                run_dedup=run_dedup,
                 no_correction=args.no_correction,
                 no_conflict=args.no_conflict,
                 no_dedup=args.no_dedup,
                 no_summarizer=args.no_summarizer,
                 no_annotator=args.no_annotator,
                 paper_timeout=args.timeout,
-            ))
-            print_success("Assemble-only complete", logger)
-            return
-
-        asyncio.run(pipeline.run_batch(
-            input_dir=args.input,
-            output_dir=output_dir,
-            domain=args.domain,
-            pattern=args.pattern,
-            limit=args.limit,
-            mode=mode,
-            max_iterations=max_iter,
-            force=args.force,
-            run_dedup=run_dedup,
-            no_correction=args.no_correction,
-            no_conflict=args.no_conflict,
-            no_dedup=args.no_dedup,
-            no_summarizer=args.no_summarizer,
-            no_annotator=args.no_annotator,
-            paper_timeout=args.timeout,
-            cache_suffix=cache_suffix,
-            file_list=args.file_list,
-            conflict_mode=args.assemble_conflict,
-        ))
+                cache_suffix=cache_suffix,
+                file_list=args.file_list,
+                conflict_mode=args.assemble_conflict,
+            )
+        )
         print_success("Batch processing complete", logger)
     else:
         print_info(f"Processing single file: {args.input}", logger)
-        asyncio.run(pipeline.run_paper(
-            args.input,
-            args.output,
-            args.domain,
-            mode,
-            max_iter,
-            args.force,
-            no_correction=args.no_correction,
-            no_conflict=args.no_conflict,
-            no_dedup=args.no_dedup,
-            no_summarizer=args.no_summarizer,
-            no_annotator=args.no_annotator,
-            timeout_seconds=args.timeout,
-            cache_suffix=cache_suffix,
-        ))
+        asyncio.run(
+            pipeline.run_paper(
+                args.input,
+                args.output,
+                args.domain,
+                mode,
+                max_iter,
+                args.force,
+                no_correction=args.no_correction,
+                no_conflict=args.no_conflict,
+                no_dedup=args.no_dedup,
+                no_summarizer=args.no_summarizer,
+                no_annotator=args.no_annotator,
+                timeout_seconds=args.timeout,
+                cache_suffix=cache_suffix,
+            )
+        )
         print_success("Single file processing complete", logger)
 
 

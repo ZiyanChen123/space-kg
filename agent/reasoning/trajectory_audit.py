@@ -27,11 +27,19 @@ SOURCE_EXTERNAL = "external"
 SOURCE_NONE = "none"
 
 #: 只会拿到外部材料的工具。材料里如果只出现过这些工具，就不可能有「内部依据」。
-EXTERNAL_ONLY_TOOLS = frozenset({
-    "web_search", "web_fetch", "literature_search", "external_graph_query",
-    "hetionet_query", "monarch_query", "resolve_entity", "check_relation",
-    "check_hyperedge",
-})
+EXTERNAL_ONLY_TOOLS = frozenset(
+    {
+        "web_search",
+        "web_fetch",
+        "literature_search",
+        "external_graph_query",
+        "hetionet_query",
+        "monarch_query",
+        "resolve_entity",
+        "check_relation",
+        "check_hyperedge",
+    }
+)
 
 _TOOL_HEAD_RE = re.compile(r"^\[\d+\]\s+([A-Za-z_][A-Za-z0-9_]*)", re.M)
 
@@ -156,21 +164,30 @@ def format_material(
             text = str(m.get("statement") or m.get("text") or "").strip()
             if not text:
                 if m.get("kind") == "hyperedge":
-                    text = "(%s) %s" % (", ".join(m.get("entities") or []),
-                                        str(m.get("description") or "")[:160])
+                    text = "(%s) %s" % (
+                        ", ".join(m.get("entities") or []),
+                        str(m.get("description") or "")[:160],
+                    )
                 else:
-                    text = "%s --[%s]--> %s" % (m.get("head", ""), m.get("relation", ""),
-                                                m.get("tail", ""))
+                    text = "%s --[%s]--> %s" % (
+                        m.get("head", ""),
+                        m.get("relation", ""),
+                        m.get("tail", ""),
+                    )
             ev = str(m.get("evidence") or "")[:160]
             lines.append(f"- {text}" + (f"  | evidence: {ev}" if ev else ""))
-        blocks.append("[relations/hyperedges matched in OUR knowledge graph by the "
-                      "framework itself, before generation]\n" + "\n".join(lines))
+        blocks.append(
+            "[relations/hyperedges matched in OUR knowledge graph by the "
+            "framework itself, before generation]\n" + "\n".join(lines)
+        )
 
     if neighborhood_info:
         import json
 
-        blocks.append("[graph neighborhood given to the generator]\n"
-                      + json.dumps(neighborhood_info, ensure_ascii=False, indent=2))
+        blocks.append(
+            "[graph neighborhood given to the generator]\n"
+            + json.dumps(neighborhood_info, ensure_ascii=False, indent=2)
+        )
 
     if tool_steps:
         lines = []
@@ -193,26 +210,35 @@ def format_material(
 class TrajectoryAuditor:
     """按轨迹审计断言。一次 LLM 调用，不用工具。"""
 
-    def __init__(self, llm_factory: Any, model: Optional[str] = None,
-                 temperature: float = 0.0, max_assertions: int = 40) -> None:
+    def __init__(
+        self,
+        llm_factory: Any,
+        model: Optional[str] = None,
+        temperature: float = 0.0,
+        max_assertions: int = 40,
+    ) -> None:
         self.llm_factory = llm_factory
         self.model = model
         self.temperature = temperature
         self.max_assertions = max(1, int(max_assertions))
 
-    def _build_prompt(self, query: str, statements: Sequence[str], material: str,
-                      conclusion: str = "") -> str:
+    def _build_prompt(
+        self, query: str, statements: Sequence[str], material: str, conclusion: str = ""
+    ) -> str:
         listed = "\n".join(f"{i}. {s}" for i, s in enumerate(statements, 1))
-        return (f"{AUDIT_SYSTEM_PROMPT}\n\n"
-                f"Research question:\n{query or '(not provided)'}\n\n"
-                f"The conclusion these assertions are supposed to support:\n"
-                f"{conclusion or '(the answer states no conclusion)'}\n\n"
-                f"Assertions to audit (copy each `statement` verbatim into the output):\n"
-                f"{listed}\n\n"
-                f"Material available to the generating agent:\n{material or '(empty)'}\n")
+        return (
+            f"{AUDIT_SYSTEM_PROMPT}\n\n"
+            f"Research question:\n{query or '(not provided)'}\n\n"
+            f"The conclusion these assertions are supposed to support:\n"
+            f"{conclusion or '(the answer states no conclusion)'}\n\n"
+            f"Assertions to audit (copy each `statement` verbatim into the output):\n"
+            f"{listed}\n\n"
+            f"Material available to the generating agent:\n{material or '(empty)'}\n"
+        )
 
-    async def audit(self, query: str, statements: Sequence[str], material: str,
-                    conclusion: str = "") -> Dict[str, Any]:
+    async def audit(
+        self, query: str, statements: Sequence[str], material: str, conclusion: str = ""
+    ) -> Dict[str, Any]:
         """返回 ``{n_total, n_supported, support_rate, source_counts, items,
         conclusion_established, missing, error}``。
 
@@ -223,11 +249,17 @@ class TrajectoryAuditor:
         statements = [str(s).strip() for s in (statements or []) if str(s).strip()]
         statements = statements[: self.max_assertions]
         empty = {
-            "n_total": 0, "n_supported": 0, "support_rate": None,
-            "n_total_all": 0, "n_supported_all": 0, "support_rate_all": None,
+            "n_total": 0,
+            "n_supported": 0,
+            "support_rate": None,
+            "n_total_all": 0,
+            "n_supported_all": 0,
+            "support_rate_all": None,
             "source_counts": {SOURCE_INTERNAL: 0, SOURCE_EXTERNAL: 0, SOURCE_NONE: 0},
-            "items": [], "error": None,
-            "conclusion_established": None, "missing": [],
+            "items": [],
+            "error": None,
+            "conclusion_established": None,
+            "missing": [],
         }
         if not statements:
             return empty
@@ -260,7 +292,7 @@ class TrajectoryAuditor:
         items: List[Dict[str, Any]] = []
         counts = {SOURCE_INTERNAL: 0, SOURCE_EXTERNAL: 0, SOURCE_NONE: 0}
         n_supported = 0
-        n_supported_all = 0      # 严格口径：全部断言里支持的条数（不按 part_of_answer 剔除）
+        n_supported_all = 0  # 严格口径：全部断言里支持的条数（不按 part_of_answer 剔除）
         n_in_answer = 0
         for s in statements:
             it = by_statement.get(s) or {}
@@ -278,13 +310,15 @@ class TrajectoryAuditor:
                 counts[source] = counts.get(source, 0) + 1
                 if supported:
                     n_supported += 1
-            items.append({
-                "statement": s,
-                "supported": supported,
-                "source": source,
-                "part_of_answer": part,
-                "evidence": str(it.get("evidence") or "")[:600],
-            })
+            items.append(
+                {
+                    "statement": s,
+                    "supported": supported,
+                    "source": source,
+                    "part_of_answer": part,
+                    "evidence": str(it.get("evidence") or "")[:600],
+                }
+            )
 
         # 确定性护栏：材料里只有外部工具时，「内部依据」不可能存在。
         if material_is_external_only(material):
@@ -309,11 +343,11 @@ class TrajectoryAuditor:
             "missing": missing[:8],
             # 分母是"属于这条答案的断言"：离题的条目已按 part_of_answer 剔除，
             # 用 len(statements) 会把噪声算进分母（实测 6/6 被算成 0.4）。
-            "support_rate": (round(n_supported / n_in_answer, 4)
-                             if n_in_answer else None),
+            "support_rate": (round(n_supported / n_in_answer, 4) if n_in_answer else None),
             # 严格口径：不剔除任何断言。审稿人质疑"分母是不是挑过"时用它对照。
-            "support_rate_all": (round(n_supported_all / len(statements), 4)
-                                 if statements else None),
+            "support_rate_all": (
+                round(n_supported_all / len(statements), 4) if statements else None
+            ),
             "source_counts": counts,
             "summary": str(data.get("summary") or "")[:400],
             "items": items,
@@ -328,38 +362,44 @@ def as_diagnoses(audit: Dict[str, Any]) -> List[Dict[str, Any]]:
     以及"结论缺什么"（结论推不出来时，明确告诉 RCA 要补哪一侧的断言）。
     """
     out: List[Dict[str, Any]] = []
-    for it in (audit.get("items") or []):
+    for it in audit.get("items") or []:
         if it.get("part_of_answer", True) is False:
-            out.append({
-                # 键名是 "statement"：RCA 侧 _format_assertion_diagnosis 读的就是
-                # d.get("statement")。这里早先写的是 "assertion"，于是每条反馈里的
-                # 断言都是空串，把"哪条断言有问题"这个最关键的信息丢了。
-                "statement": it.get("statement"),
-                "kind": "assertion",
-                "diagnosis": {
-                    "verdict": "not_part_of_answer",
-                    "issues": ["结论不依赖这条断言；它只是检索时碰巧匹配到的记录，应删除"],
-                },
-            })
+            out.append(
+                {
+                    # 键名是 "statement"：RCA 侧 _format_assertion_diagnosis 读的就是
+                    # d.get("statement")。这里早先写的是 "assertion"，于是每条反馈里的
+                    # 断言都是空串，把"哪条断言有问题"这个最关键的信息丢了。
+                    "statement": it.get("statement"),
+                    "kind": "assertion",
+                    "diagnosis": {
+                        "verdict": "not_part_of_answer",
+                        "issues": ["结论不依赖这条断言；它只是检索时碰巧匹配到的记录，应删除"],
+                    },
+                }
+            )
             continue
         if not it.get("supported"):
-            out.append({
-                "statement": it.get("statement"),
-                "kind": "assertion",
+            out.append(
+                {
+                    "statement": it.get("statement"),
+                    "kind": "assertion",
+                    "diagnosis": {
+                        "verdict": "unsupported",
+                        "issues": ["材料中没有依据" if it.get("source") == "none" else ""],
+                    },
+                }
+            )
+    for gap in audit.get("missing") or []:
+        out.append(
+            {
+                "statement": "",
+                "kind": "argument_gap",
                 "diagnosis": {
-                    "verdict": "unsupported",
-                    "issues": ["材料中没有依据" if it.get("source") == "none" else ""],
+                    "verdict": "conclusion_not_established",
+                    "issues": [str(gap)],
                 },
-            })
-    for gap in (audit.get("missing") or []):
-        out.append({
-            "statement": "",
-            "kind": "argument_gap",
-            "diagnosis": {
-                "verdict": "conclusion_not_established",
-                "issues": [str(gap)],
-            },
-        })
+            }
+        )
     return out
 
 
@@ -371,12 +411,13 @@ def hypothesis_statements(hypothesis: Any) -> List[str]:
     from ..validation.protocol import is_valid_assertion
 
     statements: List[str] = []
-    for b in (getattr(hypothesis, "binary_relations", None) or []):
+    for b in getattr(hypothesis, "binary_relations", None) or []:
         if is_valid_assertion("binary", head=b.head, tail=b.tail):
             statements.append(f"({b.head}) --[{b.relation}]--> ({b.tail})")
-    for h in (getattr(hypothesis, "hyperedges", None) or []):
-        if is_valid_assertion("hyperedge", entities=list(h.entities or []),
-                              description=h.description):
+    for h in getattr(hypothesis, "hyperedges", None) or []:
+        if is_valid_assertion(
+            "hyperedge", entities=list(h.entities or []), description=h.description
+        ):
             statements.append(f"({', '.join(h.entities)}) -> {h.description}")
     return statements
 
@@ -391,8 +432,12 @@ async def audit_hypothesis(
 
     结论一并送去：除了"有没有依据"，还要判"这些断言能不能推出结论"。
     """
-    return await auditor.audit(query, hypothesis_statements(hypothesis), material,
-                               conclusion=str(getattr(hypothesis, "conclusion", "") or ""))
+    return await auditor.audit(
+        query,
+        hypothesis_statements(hypothesis),
+        material,
+        conclusion=str(getattr(hypothesis, "conclusion", "") or ""),
+    )
 
 
 __all__ = [

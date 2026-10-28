@@ -33,6 +33,7 @@ INDEX_VERSION = 2
 #: 读盘解析；矩阵只读共享（检索只做点积），无写冲突。
 _LOADED_INDEX_CACHE: Dict[str, Tuple[List[str], List[str], Any]] = {}
 
+
 #: 索引文本与查询文本必须走同一套规范化。
 #: 实测 SiliconFlow ``BAAI/bge-m3`` 对**大小写**异常敏感（``dna methylation`` 与
 #: ``DNA methylation`` 的 cos 只有 0.39）：索引名来自小写的 KG 键，查询概念却是 LLM
@@ -112,8 +113,8 @@ class EntityVectorIndex:
         # 兼容并优先旧的单文件 JSON：能读就升级成 npy，读不到再走新格式
         if self._load_legacy_json(key, model):
             try:
-                self.save(key, model)      # 顺手升级成 npy + meta
-            except Exception as exc:       # noqa: BLE001
+                self.save(key, model)  # 顺手升级成 npy + meta
+            except Exception as exc:  # noqa: BLE001
                 logger.debug("[EntityIndex] 索引升级为 npy 失败: %s", exc)
             return True
         return self._load_npy(key, model)
@@ -129,8 +130,9 @@ class EntityVectorIndex:
                 return False
             stored_model = str(data.get("model") or "").strip()
             if not stored_model or (model and stored_model != model):
-                logger.info("[EntityIndex] 磁盘索引模型不匹配（存=%r 期望=%r），重建",
-                            stored_model, model)
+                logger.info(
+                    "[EntityIndex] 磁盘索引模型不匹配（存=%r 期望=%r），重建", stored_model, model
+                )
                 return False
             names = data.get("names") or []
             vectors = data.get("vectors") or []
@@ -140,8 +142,11 @@ class EntityVectorIndex:
             self.types = data.get("types") or [""] * len(names)
             self.matrix = np.asarray(vectors, dtype=np.float32)
             self._loaded = True
-            logger.info("[EntityIndex] 命中磁盘索引（旧 JSON 格式）：%d 个实体（%s）",
-                        len(self.names), path.name)
+            logger.info(
+                "[EntityIndex] 命中磁盘索引（旧 JSON 格式）：%d 个实体（%s）",
+                len(self.names),
+                path.name,
+            )
             return True
         except Exception as exc:
             logger.warning("[EntityIndex] 读取索引失败（将重建）: %s", exc)
@@ -160,8 +165,9 @@ class EntityVectorIndex:
             # 嵌入模型/规范化方式的旧向量会继续用于检索。
             stored_model = str(meta.get("model") or "").strip()
             if not stored_model or (model and stored_model != model):
-                logger.info("[EntityIndex] 磁盘索引模型不匹配（存=%r 期望=%r），重建",
-                            stored_model, model)
+                logger.info(
+                    "[EntityIndex] 磁盘索引模型不匹配（存=%r 期望=%r），重建", stored_model, model
+                )
                 return False
             matrix = np.load(npy_path)
             names = meta.get("names") or []
@@ -171,8 +177,9 @@ class EntityVectorIndex:
             self.types = meta.get("types") or [""] * len(names)
             self.matrix = np.asarray(matrix, dtype=np.float32)
             self._loaded = True
-            logger.info("[EntityIndex] 命中磁盘索引：%d 个实体（%s）",
-                        len(self.names), npy_path.name)
+            logger.info(
+                "[EntityIndex] 命中磁盘索引：%d 个实体（%s）", len(self.names), npy_path.name
+            )
             return True
         except Exception as exc:
             logger.warning("[EntityIndex] 读取 npy 索引失败（将重建）: %s", exc)
@@ -193,9 +200,11 @@ class EntityVectorIndex:
         tmp_meta = None
         try:
             with open(tmp_npy, "wb") as f:
-                np.save(f, self.matrix if self.matrix is not None
-                        else np.zeros((0, 0), dtype=np.float32))
-            os.replace(tmp_npy, npy_path)     # 原子替换，避免写入中断损坏索引
+                np.save(
+                    f,
+                    self.matrix if self.matrix is not None else np.zeros((0, 0), dtype=np.float32),
+                )
+            os.replace(tmp_npy, npy_path)  # 原子替换，避免写入中断损坏索引
             tmp_fd2, tmp_meta = tempfile.mkstemp(dir=str(self.index_dir), suffix=".tmp")
             with os.fdopen(tmp_fd2, "w", encoding="utf-8") as f:
                 json.dump(meta, f, ensure_ascii=False)
@@ -220,7 +229,10 @@ class EntityVectorIndex:
                 pass
         # 刚写的内容要同步进进程内缓存，否则同一进程里重建后仍会读到旧矩阵
         _LOADED_INDEX_CACHE[f"{self.index_dir}|{key}|{model}"] = (
-            self.names, self.types, self.matrix)
+            self.names,
+            self.types,
+            self.matrix,
+        )
         return meta_path
 
     # ------------------------------------------------------------------
@@ -272,8 +284,9 @@ class EntityVectorIndex:
             # 指纹可能因首尾样本相同而误判，这里再做长度校验。
             if len(self.names) == len(names):
                 return True
-            logger.info("[EntityIndex] 实体数量变化（%d → %d），重建索引",
-                        len(self.names), len(names))
+            logger.info(
+                "[EntityIndex] 实体数量变化（%d → %d），重建索引", len(self.names), len(names)
+            )
 
         try:
             client = llm_factory.create_embedding()
@@ -282,21 +295,23 @@ class EntityVectorIndex:
             return False
 
         batches: List[Tuple[int, List[str]]] = [
-            (i, list(names[i:i + self.batch_size]))
-            for i in range(0, len(names), self.batch_size)
+            (i, list(names[i : i + self.batch_size])) for i in range(0, len(names), self.batch_size)
         ]
         batch_len = {start: len(texts) for start, texts in batches}
         total = len(batches)
         results: Dict[int, List[List[float]]] = {}
         failed = 0
-        logger.info("[EntityIndex] 开始构建向量索引：%d 个实体，%d 批，%d 并发",
-                    len(names), total, self.max_workers)
+        logger.info(
+            "[EntityIndex] 开始构建向量索引：%d 个实体，%d 批，%d 并发",
+            len(names),
+            total,
+            self.max_workers,
+        )
 
         done = 0
         with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
             futures = {
-                pool.submit(self._embed_batch, client, texts): start
-                for start, texts in batches
+                pool.submit(self._embed_batch, client, texts): start for start, texts in batches
             }
             for fut in as_completed(futures):
                 start = futures[fut]
@@ -347,8 +362,12 @@ class EntityVectorIndex:
         self._loaded = True
 
         coverage = len(kept_names) / max(1, len(names))
-        logger.info("[EntityIndex] 索引构建完成：%d/%d 个实体（覆盖 %.1f%%）",
-                    len(kept_names), len(names), coverage * 100)
+        logger.info(
+            "[EntityIndex] 索引构建完成：%d/%d 个实体（覆盖 %.1f%%）",
+            len(kept_names),
+            len(names),
+            coverage * 100,
+        )
 
         if use_disk_cache and coverage > 0.95:
             try:
@@ -360,7 +379,9 @@ class EntityVectorIndex:
     # ------------------------------------------------------------------
     # 检索
     # ------------------------------------------------------------------
-    def search(self, query_vec: np.ndarray, top_k: int = 50, min_similarity: float = 0.1) -> List[Tuple[str, float, str]]:
+    def search(
+        self, query_vec: np.ndarray, top_k: int = 50, min_similarity: float = 0.1
+    ) -> List[Tuple[str, float, str]]:
         if self.matrix is None or not self.names:
             return []
         q = np.asarray(query_vec, dtype=np.float32)

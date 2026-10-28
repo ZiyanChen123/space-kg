@@ -8,7 +8,7 @@ LightRAG **不装进本项目的依赖**（requirements 里没有它，pip insta
 
 1. 把 ``config/.env`` 的接入点映射成 LightRAG 认识的环境变量，并构造实例
    （LLM 走 OpenAI 兼容口，嵌入走 ``EMBEDDING_*`` 那一套）；
-2. 声明生成收尾的输出契约（与 ``scripts/evaluate_comparison.py`` 其余方法同构）；
+2. 声明生成收尾的输出契约（与 ``scripts/evaluation/evaluate_comparison.py`` 其余方法同构）；
 3. 把检索回来的分块按**图谱通路 / 向量通路**分类，喂表 6 的「依据来源」行；
 4. 把 ``raw_data`` 渲染成轨迹审计要看的材料。
 
@@ -73,7 +73,7 @@ LIGHTRAG_INSTALL_HINT = (
     f"    <python> -m pip install lightrag-hku=={MIN_LIGHTRAG_VERSION}\n"
     "    # 从源码装也可以（把 <LightRAG 源码目录> 换成本地路径）\n"
     "    <python> -m pip install -e <LightRAG 源码目录>\n"
-    "装完用 `python -c \"import lightrag; print(lightrag.__version__)\"` 自检。\n"
+    '装完用 `python -c "import lightrag; print(lightrag.__version__)"` 自检。\n'
     "注意：1.5.x 线上其它版本一般也能跑（适配层对两种 raw_data 形状都兼容），"
     "版本不一致只会打一条提示，不会中断。"
 )
@@ -113,7 +113,8 @@ def import_lightrag() -> LightRAGRuntime:
             LightRAG=_import_module(LIGHTRAG_PACKAGE).LightRAG,
             QueryParam=_import_module(LIGHTRAG_PACKAGE).QueryParam,
             openai_complete_if_cache=_import_module(
-                f"{LIGHTRAG_PACKAGE}.llm.openai").openai_complete_if_cache,
+                f"{LIGHTRAG_PACKAGE}.llm.openai"
+            ).openai_complete_if_cache,
             openai_embed=_import_module(f"{LIGHTRAG_PACKAGE}.llm.openai").openai_embed,
             EmbeddingFunc=_import_module(f"{LIGHTRAG_PACKAGE}.utils").EmbeddingFunc,
         )
@@ -143,6 +144,7 @@ def installed_lightrag_version() -> Optional[str]:
         return str(version)
     try:
         from importlib.metadata import version as _pkg_version
+
         return str(_pkg_version("lightrag-hku"))
     except Exception:  # noqa: BLE001 - 只是取版本号，取不到就拉倒
         return None
@@ -174,9 +176,9 @@ def version_warning() -> Optional[str]:
 # ----------------------------------------------------------------------
 
 DEFAULT_WORKING_DIR = "data/processed/lightrag_index"
-DEFAULT_EMBEDDING_DIM = 1024          # BAAI/bge-m3
+DEFAULT_EMBEDDING_DIM = 1024  # BAAI/bge-m3
 DEFAULT_EMBEDDING_MAX_TOKENS = 8192
-DEFAULT_LLM_MAX_ASYNC = 2             # 本地 Ollama 的保守默认，别打爆
+DEFAULT_LLM_MAX_ASYNC = 2  # 本地 Ollama 的保守默认，别打爆
 
 #: LightRAG 给每次 LLM 调用套的**函数级**超时（``LLM_TIMEOUT``）。它自己的默认是
 #: 240s，而实际生效的 worker 超时是它的 2 倍 —— 集群上就是 480s，于是
@@ -292,8 +294,11 @@ class LightRAGConfig:
             return default
 
         _llm_base = pick(
-            getattr(endpoint, "base_url", None), "LLM_BASE_URL", "LOCAL_BASE_URL",
-            default=cls.llm_base_url)
+            getattr(endpoint, "base_url", None),
+            "LLM_BASE_URL",
+            "LOCAL_BASE_URL",
+            default=cls.llm_base_url,
+        )
 
         return cls(
             working_dir=str(working_dir),
@@ -306,17 +311,24 @@ class LightRAGConfig:
             # （--dry-run 里 llm_model 显示为 ''，就是这个漏掉的兜底）。
             llm_model=pick(getattr(endpoint, "model", None), "LLM_MODEL", "LOCAL_MODEL"),
             llm_api_key=pick(
-                getattr(endpoint, "api_key", None), "LLM_API_KEY", "LOCAL_API_KEY",
-                default=_PLACEHOLDER_KEY) or _PLACEHOLDER_KEY,
+                getattr(endpoint, "api_key", None),
+                "LLM_API_KEY",
+                "LOCAL_API_KEY",
+                default=_PLACEHOLDER_KEY,
+            )
+            or _PLACEHOLDER_KEY,
             embedding_base_url=pick(
-                embedding_base_url, "EMBEDDING_BASE_URL", "SILICONFLOW_BASE_URL"),
-            embedding_model=pick(
-                embedding_model, "EMBEDDING_MODEL", default=cls.embedding_model),
+                embedding_base_url, "EMBEDDING_BASE_URL", "SILICONFLOW_BASE_URL"
+            ),
+            embedding_model=pick(embedding_model, "EMBEDDING_MODEL", default=cls.embedding_model),
             embedding_api_key=pick(
-                embedding_api_key, "EMBEDDING_API_KEY", "SILICONFLOW_API_KEY",
-                default=_PLACEHOLDER_KEY) or _PLACEHOLDER_KEY,
-            embedding_dim=int(
-                embedding_dim or os.getenv("EMBEDDING_DIM") or DEFAULT_EMBEDDING_DIM),
+                embedding_api_key,
+                "EMBEDDING_API_KEY",
+                "SILICONFLOW_API_KEY",
+                default=_PLACEHOLDER_KEY,
+            )
+            or _PLACEHOLDER_KEY,
+            embedding_dim=int(embedding_dim or os.getenv("EMBEDDING_DIM") or DEFAULT_EMBEDDING_DIM),
             llm_max_async=int(llm_max_async),
             llm_timeout=int(llm_timeout or os.getenv("LLM_TIMEOUT") or DEFAULT_LLM_TIMEOUT),
         )
@@ -368,8 +380,7 @@ def configure_env(cfg: LightRAGConfig) -> Dict[str, str]:
     return env
 
 
-def create_lightrag(cfg: LightRAGConfig,
-                    runtime: Optional[LightRAGRuntime] = None) -> Any:
+def create_lightrag(cfg: LightRAGConfig, runtime: Optional[LightRAGRuntime] = None) -> Any:
     """构造 LightRAG 实例（**不**初始化存储）。
 
     调用方负责 ``await rag.initialize_storages()`` 和 —— 无论成败 ——
@@ -377,11 +388,12 @@ def create_lightrag(cfg: LightRAGConfig,
     （``JsonKVStorage.finalize`` 才 flush，见 lightrag.py:2163-2217）。
     """
     if runtime is None:
-        configure_env(cfg)                 # 必须在 import 之前
+        configure_env(cfg)  # 必须在 import 之前
         runtime = import_lightrag()
 
-    async def llm_model_func(prompt: str, system_prompt: Any = None,
-                             history_messages: Any = None, **kwargs: Any) -> str:
+    async def llm_model_func(
+        prompt: str, system_prompt: Any = None, history_messages: Any = None, **kwargs: Any
+    ) -> str:
         """LightRAG 以 (prompt, system_prompt, history_messages, **kwargs) 调用本函数。
 
         不能用 ``partial`` 预先绑定 ``model``：``openai_complete_if_cache`` 的第一个
@@ -401,6 +413,7 @@ def create_lightrag(cfg: LightRAGConfig,
             api_key=cfg.llm_api_key,
             **call_kwargs,
         )
+
     embedding_func = runtime.EmbeddingFunc(
         embedding_dim=cfg.embedding_dim,
         max_token_size=cfg.embedding_max_tokens,
@@ -560,14 +573,17 @@ def classify_chunks(raw_data: Any) -> List[Dict[str, Any]]:
             continue
         chunk_id = str(chunk.get("chunk_id") or "")
         declared = chunk.get("source_type")
-        source_type = normalize_source_type(declared) if declared else (
-            graph.get(chunk_id) or SOURCE_VECTOR)
-        out.append({
-            "chunk_id": chunk_id,
-            "file_path": str(chunk.get("file_path") or ""),
-            "source_type": source_type,
-            "source": chunk_source_side(source_type),
-        })
+        source_type = (
+            normalize_source_type(declared) if declared else (graph.get(chunk_id) or SOURCE_VECTOR)
+        )
+        out.append(
+            {
+                "chunk_id": chunk_id,
+                "file_path": str(chunk.get("file_path") or ""),
+                "source_type": source_type,
+                "source": chunk_source_side(source_type),
+            }
+        )
     return out
 
 
@@ -595,25 +611,25 @@ MATERIAL_MAX_CHUNKS = 8
 MATERIAL_CHUNK_CHARS = 1200
 
 
-def to_graph_matches(raw_data: Any,
-                     limit: int = MATERIAL_MAX_RELATIONS) -> List[Dict[str, Any]]:
+def to_graph_matches(raw_data: Any, limit: int = MATERIAL_MAX_RELATIONS) -> List[Dict[str, Any]]:
     """关系 → ``format_material(graph_matches=...)`` 的条目（图谱通路命中）。"""
     data = data_section(raw_data)
     out: List[Dict[str, Any]] = []
     for relation in (data.get("relationships") or [])[: max(0, int(limit))]:
         if not isinstance(relation, dict):
             continue
-        out.append({
-            "head": str(relation.get("src_id") or ""),
-            "relation": str(relation.get("keywords") or ""),
-            "tail": str(relation.get("tgt_id") or ""),
-            "evidence": str(relation.get("description") or "")[:160],
-        })
+        out.append(
+            {
+                "head": str(relation.get("src_id") or ""),
+                "relation": str(relation.get("keywords") or ""),
+                "tail": str(relation.get("tgt_id") or ""),
+                "evidence": str(relation.get("description") or "")[:160],
+            }
+        )
     return out
 
 
-def to_entity_text(raw_data: Any,
-                   limit: int = MATERIAL_MAX_ENTITIES) -> str:
+def to_entity_text(raw_data: Any, limit: int = MATERIAL_MAX_ENTITIES) -> str:
     """实体 → 审计材料里的 ``retrieved_text`` 段。"""
     data = data_section(raw_data)
     lines: List[str] = []
@@ -628,17 +644,16 @@ def to_entity_text(raw_data: Any,
     return "\n".join(lines)
 
 
-def to_passages(raw_data: Any,
-                limit: int = MATERIAL_MAX_CHUNKS,
-                chars: int = MATERIAL_CHUNK_CHARS) -> str:
+def to_passages(
+    raw_data: Any, limit: int = MATERIAL_MAX_CHUNKS, chars: int = MATERIAL_CHUNK_CHARS
+) -> str:
     """分块 → 审计材料里的 ``passages`` 段（与 collect_rag 同形：``[文件] 正文``）。"""
     data = data_section(raw_data)
     out: List[str] = []
     for chunk in (data.get("chunks") or [])[: max(0, int(limit))]:
         if not isinstance(chunk, dict):
             continue
-        out.append(f"[{chunk.get('file_path', '')}] "
-                   f"{str(chunk.get('content') or '')[:chars]}")
+        out.append(f"[{chunk.get('file_path', '')}] {str(chunk.get('content') or '')[:chars]}")
     return "\n\n".join(out)
 
 
@@ -682,8 +697,12 @@ def index_status(working_dir: str) -> Dict[str, Any]:
     if not files:
         return {"ok": False, "reason": "目录为空", "n_files": 0, "found": []}
     if not found:
-        return {"ok": True, "reason": f"未见标志文件（{len(files)} 个文件），按非默认后端处理",
-                "n_files": len(files), "found": []}
+        return {
+            "ok": True,
+            "reason": f"未见标志文件（{len(files)} 个文件），按非默认后端处理",
+            "n_files": len(files),
+            "found": [],
+        }
     return {"ok": True, "reason": "已找到标志文件", "n_files": len(files), "found": found}
 
 

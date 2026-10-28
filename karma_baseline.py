@@ -25,7 +25,10 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from agent.data_types import (  # noqa: E402
-    get_source_entries, merge_into, set_source_entries, source_file_names,
+    get_source_entries,
+    merge_into,
+    set_source_entries,
+    source_file_names,
 )
 
 
@@ -80,6 +83,7 @@ def write_segment_chunks(stem: str, seg_texts: list, chunk_dir: Path, cache_suff
 
 try:
     from dotenv import load_dotenv
+
     ENV_PATH = PROJECT_ROOT / "config" / ".env"
     if ENV_PATH.exists():
         load_dotenv(ENV_PATH, override=True)
@@ -109,13 +113,24 @@ def _import_karma():
             f"  请确认 KARMA 源代码已放在项目根的 karma/ 目录下。"
         )
     from karma import KARMAPipeline
+
     return KARMAPipeline
 
 
 PROJECT_ALLOWED_TYPES = {
-    "DISEASE", "PHENOTYPE", "ANATOMY", "CELL", "ORGANISM",
-    "GENE", "PROTEIN", "CHEMICAL_OR_DRUG", "BIOLOGICAL_PROCESS",
-    "METHOD", "ENVIRONMENTAL_FACTOR", "ORGANIZATION", "Other",
+    "DISEASE",
+    "PHENOTYPE",
+    "ANATOMY",
+    "CELL",
+    "ORGANISM",
+    "GENE",
+    "PROTEIN",
+    "CHEMICAL_OR_DRUG",
+    "BIOLOGICAL_PROCESS",
+    "METHOD",
+    "ENVIRONMENTAL_FACTOR",
+    "ORGANIZATION",
+    "Other",
 }
 
 KARMA_FALLBACK_MAP = {
@@ -143,25 +158,28 @@ def get_llm_config() -> Dict[str, str]:
     from agent.llm_factory import LOCAL_PLACEHOLDER_KEY
 
     return {
-        "api_key": (os.getenv("LLM_API_KEY") or os.getenv("LOCAL_API_KEY")
-                    or LOCAL_PLACEHOLDER_KEY),
-        "base_url": (os.getenv("LLM_BASE_URL") or os.getenv("LOCAL_BASE_URL")
-                     or "http://localhost:11434/v1"),
-        "model_name": (os.getenv("LLM_MODEL") or os.getenv("LOCAL_MODEL")
-                       or "qwen3.5:9b"),
+        "api_key": (
+            os.getenv("LLM_API_KEY") or os.getenv("LOCAL_API_KEY") or LOCAL_PLACEHOLDER_KEY
+        ),
+        "base_url": (
+            os.getenv("LLM_BASE_URL") or os.getenv("LOCAL_BASE_URL") or "http://localhost:11434/v1"
+        ),
+        "model_name": (os.getenv("LLM_MODEL") or os.getenv("LOCAL_MODEL") or "qwen3.5:9b"),
     }
 
 
-def karma_to_kg(result, source_file: str, chunk_dir: Optional[Path] = None,
-                cache_suffix: str = "abl_karma") -> Dict[str, Any]:
+def karma_to_kg(
+    result, source_file: str, chunk_dir: Optional[Path] = None, cache_suffix: str = "abl_karma"
+) -> Dict[str, Any]:
     source_file_name = Path(source_file).name
     entities = result.aligned_entities or result.entities or []
 
     # 先落盘段落原文：条目只存下标，没有这份缓存就回溯不到文本。
     if chunk_dir is not None:
         try:
-            write_segment_chunks(Path(source_file).stem, _segment_texts(result),
-                                 chunk_dir, cache_suffix)
+            write_segment_chunks(
+                Path(source_file).stem, _segment_texts(result), chunk_dir, cache_suffix
+            )
         except Exception as e:  # 溯源失败不阻断建图，但必须喊出来
             logger.warning(f"  段落分块缓存写入失败（该篇无法做忠实度核验）: {e}")
 
@@ -179,34 +197,41 @@ def karma_to_kg(result, source_file: str, chunk_dir: Optional[Path] = None,
         if node_id in seen_ids:
             continue
         seen_ids.add(node_id)
-        knowledge_nodes.append({
-            "id": node_id,
-            "name": e.name,
-            "type": map_entity_type(e.entity_type),
-            "description": "",
-            "normalized_id": e.normalized_id or "N/A",
-            "normalized_name": "",
-            "quality": {
-                "confidence": 0.5, "clarity": 0.5, "relevance": 0.5,
-                "source": "KARMA",
-                "has_confidence": False, "has_clarity": False, "has_relevance": False,
-                "is_complete": False,
-            },
-            "evidence_sentence": "",
-            "source_files": _karma_source(
-                source_file_name, list(getattr(e, "source_segments", None) or [])),
-            "original_names": list(e.aliases or []),
-            "properties": {
-                "baseline": "KARMA",
-                "karma_original_type": e.entity_type or "Unknown",
-            },
-            "corrected": False,
-            "correction_attempts": 0,
-        })
+        knowledge_nodes.append(
+            {
+                "id": node_id,
+                "name": e.name,
+                "type": map_entity_type(e.entity_type),
+                "description": "",
+                "normalized_id": e.normalized_id or "N/A",
+                "normalized_name": "",
+                "quality": {
+                    "confidence": 0.5,
+                    "clarity": 0.5,
+                    "relevance": 0.5,
+                    "source": "KARMA",
+                    "has_confidence": False,
+                    "has_clarity": False,
+                    "has_relevance": False,
+                    "is_complete": False,
+                },
+                "evidence_sentence": "",
+                "source_files": _karma_source(
+                    source_file_name, list(getattr(e, "source_segments", None) or [])
+                ),
+                "original_names": list(e.aliases or []),
+                "properties": {
+                    "baseline": "KARMA",
+                    "karma_original_type": e.entity_type or "Unknown",
+                },
+                "corrected": False,
+                "correction_attempts": 0,
+            }
+        )
 
     binary_relations = []
     seen_rel_keys = set()
-    for t in (result.integrated_triples or []):
+    for t in result.integrated_triples or []:
         if not (t.head and t.relation and t.tail):
             continue
         key = (t.head.lower(), t.relation.lower(), t.tail.lower())
@@ -217,26 +242,33 @@ def karma_to_kg(result, source_file: str, chunk_dir: Optional[Path] = None,
         rel_id = hashlib.md5(
             f"{t.head.lower()}|{t.relation.lower()}|{t.tail.lower()}".encode()
         ).hexdigest()[:16]
-        binary_relations.append({
-            "id": rel_id,
-            "head": t.head,
-            "relation": t.relation,
-            "tail": t.tail,
-            "confidence": float(t.confidence or 0.5),
-            "clarity": float(t.clarity or 0.5),
-            "relevance": float(t.relevance or 0.5),
-            "source": "KARMA",
-            "evidence_sentence": getattr(t, "evidence", "") or "",
-            "head_type": entity_type_map.get(t.head.lower(), "Other"),
-            "tail_type": entity_type_map.get(t.tail.lower(), "Other"),
-            "properties": {"baseline": "KARMA"},
-            "type": "binary",
-            "has_confidence": True, "has_clarity": True, "has_relevance": True,
-            "is_complete": True,
-            "source_files": _karma_source(
-                source_file_name, list(getattr(t, "source_segments", None) or [])),
-            "corrected": False, "correction_attempts": 0, "deleted": False,
-        })
+        binary_relations.append(
+            {
+                "id": rel_id,
+                "head": t.head,
+                "relation": t.relation,
+                "tail": t.tail,
+                "confidence": float(t.confidence or 0.5),
+                "clarity": float(t.clarity or 0.5),
+                "relevance": float(t.relevance or 0.5),
+                "source": "KARMA",
+                "evidence_sentence": getattr(t, "evidence", "") or "",
+                "head_type": entity_type_map.get(t.head.lower(), "Other"),
+                "tail_type": entity_type_map.get(t.tail.lower(), "Other"),
+                "properties": {"baseline": "KARMA"},
+                "type": "binary",
+                "has_confidence": True,
+                "has_clarity": True,
+                "has_relevance": True,
+                "is_complete": True,
+                "source_files": _karma_source(
+                    source_file_name, list(getattr(t, "source_segments", None) or [])
+                ),
+                "corrected": False,
+                "correction_attempts": 0,
+                "deleted": False,
+            }
+        )
 
     processing_time = 0.0
     agent_times = {}
@@ -299,21 +331,20 @@ def merge_to_global(global_kg: Dict, paper_result: Dict) -> Dict:
 
     binary_keys = set()
     for b in global_kg.get("binary_relations", []):
-        binary_keys.add((b.get("head", "").lower(),
-                         b.get("relation", "").lower(),
-                         b.get("tail", "").lower()))
+        binary_keys.add(
+            (b.get("head", "").lower(), b.get("relation", "").lower(), b.get("tail", "").lower())
+        )
     for b in paper_result.get("binary_relations", []):
-        key = (b.get("head", "").lower(),
-               b.get("relation", "").lower(),
-               b.get("tail", "").lower())
+        key = (b.get("head", "").lower(), b.get("relation", "").lower(), b.get("tail", "").lower())
         if key not in binary_keys:
             global_kg["binary_relations"].append(b)
             binary_keys.add(key)
     return global_kg
 
 
-def run_baseline(input_path, output_dir, kg_global_path, limit=0, pattern="*.md",
-                 force=False, file_list=None):
+def run_baseline(
+    input_path, output_dir, kg_global_path, limit=0, pattern="*.md", force=False, file_list=None
+):
     try:
         KARMAPipeline = _import_karma()
     except ImportError as exc:
@@ -392,7 +423,7 @@ def run_baseline(input_path, output_dir, kg_global_path, limit=0, pattern="*.md"
     # 与主项目对齐：单篇结果写成 data/final/<篇名>_<后缀>_kg.json（和 12 个消融组同构，
     # 前端与 check.sh 都能认），断点也以它为准 —— 而不是只看全局图里登记过的篇目。
     cache_dir = kg_global_path.parent
-    cache_suffix = output_dir.name            # 例如 abl_karma
+    cache_suffix = output_dir.name  # 例如 abl_karma
     cache_dir.mkdir(parents=True, exist_ok=True)
     # 段落原文写到项目统一的分块目录，文件名后缀 = 输出目录名；
     # 核验时用 --chunk-suffix abl_karma 精确命中，避免 ChunkStore 猜到别的配置。
@@ -403,8 +434,10 @@ def run_baseline(input_path, output_dir, kg_global_path, limit=0, pattern="*.md"
         for sf in source_file_names(node):
             if sf:
                 processed_files.add(sf)
-    processed_files |= {p.name[: -len(f"_{cache_suffix}_kg.json")]
-                        for p in cache_dir.glob(f"*_{cache_suffix}_kg.json")}
+    processed_files |= {
+        p.name[: -len(f"_{cache_suffix}_kg.json")]
+        for p in cache_dir.glob(f"*_{cache_suffix}_kg.json")
+    }
     logger.info(f"已处理 {len(processed_files)} 篇文献")
 
     global_kg.setdefault("metadata", {})["cache_suffix"] = cache_suffix
@@ -423,10 +456,13 @@ def run_baseline(input_path, output_dir, kg_global_path, limit=0, pattern="*.md"
 
         try:
             result = pipeline.process_document(
-                str(fp), domain="biomedical", relevance_threshold=0.3,
+                str(fp),
+                domain="biomedical",
+                relevance_threshold=0.3,
             )
-            paper_result = karma_to_kg(result, str(fp),
-                                       chunk_dir=CHUNK_DIR, cache_suffix=cache_suffix)
+            paper_result = karma_to_kg(
+                result, str(fp), chunk_dir=CHUNK_DIR, cache_suffix=cache_suffix
+            )
 
             # 只写项目约定的单篇缓存，不再另写一份 output/<组>/<篇名>_result.json
             # （那是重复产物：1 KB 的副本又和缓存不同步，看着像坏文件）。
@@ -446,7 +482,8 @@ def run_baseline(input_path, output_dir, kg_global_path, limit=0, pattern="*.md"
             type_stats = paper_result["metadata"].get("type_mapping_stats", {})
             type_stats_str = (
                 ", ".join(f"{k}({v})" for k, v in list(type_stats.items())[:3])
-                if type_stats else "全部类型直接对应（无需映射）"
+                if type_stats
+                else "全部类型直接对应（无需映射）"
             )
             logger.info(
                 f"  OK entities={stats['total_entities']}, "
@@ -459,6 +496,7 @@ def run_baseline(input_path, output_dir, kg_global_path, limit=0, pattern="*.md"
         except Exception as e:
             logger.error(f"  失败: {type(e).__name__}: {e}")
             import traceback
+
             traceback.print_exc()
             failed += 1
             continue
@@ -472,6 +510,7 @@ def run_baseline(input_path, output_dir, kg_global_path, limit=0, pattern="*.md"
     logger.info("  - 超边: 0 (KARMA 不支持)")
 
     from collections import Counter
+
     type_counter = Counter(e.get("type", "Unknown") for e in global_kg["knowledge_nodes"])
     logger.info("  - 全局实体类型分布:")
     for t, c in type_counter.most_common():
@@ -484,14 +523,16 @@ def main():
     parser = argparse.ArgumentParser(description="KARMA baseline runner")
     parser.add_argument("--input", "-i", default="data/raw/md/")
     parser.add_argument("--output", "-o", default="output/karma_baseline/")
-    parser.add_argument("--kg-global-path", dest="kg_global_path",
-                        default="data/final/kg_global_KARMA.json")
+    parser.add_argument(
+        "--kg-global-path", dest="kg_global_path", default="data/final/kg_global_KARMA.json"
+    )
     parser.add_argument("--limit", "-l", type=int, default=0)
     parser.add_argument("--pattern", "-p", default="*.md")
     parser.add_argument(
-        "--file-list", default=None,
+        "--file-list",
+        default=None,
         help="显式文件清单（每行一个文件名），例如 config/subset100.txt。"
-             "KARMA 本身只支持按目录批跑，用清单才能与其他方法跑在同一子集上。",
+        "KARMA 本身只支持按目录批跑，用清单才能与其他方法跑在同一子集上。",
     )
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()

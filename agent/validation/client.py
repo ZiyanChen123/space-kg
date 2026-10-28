@@ -40,6 +40,7 @@ RETRY_ATTEMPTS = 3
 RETRY_BACKOFF = 0.8
 RETRY_STATUS = frozenset({429, 502, 503, 504})
 
+
 @dataclass
 class ApiCallStats:
     hits: int = 0
@@ -114,16 +115,19 @@ class ExternalKGClient:
         self.timeout = timeout
         self.stats = ApiCallStats()
         self._session = requests.Session()
-        self._session.headers.update({
-            "User-Agent": user_agent,
-            "Accept": "application/json, text/plain, */*",
-        })
+        self._session.headers.update(
+            {
+                "User-Agent": user_agent,
+                "Accept": "application/json, text/plain, */*",
+            }
+        )
         self._last_call: Dict[str, float] = {}
         self._throttle_lock = threading.Lock()
 
     def _throttle(self, url: str) -> None:
         try:
             from urllib.parse import urlparse
+
             host = urlparse(url).netloc
         except Exception:
             host = ""
@@ -148,8 +152,7 @@ class ExternalKGClient:
         for attempt in range(RETRY_ATTEMPTS):
             self._throttle(url)
             try:
-                resp = self._session.get(url, params=params, headers=headers,
-                                         timeout=self.timeout)
+                resp = self._session.get(url, params=params, headers=headers, timeout=self.timeout)
                 if resp.status_code == 200:
                     data = resp.json()
                     self.cache.set(source, payload, data)
@@ -162,10 +165,11 @@ class ExternalKGClient:
                 self.stats.errors += 1
                 last_err = f"{type(exc).__name__}: {exc}"
             if attempt + 1 < RETRY_ATTEMPTS:
-                time.sleep(RETRY_BACKOFF * (2 ** attempt))
+                time.sleep(RETRY_BACKOFF * (2**attempt))
         # 重试耗尽后抬到 warning：静默返回 None 会被上层当成"文献里确实没有"。
-        logger.warning("[%s] 请求失败（已重试 %d 次）：%s（%s）",
-                       source, RETRY_ATTEMPTS, last_err, url)
+        logger.warning(
+            "[%s] 请求失败（已重试 %d 次）：%s（%s）", source, RETRY_ATTEMPTS, last_err, url
+        )
         return None
 
     def get_text(self, source, url, params=None):
@@ -192,7 +196,12 @@ class ExternalKGClient:
         return text
 
     def post_json(self, source, url, json_body=None, headers=None, data=None):
-        payload = "POST::" + url + "::" + json.dumps(json_body or data, sort_keys=True, ensure_ascii=False)
+        payload = (
+            "POST::"
+            + url
+            + "::"
+            + json.dumps(json_body or data, sort_keys=True, ensure_ascii=False)
+        )
         cached = self.cache.get(source, payload)
         if cached is not None:
             self.stats.record(source, cache_hit=True)
@@ -202,7 +211,9 @@ class ExternalKGClient:
         self._throttle(url)
         try:
             if json_body is not None:
-                resp = self._session.post(url, json=json_body, headers=headers, timeout=self.timeout)
+                resp = self._session.post(
+                    url, json=json_body, headers=headers, timeout=self.timeout
+                )
             else:
                 resp = self._session.post(url, data=data, headers=headers, timeout=self.timeout)
             if resp.status_code != 200:

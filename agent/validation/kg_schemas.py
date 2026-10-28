@@ -45,8 +45,10 @@ class GraphSchema:
         more_e = "..." if len(self.edge_types) > max_edges else ""
         more_n = "..." if len(self.node_types) > max_nodes else ""
         direction = "directed" if self.directed else "undirected"
-        return (f"{self.name}: {direction} graph; node types {nodes}{more_n}; "
-                f"edge types {edges}{more_e} ({len(self.edge_types)} in total)")
+        return (
+            f"{self.name}: {direction} graph; node types {nodes}{more_n}; "
+            f"edge types {edges}{more_e} ({len(self.edge_types)} in total)"
+        )
 
 
 # ======================================================================
@@ -136,17 +138,44 @@ def endpoints_of(edge_type: str) -> Optional[Tuple[str, str]]:
 HETIONET = GraphSchema(
     name="hetionet",
     # 实例实测枚举结果，勿手改。
-    node_types=("Anatomy", "BiologicalProcess", "CellularComponent", "Compound",
-                "Disease", "Gene", "MolecularFunction", "Pathway",
-                "PharmacologicClass", "SideEffect", "Symptom"),
+    node_types=(
+        "Anatomy",
+        "BiologicalProcess",
+        "CellularComponent",
+        "Compound",
+        "Disease",
+        "Gene",
+        "MolecularFunction",
+        "Pathway",
+        "PharmacologicClass",
+        "SideEffect",
+        "Symptom",
+    ),
     edge_types=(
-        "ASSOCIATES_DaG", "BINDS_CbG", "CAUSES_CcSE", "COVARIES_GcG",
-        "DOWNREGULATES_AdG", "DOWNREGULATES_CdG", "DOWNREGULATES_DdG",
-        "EXPRESSES_AeG", "INCLUDES_PCiC", "INTERACTS_GiG", "LOCALIZES_DlA",
-        "PALLIATES_CpD", "PARTICIPATES_GpBP", "PARTICIPATES_GpCC",
-        "PARTICIPATES_GpMF", "PARTICIPATES_GpPW", "PRESENTS_DpS",
-        "REGULATES_GrG", "RESEMBLES_CrC", "RESEMBLES_DrD", "TREATS_CtD",
-        "UPREGULATES_AuG", "UPREGULATES_CuG", "UPREGULATES_DuG",
+        "ASSOCIATES_DaG",
+        "BINDS_CbG",
+        "CAUSES_CcSE",
+        "COVARIES_GcG",
+        "DOWNREGULATES_AdG",
+        "DOWNREGULATES_CdG",
+        "DOWNREGULATES_DdG",
+        "EXPRESSES_AeG",
+        "INCLUDES_PCiC",
+        "INTERACTS_GiG",
+        "LOCALIZES_DlA",
+        "PALLIATES_CpD",
+        "PARTICIPATES_GpBP",
+        "PARTICIPATES_GpCC",
+        "PARTICIPATES_GpMF",
+        "PARTICIPATES_GpPW",
+        "PRESENTS_DpS",
+        "REGULATES_GrG",
+        "RESEMBLES_CrC",
+        "RESEMBLES_DrD",
+        "TREATS_CtD",
+        "UPREGULATES_AuG",
+        "UPREGULATES_CuG",
+        "UPREGULATES_DuG",
     ),
     directed=True,
     exhaustive=True,
@@ -161,51 +190,142 @@ HETIONET = GraphSchema(
 
 SPOKE = GraphSchema(
     name="spoke",
-    node_types=("Anatomy", "AnatomyCellType", "BiologicalProcess", "Blend",
-                "CellLine", "CellType", "CellularComponent", "ClinicalLab",
-                "Complex", "Compound", "DatabaseTimestamp", "DietarySupplement",
-                "Disease", "EC", "ExtracellularParticle", "Food",
-                "Gene", "Location", "MiRNA", "MolecularFunction",
-                "Nutrient", "Organism", "Pathway", "PharmacologicClass",
-                "Protein", "ProteinDomain", "ProteinFamily", "PwGroup",
-                "Reaction", "SARSCov2", "SDoH", "SideEffect",
-                "Symptom", "Version"),
+    node_types=(
+        "Anatomy",
+        "AnatomyCellType",
+        "BiologicalProcess",
+        "Blend",
+        "CellLine",
+        "CellType",
+        "CellularComponent",
+        "ClinicalLab",
+        "Complex",
+        "Compound",
+        "DatabaseTimestamp",
+        "DietarySupplement",
+        "Disease",
+        "EC",
+        "ExtracellularParticle",
+        "Food",
+        "Gene",
+        "Location",
+        "MiRNA",
+        "MolecularFunction",
+        "Nutrient",
+        "Organism",
+        "Pathway",
+        "PharmacologicClass",
+        "Protein",
+        "ProteinDomain",
+        "ProteinFamily",
+        "PwGroup",
+        "Reaction",
+        "SARSCov2",
+        "SDoH",
+        "SideEffect",
+        "Symptom",
+        "Version",
+    ),
     edge_types=(
         # 与 GET /types 的 edges 键逐字一致（88 种），勿手改。
-        "ADVRESPONSE_TO_mGarC", "AFFECTS_CamG", "ASSOCIATES_DaG", "ASSOCIATES_GaS",
-        "BINDS_CbP", "BINDS_CbPD", "CATALYZES_ECcR", "CAUSES_CcSE",
-        "CAUSES_OcD", "CLEAVESTO_PctP", "CONSUMES_RcC", "CONTAINS_BcC",
-        "CONTAINS_BcF", "CONTAINS_DScB", "CONTAINS_DScC", "CONTAINS_FcC",
-        "CONTRAINDICATES_CcD", "DECREASEDIN_PdD", "DOWNREGULATES_AdG",
-        "DOWNREGULATES_CdG", "DOWNREGULATES_GPdG", "DOWNREGULATES_KGdG",
-        "DOWNREGULATES_OGdG", "ENCODES_GeP", "ENCODES_OeP", "EXPRESSEDIN_GeiCT",
-        "EXPRESSEDIN_GeiD", "EXPRESSEDIN_PeCT", "EXPRESSES_AeG", "FOUNDIN_CfL",
-        "HASROLE_ChC", "HAS_PhEC", "INCLUDES_PCiC", "INCREASEDIN_PiD",
-        "INTERACTS_CiF", "INTERACTS_PDiPD", "INTERACTS_PiC", "INTERACTS_PiP",
-        "IN_CLINICAL_TRIALS_FOR_CictD", "ISA_AiA", "ISA_CTiCT", "ISA_CiC",
-        "ISA_DiD", "ISA_ECiEC", "ISA_FiF", "ISA_OiO", "ISA_PWiPW", "ISA_SiS",
-        "LOCALIZES_DlA", "MARKER_NEG_GmnD", "MARKER_POS_GmpD", "MEMBEROF_PDmPF",
-        "MENTIONED_CLINICAL_TRIALS_FOR_CmctD", "PARTICIPATES_CpR",
-        "PARTICIPATES_GpBP", "PARTICIPATES_GpCC", "PARTICIPATES_GpMF",
-        "PARTICIPATES_GpPW", "PARTICIPATES_GpR", "PARTICIPATES_PGpR",
-        "PARTICIPATES_PpR", "PARTOF_ApA", "PARTOF_CTpA", "PARTOF_CpC",
-        "PARTOF_CpPG", "PARTOF_GpPG", "PARTOF_LpL", "PARTOF_PDpP",
-        "PARTOF_PGpPG", "PARTOF_PpCP", "PARTOF_PpPG", "PARTOF_RpPW",
-        "PRESENTS_DpS", "PREVALENCE_DpL", "PRODUCES_RpC", "REDUCES_SEN_mGrsC",
-        "REGULATES_PrG", "RESEMBLES_DrD", "RESISTANT_TO_mGrC", "RESPONSE_TO_mGrC",
-        "TARGETS_MtG", "TRANSPORTS_PtC", "TREATS_CtD", "UPREGULATES_AuG",
-        "UPREGULATES_CuG", "UPREGULATES_GPuG", "UPREGULATES_KGuG",
+        "ADVRESPONSE_TO_mGarC",
+        "AFFECTS_CamG",
+        "ASSOCIATES_DaG",
+        "ASSOCIATES_GaS",
+        "BINDS_CbP",
+        "BINDS_CbPD",
+        "CATALYZES_ECcR",
+        "CAUSES_CcSE",
+        "CAUSES_OcD",
+        "CLEAVESTO_PctP",
+        "CONSUMES_RcC",
+        "CONTAINS_BcC",
+        "CONTAINS_BcF",
+        "CONTAINS_DScB",
+        "CONTAINS_DScC",
+        "CONTAINS_FcC",
+        "CONTRAINDICATES_CcD",
+        "DECREASEDIN_PdD",
+        "DOWNREGULATES_AdG",
+        "DOWNREGULATES_CdG",
+        "DOWNREGULATES_GPdG",
+        "DOWNREGULATES_KGdG",
+        "DOWNREGULATES_OGdG",
+        "ENCODES_GeP",
+        "ENCODES_OeP",
+        "EXPRESSEDIN_GeiCT",
+        "EXPRESSEDIN_GeiD",
+        "EXPRESSEDIN_PeCT",
+        "EXPRESSES_AeG",
+        "FOUNDIN_CfL",
+        "HASROLE_ChC",
+        "HAS_PhEC",
+        "INCLUDES_PCiC",
+        "INCREASEDIN_PiD",
+        "INTERACTS_CiF",
+        "INTERACTS_PDiPD",
+        "INTERACTS_PiC",
+        "INTERACTS_PiP",
+        "IN_CLINICAL_TRIALS_FOR_CictD",
+        "ISA_AiA",
+        "ISA_CTiCT",
+        "ISA_CiC",
+        "ISA_DiD",
+        "ISA_ECiEC",
+        "ISA_FiF",
+        "ISA_OiO",
+        "ISA_PWiPW",
+        "ISA_SiS",
+        "LOCALIZES_DlA",
+        "MARKER_NEG_GmnD",
+        "MARKER_POS_GmpD",
+        "MEMBEROF_PDmPF",
+        "MENTIONED_CLINICAL_TRIALS_FOR_CmctD",
+        "PARTICIPATES_CpR",
+        "PARTICIPATES_GpBP",
+        "PARTICIPATES_GpCC",
+        "PARTICIPATES_GpMF",
+        "PARTICIPATES_GpPW",
+        "PARTICIPATES_GpR",
+        "PARTICIPATES_PGpR",
+        "PARTICIPATES_PpR",
+        "PARTOF_ApA",
+        "PARTOF_CTpA",
+        "PARTOF_CpC",
+        "PARTOF_CpPG",
+        "PARTOF_GpPG",
+        "PARTOF_LpL",
+        "PARTOF_PDpP",
+        "PARTOF_PGpPG",
+        "PARTOF_PpCP",
+        "PARTOF_PpPG",
+        "PARTOF_RpPW",
+        "PRESENTS_DpS",
+        "PREVALENCE_DpL",
+        "PRODUCES_RpC",
+        "REDUCES_SEN_mGrsC",
+        "REGULATES_PrG",
+        "RESEMBLES_DrD",
+        "RESISTANT_TO_mGrC",
+        "RESPONSE_TO_mGrC",
+        "TARGETS_MtG",
+        "TRANSPORTS_PtC",
+        "TREATS_CtD",
+        "UPREGULATES_AuG",
+        "UPREGULATES_CuG",
+        "UPREGULATES_GPuG",
+        "UPREGULATES_KGuG",
         "UPREGULATES_OGuG",
     ),
     directed=True,
-    exhaustive=True,   # 与 SPOKE 自己的 /types 清单一致时才算穷尽
+    exhaustive=True,  # 与 SPOKE 自己的 /types 清单一致时才算穷尽
     source="https://spoke.rbvi.ucsf.edu/api/v1/types（官方 /types 端点）",
     enumerated_by=(
         "GET /types → edges 键列全部边类型（实测 88 种）、nodes 键列全部节点类型（34 种）；"
         "本快照是取不到端点时的回落值（只有 Hetionet 走运行时实时枚举，见 load_hetionet_schema）"
     ),
     notes="SPOKE 数据集由 /types 的 edge_cutoffs 控制（如疾病-基因关联可只取 knowledge+experiments）；"
-          "边类型名沿用 Hetionet 的 metaedge 命名，方向语义同样可用 parse_metaedge 解析。",
+    "边类型名沿用 Hetionet 的 metaedge 命名，方向语义同样可用 parse_metaedge 解析。",
 )
 
 DGIDB = GraphSchema(
@@ -216,12 +336,12 @@ DGIDB = GraphSchema(
     exhaustive=True,
     source="https://dgidb.org/api/graphql（GraphQL introspection）",
     enumerated_by=(
-        "introspection: __type(name: \"InteractionClaimType\") → "
+        'introspection: __type(name: "InteractionClaimType") → '
         "字段 type/directionality/definition；"
         "enum Directionality = {ACTIVATING, INHIBITORY, DIRECTIONALITY_UNCLEAR}"
     ),
     notes="交互类型（interactionTypes.type）是 DGIdb 自带的字符串，逐条附 definition 与 "
-          "directionality —— 语义是否与断言一致**由核验智能体判断**，不再用我们的关键词表打分。",
+    "directionality —— 语义是否与断言一致**由核验智能体判断**，不再用我们的关键词表打分。",
 )
 
 MONARCH = GraphSchema(
@@ -236,7 +356,7 @@ MONARCH = GraphSchema(
         "参考词表为 Biolink Model（https://biolink.github.io/biolink-model/）"
     ),
     notes="谓词是 Biolink 标准谓词（如 biolink:causes、biolink:affects_expression_of），"
-          "原样展示给核验智能体，不在本地做同义词归一。",
+    "原样展示给核验智能体，不在本地做同义词归一。",
 )
 
 BIOPORTAL = GraphSchema(
@@ -264,13 +384,12 @@ STRING = GraphSchema(
 OPEN_TARGETS = GraphSchema(
     name="opentargets",
     node_types=("target", "disease", "drug"),
-    edge_types=("target_disease_association", "drug_treats_disease",
-                "drug_clinical_candidate"),
+    edge_types=("target_disease_association", "drug_treats_disease", "drug_clinical_candidate"),
     directed=True,
     exhaustive=False,
     source="https://api.platform.opentargets.org/api/v4/graphql",
     enumerated_by="我们只调用 associatedDiseases / drugAndClinicalCandidates / knownDrugs，"
-                  "其余字段未使用",
+    "其余字段未使用",
     notes="associatedDiseases 返回的 score 是 Open Targets 自己的关联分数，**原样报告**。",
 )
 
@@ -286,8 +405,7 @@ EUROPEPMC = GraphSchema(
 )
 
 SCHEMAS: Dict[str, GraphSchema] = {
-    s.name: s for s in (HETIONET, SPOKE, DGIDB, MONARCH, BIOPORTAL, STRING,
-                        OPEN_TARGETS, EUROPEPMC)
+    s.name: s for s in (HETIONET, SPOKE, DGIDB, MONARCH, BIOPORTAL, STRING, OPEN_TARGETS, EUROPEPMC)
 }
 
 
@@ -295,12 +413,14 @@ SCHEMAS: Dict[str, GraphSchema] = {
 # 三、运行时枚举（有权威端点就问端点，问不到才用快照）
 # ======================================================================
 
+
 def _cache_path(name: str) -> Path:
     return SCHEMA_CACHE_DIR / f"{name}.json"
 
 
 def _read_cache(name: str) -> Optional[Dict[str, Any]]:
     import time
+
     path = _cache_path(name)
     if not path.exists():
         return None
@@ -316,11 +436,11 @@ def _read_cache(name: str) -> Optional[Dict[str, Any]]:
 
 def _write_cache(name: str, payload: Dict[str, Any]) -> None:
     import time
+
     try:
         SCHEMA_CACHE_DIR.mkdir(parents=True, exist_ok=True)
         payload = dict(payload, _saved_at=time.time())
-        _cache_path(name).write_text(
-            json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        _cache_path(name).write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     except Exception as exc:  # noqa: BLE001
         logger.debug("[KGSchema] 写缓存失败 %s: %s", name, exc)
 
@@ -331,11 +451,17 @@ def load_hetionet_schema(client: Any, cypher: Any) -> GraphSchema:
     if not cached:
         try:
             rows = cypher("MATCH ()-[e]->() RETURN DISTINCT type(e) AS rel", {})
-            edges = sorted({(r.get("row") or [None])[0] for r in (rows or [])
-                            if r.get("row") and r["row"][0]})
+            edges = sorted(
+                {(r.get("row") or [None])[0] for r in (rows or []) if r.get("row") and r["row"][0]}
+            )
             rows_n = cypher("MATCH (n) RETURN DISTINCT labels(n) AS l", {})
-            nodes = sorted({(r.get("row") or [[]])[0][0] for r in (rows_n or [])
-                            if r.get("row") and r["row"][0]})
+            nodes = sorted(
+                {
+                    (r.get("row") or [[]])[0][0]
+                    for r in (rows_n or [])
+                    if r.get("row") and r["row"][0]
+                }
+            )
             if edges and nodes:
                 cached = {"nodes": nodes, "edges": edges}
                 _write_cache("hetionet", cached)
@@ -350,7 +476,7 @@ def load_hetionet_schema(client: Any, cypher: Any) -> GraphSchema:
             exhaustive=True,
             source=HETIONET.source,
             enumerated_by="实例实时枚举 metaedge 与节点标签"
-                          "（结果落盘 cache/external_schema/hetionet.json）",
+            "（结果落盘 cache/external_schema/hetionet.json）",
             notes=HETIONET.notes,
         )
     return HETIONET
@@ -358,9 +484,18 @@ def load_hetionet_schema(client: Any, cypher: Any) -> GraphSchema:
 
 def get_schema(name: str) -> GraphSchema:
     """按名字取快照 schema（运行时枚举请用 load_* 函数）。"""
-    return SCHEMAS.get(str(name or "").lower(), GraphSchema(
-        name=str(name), node_types=(), edge_types=(), directed=False,
-        exhaustive=False, source="未记录", enumerated_by="未记录"))
+    return SCHEMAS.get(
+        str(name or "").lower(),
+        GraphSchema(
+            name=str(name),
+            node_types=(),
+            edge_types=(),
+            directed=False,
+            exhaustive=False,
+            source="未记录",
+            enumerated_by="未记录",
+        ),
+    )
 
 
 def schema_hint(name: str, max_edges: int = 10, max_nodes: int = 8) -> str:
@@ -369,7 +504,12 @@ def schema_hint(name: str, max_edges: int = 10, max_nodes: int = 8) -> str:
 
 
 __all__ = [
-    "GraphSchema", "SCHEMAS", "METAEDGE_ENDPOINTS",
-    "parse_metaedge", "endpoints_of",
-    "load_hetionet_schema", "get_schema", "schema_hint",
+    "GraphSchema",
+    "SCHEMAS",
+    "METAEDGE_ENDPOINTS",
+    "parse_metaedge",
+    "endpoints_of",
+    "load_hetionet_schema",
+    "get_schema",
+    "schema_hint",
 ]
