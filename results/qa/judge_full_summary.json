@@ -1,0 +1,876 @@
+{
+  "NaiveGeneration": {
+    "Comprehensiveness": {
+      "win_rate": 0.006,
+      "ci95": [
+        0.001,
+        0.013
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 0,
+      "tie": 6,
+      "loss": 494,
+      "sign_test_p": 3.910318545279494e-149
+    },
+    "Diversity": {
+      "win_rate": 0.001,
+      "ci95": [
+        0.0,
+        0.003
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 0,
+      "tie": 1,
+      "loss": 499,
+      "sign_test_p": 1.221974545399842e-150
+    },
+    "Empowerment": {
+      "win_rate": 0.012,
+      "ci95": [
+        0.003,
+        0.023
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 0,
+      "tie": 12,
+      "loss": 488,
+      "sign_test_p": 2.5026038689788762e-147
+    },
+    "Overall Winner": {
+      "win_rate": 0.006,
+      "ci95": [
+        0.001,
+        0.013
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 0,
+      "tie": 6,
+      "loss": 494,
+      "sign_test_p": 3.910318545279494e-149
+    }
+  },
+  "StandardRAG": {
+    "Comprehensiveness": {
+      "win_rate": 0.82,
+      "ci95": [
+        0.791,
+        0.8470249999999998
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 331,
+      "tie": 158,
+      "loss": 11,
+      "sign_test_p": 3.68061127317164e-83
+    },
+    "Diversity": {
+      "win_rate": 0.807,
+      "ci95": [
+        0.7759750000000001,
+        0.837
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 334,
+      "tie": 139,
+      "loss": 27,
+      "sign_test_p": 1.7712587070477143e-68
+    },
+    "Empowerment": {
+      "win_rate": 0.813,
+      "ci95": [
+        0.785,
+        0.84
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 325,
+      "tie": 163,
+      "loss": 12,
+      "sign_test_p": 2.7248210827558282e-80
+    },
+    "Overall Winner": {
+      "win_rate": 0.82,
+      "ci95": [
+        0.792,
+        0.847
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 331,
+      "tie": 158,
+      "loss": 11,
+      "sign_test_p": 3.68061127317164e-83
+    }
+  },
+  "LightRAG": {
+    "Comprehensiveness": {
+      "win_rate": 0.575,
+      "ci95": [
+        0.547,
+        0.604
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 184,
+      "tie": 207,
+      "loss": 109,
+      "sign_test_p": 1.3902575280058784e-05
+    },
+    "Diversity": {
+      "win_rate": 0.587,
+      "ci95": [
+        0.5559750000000001,
+        0.62
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 200,
+      "tie": 187,
+      "loss": 113,
+      "sign_test_p": 1.00261143018917e-06
+    },
+    "Empowerment": {
+      "win_rate": 0.576,
+      "ci95": [
+        0.547,
+        0.605
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 182,
+      "tie": 212,
+      "loss": 106,
+      "sign_test_p": 8.841836879219217e-06
+    },
+    "Overall Winner": {
+      "win_rate": 0.576,
+      "ci95": [
+        0.548,
+        0.605
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 185,
+      "tie": 206,
+      "loss": 109,
+      "sign_test_p": 1.096984015817029e-05
+    }
+  },
+  "HyperGraphRAG": {
+    "Comprehensiveness": {
+      "win_rate": 0.522,
+      "ci95": [
+        0.493,
+        0.553
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 162,
+      "tie": 198,
+      "loss": 140,
+      "sign_test_p": 0.22682940521543335
+    },
+    "Diversity": {
+      "win_rate": 0.523,
+      "ci95": [
+        0.49097500000000005,
+        0.558
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 175,
+      "tie": 173,
+      "loss": 152,
+      "sign_test_p": 0.22369908270088357
+    },
+    "Empowerment": {
+      "win_rate": 0.526,
+      "ci95": [
+        0.497,
+        0.557
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 160,
+      "tie": 206,
+      "loss": 134,
+      "sign_test_p": 0.14470430047957886
+    },
+    "Overall Winner": {
+      "win_rate": 0.522,
+      "ci95": [
+        0.493,
+        0.553
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 162,
+      "tie": 198,
+      "loss": 140,
+      "sign_test_p": 0.22682940521543335
+    }
+  },
+  "SpaceHyperKG+HGRAG": {
+    "Comprehensiveness": {
+      "win_rate": 0.577,
+      "ci95": [
+        0.548,
+        0.607
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 183,
+      "tie": 211,
+      "loss": 106,
+      "sign_test_p": 6.934240625031969e-06
+    },
+    "Diversity": {
+      "win_rate": 0.582,
+      "ci95": [
+        0.5499750000000001,
+        0.613
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 199,
+      "tie": 184,
+      "loss": 117,
+      "sign_test_p": 4.6289774534335355e-06
+    },
+    "Empowerment": {
+      "win_rate": 0.573,
+      "ci95": [
+        0.542,
+        0.604
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 180,
+      "tie": 213,
+      "loss": 107,
+      "sign_test_p": 1.9409632898489415e-05
+    },
+    "Overall Winner": {
+      "win_rate": 0.576,
+      "ci95": [
+        0.5469750000000001,
+        0.606
+      ],
+      "n_questions": 125,
+      "n_pairs": 500,
+      "win": 183,
+      "tie": 210,
+      "loss": 107,
+      "sign_test_p": 9.510386968303533e-06
+    }
+  },
+  "_meta": {
+    "judges": [
+      "deepseek",
+      "qwen"
+    ],
+    "prompt_sha": "4316f129cd5d",
+    "order_consistency": {
+      "deepseek": {
+        "Comprehensiveness": 0.72,
+        "Diversity": 0.7664,
+        "Empowerment": 0.7224,
+        "Overall Winner": 0.7216
+      },
+      "qwen": {
+        "Comprehensiveness": 0.8544,
+        "Diversity": 0.8888,
+        "Empowerment": 0.8496,
+        "Overall Winner": 0.856
+      }
+    },
+    "judge_agreement": {
+      "deepseek vs qwen": {
+        "Comprehensiveness": {
+          "n": 1250,
+          "agreement": 0.804,
+          "kappa": 0.752829
+        },
+        "Diversity": {
+          "n": 1250,
+          "agreement": 0.804,
+          "kappa": 0.752689
+        },
+        "Empowerment": {
+          "n": 1250,
+          "agreement": 0.7872,
+          "kappa": 0.731562
+        },
+        "Overall Winner": {
+          "n": 1250,
+          "agreement": 0.8024,
+          "kappa": 0.750822
+        }
+      }
+    },
+    "per_judge": {
+      "deepseek": {
+        "NaiveGeneration": {
+          "Comprehensiveness": {
+            "win_rate": 0.002,
+            "ci95": [
+              0.0,
+              0.006
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 0,
+            "tie": 2,
+            "loss": 498,
+            "sign_test_p": 2.443949090799684e-150
+          },
+          "Diversity": {
+            "win_rate": 0.001,
+            "ci95": [
+              0.0,
+              0.003
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 0,
+            "tie": 1,
+            "loss": 499,
+            "sign_test_p": 1.221974545399842e-150
+          },
+          "Empowerment": {
+            "win_rate": 0.003,
+            "ci95": [
+              0.0,
+              0.008
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 0,
+            "tie": 3,
+            "loss": 497,
+            "sign_test_p": 4.887898181599368e-150
+          },
+          "Overall Winner": {
+            "win_rate": 0.002,
+            "ci95": [
+              0.0,
+              0.006
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 0,
+            "tie": 2,
+            "loss": 498,
+            "sign_test_p": 2.443949090799684e-150
+          }
+        },
+        "StandardRAG": {
+          "Comprehensiveness": {
+            "win_rate": 0.835,
+            "ci95": [
+              0.805,
+              0.864
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 350,
+            "tie": 135,
+            "loss": 15,
+            "sign_test_p": 4.317786323927459e-84
+          },
+          "Diversity": {
+            "win_rate": 0.833,
+            "ci95": [
+              0.801,
+              0.865
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 362,
+            "tie": 109,
+            "loss": 29,
+            "sign_test_p": 2.5037944431638254e-74
+          },
+          "Empowerment": {
+            "win_rate": 0.835,
+            "ci95": [
+              0.805,
+              0.864
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 351,
+            "tie": 133,
+            "loss": 16,
+            "sign_test_p": 2.5891226070012285e-83
+          },
+          "Overall Winner": {
+            "win_rate": 0.836,
+            "ci95": [
+              0.806,
+              0.865
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 351,
+            "tie": 134,
+            "loss": 15,
+            "sign_test_p": 2.2508699410690326e-84
+          }
+        },
+        "LightRAG": {
+          "Comprehensiveness": {
+            "win_rate": 0.574,
+            "ci95": [
+              0.545,
+              0.604
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 191,
+            "tie": 192,
+            "loss": 117,
+            "sign_test_p": 2.9370821228554017e-05
+          },
+          "Diversity": {
+            "win_rate": 0.574,
+            "ci95": [
+              0.541,
+              0.609
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 207,
+            "tie": 160,
+            "loss": 133,
+            "sign_test_p": 7.083559577528376e-05
+          },
+          "Empowerment": {
+            "win_rate": 0.574,
+            "ci95": [
+              0.545,
+              0.604
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 192,
+            "tie": 190,
+            "loss": 118,
+            "sign_test_p": 3.119836762458153e-05
+          },
+          "Overall Winner": {
+            "win_rate": 0.575,
+            "ci95": [
+              0.546,
+              0.605
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 192,
+            "tie": 191,
+            "loss": 117,
+            "sign_test_p": 2.346258904413631e-05
+          }
+        },
+        "HyperGraphRAG": {
+          "Comprehensiveness": {
+            "win_rate": 0.521,
+            "ci95": [
+              0.491,
+              0.555
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 171,
+            "tie": 179,
+            "loss": 150,
+            "sign_test_p": 0.26426746280792063
+          },
+          "Diversity": {
+            "win_rate": 0.518,
+            "ci95": [
+              0.485,
+              0.555
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 183,
+            "tie": 152,
+            "loss": 165,
+            "sign_test_p": 0.36215955793672755
+          },
+          "Empowerment": {
+            "win_rate": 0.52,
+            "ci95": [
+              0.49,
+              0.554
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 171,
+            "tie": 178,
+            "loss": 151,
+            "sign_test_p": 0.2896632070899286
+          },
+          "Overall Winner": {
+            "win_rate": 0.52,
+            "ci95": [
+              0.49,
+              0.554
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 171,
+            "tie": 178,
+            "loss": 151,
+            "sign_test_p": 0.2896632070899286
+          }
+        },
+        "SpaceHyperKG+HGRAG": {
+          "Comprehensiveness": {
+            "win_rate": 0.568,
+            "ci95": [
+              0.539,
+              0.599
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 188,
+            "tie": 192,
+            "loss": 120,
+            "sign_test_p": 0.00012713371899224368
+          },
+          "Diversity": {
+            "win_rate": 0.574,
+            "ci95": [
+              0.54,
+              0.607
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 206,
+            "tie": 162,
+            "loss": 132,
+            "sign_test_p": 6.737184910106988e-05
+          },
+          "Empowerment": {
+            "win_rate": 0.568,
+            "ci95": [
+              0.5379750000000001,
+              0.5990249999999998
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 189,
+            "tie": 190,
+            "loss": 121,
+            "sign_test_p": 0.00013379189924597775
+          },
+          "Overall Winner": {
+            "win_rate": 0.567,
+            "ci95": [
+              0.537,
+              0.598
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 188,
+            "tie": 191,
+            "loss": 121,
+            "sign_test_p": 0.0001644990290729006
+          }
+        }
+      },
+      "qwen": {
+        "NaiveGeneration": {
+          "Comprehensiveness": {
+            "win_rate": 0.009,
+            "ci95": [
+              0.001,
+              0.02
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 3,
+            "tie": 3,
+            "loss": 494,
+            "sign_test_p": 1.0001125536631557e-142
+          },
+          "Diversity": {
+            "win_rate": 0.001,
+            "ci95": [
+              0.0,
+              0.003
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 0,
+            "tie": 1,
+            "loss": 499,
+            "sign_test_p": 1.221974545399842e-150
+          },
+          "Empowerment": {
+            "win_rate": 0.016,
+            "ci95": [
+              0.003,
+              0.032
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 5,
+            "tie": 6,
+            "loss": 489,
+            "sign_test_p": 9.49057463188569e-138
+          },
+          "Overall Winner": {
+            "win_rate": 0.009,
+            "ci95": [
+              0.001,
+              0.02
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 3,
+            "tie": 3,
+            "loss": 494,
+            "sign_test_p": 1.0001125536631557e-142
+          }
+        },
+        "StandardRAG": {
+          "Comprehensiveness": {
+            "win_rate": 0.847,
+            "ci95": [
+              0.814,
+              0.878
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 384,
+            "tie": 79,
+            "loss": 37,
+            "sign_test_p": 7.295347439690076e-74
+          },
+          "Diversity": {
+            "win_rate": 0.826,
+            "ci95": [
+              0.789,
+              0.862
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 381,
+            "tie": 64,
+            "loss": 55,
+            "sign_test_p": 4.388338288287882e-61
+          },
+          "Empowerment": {
+            "win_rate": 0.841,
+            "ci95": [
+              0.806,
+              0.873
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 381,
+            "tie": 79,
+            "loss": 40,
+            "sign_test_p": 6.980210592433138e-71
+          },
+          "Overall Winner": {
+            "win_rate": 0.845,
+            "ci95": [
+              0.811,
+              0.877
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 384,
+            "tie": 77,
+            "loss": 39,
+            "sign_test_p": 2.2094465696971862e-72
+          }
+        },
+        "LightRAG": {
+          "Comprehensiveness": {
+            "win_rate": 0.581,
+            "ci95": [
+              0.543,
+              0.6180249999999998
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 245,
+            "tie": 91,
+            "loss": 164,
+            "sign_test_p": 7.256428896165737e-05
+          },
+          "Diversity": {
+            "win_rate": 0.589,
+            "ci95": [
+              0.5489750000000001,
+              0.628
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 257,
+            "tie": 75,
+            "loss": 168,
+            "sign_test_p": 1.8416729193352362e-05
+          },
+          "Empowerment": {
+            "win_rate": 0.579,
+            "ci95": [
+              0.542,
+              0.617
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 241,
+            "tie": 97,
+            "loss": 162,
+            "sign_test_p": 9.741628368036352e-05
+          },
+          "Overall Winner": {
+            "win_rate": 0.58,
+            "ci95": [
+              0.541,
+              0.6180249999999998
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 245,
+            "tie": 90,
+            "loss": 165,
+            "sign_test_p": 9.117024468649114e-05
+          }
+        },
+        "HyperGraphRAG": {
+          "Comprehensiveness": {
+            "win_rate": 0.487,
+            "ci95": [
+              0.45,
+              0.526
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 199,
+            "tie": 89,
+            "loss": 212,
+            "sign_test_p": 0.5539591044500166
+          },
+          "Diversity": {
+            "win_rate": 0.496,
+            "ci95": [
+              0.456,
+              0.537
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 216,
+            "tie": 64,
+            "loss": 220,
+            "sign_test_p": 0.8857792571961145
+          },
+          "Empowerment": {
+            "win_rate": 0.493,
+            "ci95": [
+              0.455,
+              0.535
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 200,
+            "tie": 93,
+            "loss": 207,
+            "sign_test_p": 0.766196843387828
+          },
+          "Overall Winner": {
+            "win_rate": 0.487,
+            "ci95": [
+              0.45,
+              0.526
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 199,
+            "tie": 89,
+            "loss": 212,
+            "sign_test_p": 0.5539591044500166
+          }
+        },
+        "SpaceHyperKG+HGRAG": {
+          "Comprehensiveness": {
+            "win_rate": 0.576,
+            "ci95": [
+              0.538,
+              0.615
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 237,
+            "tie": 102,
+            "loss": 161,
+            "sign_test_p": 0.00016332431371367254
+          },
+          "Diversity": {
+            "win_rate": 0.588,
+            "ci95": [
+              0.5499750000000001,
+              0.628
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 257,
+            "tie": 74,
+            "loss": 169,
+            "sign_test_p": 2.34521265266136e-05
+          },
+          "Empowerment": {
+            "win_rate": 0.571,
+            "ci95": [
+              0.534,
+              0.609
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 235,
+            "tie": 101,
+            "loss": 164,
+            "sign_test_p": 0.0004435239829723748
+          },
+          "Overall Winner": {
+            "win_rate": 0.579,
+            "ci95": [
+              0.541,
+              0.617
+            ],
+            "n_questions": 125,
+            "n_pairs": 500,
+            "win": 239,
+            "tie": 101,
+            "loss": 160,
+            "sign_test_p": 8.978141070357747e-05
+          }
+        }
+      }
+    },
+    "n_rows": 5000,
+    "n_rows_unparsed": 0,
+    "n_rows_by_judge": {
+      "deepseek": 2500,
+      "qwen": 2500
+    },
+    "n_questions": 125,
+    "criteria": [
+      "Comprehensiveness",
+      "Diversity",
+      "Empowerment",
+      "Overall Winner"
+    ]
+  }
+}

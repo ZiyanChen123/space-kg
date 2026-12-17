@@ -1,0 +1,29 @@
+{
+ "source_db": "data\\graph\\frozen\\t0_2023.db",
+ "source_db_counts": {
+  "entities": 23008
+ },
+ "units_used": 50094,
+ "units_skipped": {},
+ "window_params": {
+  "span": 3,
+  "step": 2,
+  "floor": 50,
+  "mcs": 1000,
+  "resolution": 1.0,
+  "seed": "0xdeadbeef",
+  "randomness": 0.001,
+  "iterations": 1,
+  "use_modularity": true
+ },
+ "windows": [
+  "2008-2010 (paper_step2)",
+  "2010-2012 (paper_step2)",
+  "2012-2014 (paper_step2)",
+  "2014-2016 (paper_step2)",
+  "2016-2018 (paper_step2)",
+  "2018-2020 (paper_step2)",
+  "2020-2022 (paper_step2)",
+  "2021-2023 (cutoff_aligned_frontier)"
+ ]
+}

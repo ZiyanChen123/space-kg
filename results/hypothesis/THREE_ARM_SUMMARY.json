@@ -1,0 +1,740 @@
+{
+  "arms": {
+    "graph": {
+      "n": 24,
+      "Usrc_doc": {
+        "mean": 0.2901,
+        "sd": 0.036,
+        "ci_low": 0.2717,
+        "ci_high": 0.3126
+      },
+      "crit_novelty": {
+        "mean": 2.2083,
+        "sd": 0.509,
+        "ci_low": 2.0417,
+        "ci_high": 2.4167
+      },
+      "crit_relevance": {
+        "mean": 4.375,
+        "sd": 0.5758,
+        "ci_low": 4.2083,
+        "ci_high": 4.5417
+      },
+      "crit_significance": {
+        "mean": 3.5833,
+        "sd": 0.5036,
+        "ci_low": 3.375,
+        "ci_high": 3.75
+      },
+      "crit_verifiability": {
+        "mean": 3.7083,
+        "sd": 0.4643,
+        "ci_low": 3.5417,
+        "ci_high": 3.875
+      },
+      "crit_overall": {
+        "mean": 13.875,
+        "sd": 1.2959,
+        "ci_low": 13.5417,
+        "ci_high": 14.25
+      },
+      "already_published": null,
+      "branch_n": {
+        "sans": 3,
+        "immune": 3,
+        "bone": 3,
+        "cardio": 3,
+        "hematology": 3,
+        "microbiome": 3,
+        "muscle": 3,
+        "radiation": 3
+      }
+    },
+    "binary_only_2k": {
+      "n": 24,
+      "Usrc_doc": {
+        "mean": 0.2965,
+        "sd": 0.0412,
+        "ci_low": 0.274,
+        "ci_high": 0.3184
+      },
+      "crit_novelty": {
+        "mean": 2.3333,
+        "sd": 0.637,
+        "ci_low": 2.1667,
+        "ci_high": 2.5
+      },
+      "crit_relevance": {
+        "mean": 4.2917,
+        "sd": 0.55,
+        "ci_low": 3.9583,
+        "ci_high": 4.625
+      },
+      "crit_significance": {
+        "mean": 3.5833,
+        "sd": 0.5036,
+        "ci_low": 3.3333,
+        "ci_high": 3.8333
+      },
+      "crit_verifiability": {
+        "mean": 3.5417,
+        "sd": 0.509,
+        "ci_low": 3.2917,
+        "ci_high": 3.7917
+      },
+      "crit_overall": {
+        "mean": 13.75,
+        "sd": 1.2597,
+        "ci_low": 13.0833,
+        "ci_high": 14.4583
+      },
+      "already_published": 1,
+      "branch_n": {
+        "sans": 3,
+        "immune": 3,
+        "bone": 3,
+        "cardio": 3,
+        "hematology": 3,
+        "microbiome": 3,
+        "muscle": 3,
+        "radiation": 3
+      }
+    },
+    "rag": {
+      "n": 23,
+      "Usrc_doc": {
+        "mean": 0.2703,
+        "sd": 0.049,
+        "ci_low": 0.2457,
+        "ci_high": 0.2932
+      },
+      "crit_novelty": {
+        "mean": 1.913,
+        "sd": 0.7332,
+        "ci_low": 1.5217,
+        "ci_high": 2.2609
+      },
+      "crit_relevance": {
+        "mean": 4.5652,
+        "sd": 0.5069,
+        "ci_low": 4.2857,
+        "ci_high": 4.8333
+      },
+      "crit_significance": {
+        "mean": 3.4783,
+        "sd": 0.5108,
+        "ci_low": 3.1905,
+        "ci_high": 3.75
+      },
+      "crit_verifiability": {
+        "mean": 3.7391,
+        "sd": 0.449,
+        "ci_low": 3.4545,
+        "ci_high": 3.9167
+      },
+      "crit_overall": {
+        "mean": 13.6957,
+        "sd": 1.3959,
+        "ci_low": 12.9048,
+        "ci_high": 14.3333
+      },
+      "already_published": null,
+      "branch_n": {
+        "sans": 3,
+        "immune": 2,
+        "bone": 3,
+        "cardio": 3,
+        "hematology": 3,
+        "microbiome": 3,
+        "muscle": 3,
+        "radiation": 3
+      }
+    }
+  },
+  "comparisons": {
+    "graph_vs_binary_only_2k": {
+      "n_pairs": 24,
+      "metrics": {
+        "Usrc_doc": {
+          "pair_level": {
+            "n": 24,
+            "mean_a": 0.2901,
+            "mean_b": 0.2965,
+            "diff": -0.0064,
+            "ci_low": -0.0173,
+            "ci_high": 0.0051,
+            "wins_a": 9,
+            "wins_b": 15,
+            "ties": 0,
+            "wilcoxon_p": 0.1985
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 0.2901,
+            "mean_b": 0.2965,
+            "diff": -0.0064,
+            "ci_low": -0.0173,
+            "ci_high": 0.0051,
+            "wins_a": 2,
+            "wins_b": 6,
+            "ties": 0,
+            "wilcoxon_p": 0.3672
+          }
+        },
+        "crit_novelty": {
+          "pair_level": {
+            "n": 24,
+            "mean_a": 2.2083,
+            "mean_b": 2.3333,
+            "diff": -0.125,
+            "ci_low": -0.4167,
+            "ci_high": 0.2083,
+            "wins_a": 7,
+            "wins_b": 9,
+            "ties": 8,
+            "wilcoxon_p": 0.4913
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 2.2083,
+            "mean_b": 2.3333,
+            "diff": -0.125,
+            "ci_low": -0.4167,
+            "ci_high": 0.2083,
+            "wins_a": 2,
+            "wins_b": 4,
+            "ties": 2,
+            "wilcoxon_p": 0.4375
+          }
+        },
+        "crit_relevance": {
+          "pair_level": {
+            "n": 24,
+            "mean_a": 4.375,
+            "mean_b": 4.2917,
+            "diff": 0.0833,
+            "ci_low": -0.1667,
+            "ci_high": 0.3333,
+            "wins_a": 7,
+            "wins_b": 5,
+            "ties": 12,
+            "wilcoxon_p": 0.5637
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 4.375,
+            "mean_b": 4.2917,
+            "diff": 0.0833,
+            "ci_low": -0.1667,
+            "ci_high": 0.3333,
+            "wins_a": 4,
+            "wins_b": 3,
+            "ties": 1,
+            "wilcoxon_p": 0.6875
+          }
+        },
+        "crit_significance": {
+          "pair_level": {
+            "n": 24,
+            "mean_a": 3.5833,
+            "mean_b": 3.5833,
+            "diff": 0.0,
+            "ci_low": -0.2083,
+            "ci_high": 0.2083,
+            "wins_a": 5,
+            "wins_b": 5,
+            "ties": 14,
+            "wilcoxon_p": 1.0
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 3.5833,
+            "mean_b": 3.5833,
+            "diff": -0.0,
+            "ci_low": -0.2083,
+            "ci_high": 0.2083,
+            "wins_a": 3,
+            "wins_b": 3,
+            "ties": 2,
+            "wilcoxon_p": 0.625
+          }
+        },
+        "crit_verifiability": {
+          "pair_level": {
+            "n": 24,
+            "mean_a": 3.7083,
+            "mean_b": 3.5417,
+            "diff": 0.1667,
+            "ci_low": -0.125,
+            "ci_high": 0.5,
+            "wins_a": 8,
+            "wins_b": 4,
+            "ties": 12,
+            "wilcoxon_p": 0.2482
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 3.7083,
+            "mean_b": 3.5417,
+            "diff": 0.1667,
+            "ci_low": -0.125,
+            "ci_high": 0.5,
+            "wins_a": 3,
+            "wins_b": 2,
+            "ties": 3,
+            "wilcoxon_p": 0.375
+          }
+        },
+        "crit_overall": {
+          "pair_level": {
+            "n": 24,
+            "mean_a": 13.875,
+            "mean_b": 13.75,
+            "diff": 0.125,
+            "ci_low": -0.5,
+            "ci_high": 0.7917,
+            "wins_a": 12,
+            "wins_b": 7,
+            "ties": 5,
+            "wilcoxon_p": 0.608
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 13.875,
+            "mean_b": 13.75,
+            "diff": 0.125,
+            "ci_low": -0.5,
+            "ci_high": 0.7917,
+            "wins_a": 4,
+            "wins_b": 4,
+            "ties": 0,
+            "wilcoxon_p": 0.625
+          }
+        }
+      }
+    },
+    "binary_only_2k_vs_rag": {
+      "n_pairs": 23,
+      "metrics": {
+        "Usrc_doc": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 0.2957,
+            "mean_b": 0.2703,
+            "diff": 0.0254,
+            "ci_low": 0.0114,
+            "ci_high": 0.0397,
+            "wins_a": 16,
+            "wins_b": 7,
+            "ties": 0,
+            "wilcoxon_p": 0.0254
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 0.2949,
+            "mean_b": 0.2678,
+            "diff": 0.0271,
+            "ci_low": 0.0117,
+            "ci_high": 0.0425,
+            "wins_a": 7,
+            "wins_b": 1,
+            "ties": 0,
+            "wilcoxon_p": 0.0234
+          }
+        },
+        "crit_novelty": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 2.3478,
+            "mean_b": 1.913,
+            "diff": 0.4348,
+            "ci_low": 0.125,
+            "ci_high": 0.7917,
+            "wins_a": 12,
+            "wins_b": 4,
+            "ties": 7,
+            "wilcoxon_p": 0.0328
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 2.3333,
+            "mean_b": 1.875,
+            "diff": 0.4583,
+            "ci_low": 0.125,
+            "ci_high": 0.7917,
+            "wins_a": 6,
+            "wins_b": 1,
+            "ties": 1,
+            "wilcoxon_p": 0.0625
+          }
+        },
+        "crit_relevance": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 4.3043,
+            "mean_b": 4.5652,
+            "diff": -0.2609,
+            "ci_low": -0.625,
+            "ci_high": 0.0909,
+            "wins_a": 2,
+            "wins_b": 8,
+            "ties": 13,
+            "wilcoxon_p": 0.0578
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 4.2917,
+            "mean_b": 4.5417,
+            "diff": -0.25,
+            "ci_low": -0.625,
+            "ci_high": 0.0833,
+            "wins_a": 1,
+            "wins_b": 4,
+            "ties": 3,
+            "wilcoxon_p": 0.3125
+          }
+        },
+        "crit_significance": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 3.6087,
+            "mean_b": 3.4783,
+            "diff": 0.1304,
+            "ci_low": -0.1429,
+            "ci_high": 0.381,
+            "wins_a": 6,
+            "wins_b": 3,
+            "ties": 14,
+            "wilcoxon_p": 0.3173
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 3.6042,
+            "mean_b": 3.4583,
+            "diff": 0.1458,
+            "ci_low": -0.125,
+            "ci_high": 0.3958,
+            "wins_a": 4,
+            "wins_b": 1,
+            "ties": 3,
+            "wilcoxon_p": 0.5625
+          }
+        },
+        "crit_verifiability": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 3.5217,
+            "mean_b": 3.7391,
+            "diff": -0.2174,
+            "ci_low": -0.5417,
+            "ci_high": 0.0909,
+            "wins_a": 2,
+            "wins_b": 7,
+            "ties": 14,
+            "wilcoxon_p": 0.0956
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 3.5208,
+            "mean_b": 3.7083,
+            "diff": -0.1875,
+            "ci_low": -0.5208,
+            "ci_high": 0.125,
+            "wins_a": 2,
+            "wins_b": 4,
+            "ties": 2,
+            "wilcoxon_p": 0.3125
+          }
+        },
+        "crit_overall": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 13.7826,
+            "mean_b": 13.6957,
+            "diff": 0.087,
+            "ci_low": -0.875,
+            "ci_high": 1.001,
+            "wins_a": 11,
+            "wins_b": 11,
+            "ties": 1,
+            "wilcoxon_p": 0.63
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 13.75,
+            "mean_b": 13.5833,
+            "diff": 0.1667,
+            "ci_low": -0.8333,
+            "ci_high": 1.125,
+            "wins_a": 4,
+            "wins_b": 4,
+            "ties": 0,
+            "wilcoxon_p": 0.8125
+          }
+        }
+      }
+    },
+    "graph_vs_rag": {
+      "n_pairs": 23,
+      "metrics": {
+        "Usrc_doc": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 0.2903,
+            "mean_b": 0.2703,
+            "diff": 0.02,
+            "ci_low": 0.0058,
+            "ci_high": 0.0365,
+            "wins_a": 16,
+            "wins_b": 7,
+            "ties": 0,
+            "wilcoxon_p": 0.0484
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 0.2901,
+            "mean_b": 0.2678,
+            "diff": 0.0223,
+            "ci_low": 0.006,
+            "ci_high": 0.0408,
+            "wins_a": 7,
+            "wins_b": 1,
+            "ties": 0,
+            "wilcoxon_p": 0.0547
+          }
+        },
+        "crit_novelty": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 2.2174,
+            "mean_b": 1.913,
+            "diff": 0.3043,
+            "ci_low": 0.0,
+            "ci_high": 0.6522,
+            "wins_a": 11,
+            "wins_b": 4,
+            "ties": 8,
+            "wilcoxon_p": 0.0707
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 2.2083,
+            "mean_b": 1.875,
+            "diff": 0.3333,
+            "ci_low": -0.0,
+            "ci_high": 0.6667,
+            "wins_a": 5,
+            "wins_b": 2,
+            "ties": 1,
+            "wilcoxon_p": 0.2031
+          }
+        },
+        "crit_relevance": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 4.3913,
+            "mean_b": 4.5652,
+            "diff": -0.1739,
+            "ci_low": -0.4583,
+            "ci_high": 0.1739,
+            "wins_a": 4,
+            "wins_b": 8,
+            "ties": 11,
+            "wilcoxon_p": 0.2482
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 4.4167,
+            "mean_b": 4.5417,
+            "diff": -0.125,
+            "ci_low": -0.4583,
+            "ci_high": 0.25,
+            "wins_a": 2,
+            "wins_b": 5,
+            "ties": 1,
+            "wilcoxon_p": 0.6562
+          }
+        },
+        "crit_significance": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 3.5652,
+            "mean_b": 3.4783,
+            "diff": 0.087,
+            "ci_low": -0.1304,
+            "ci_high": 0.3333,
+            "wins_a": 4,
+            "wins_b": 2,
+            "ties": 17,
+            "wilcoxon_p": 0.4142
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 3.5625,
+            "mean_b": 3.4583,
+            "diff": 0.1042,
+            "ci_low": -0.125,
+            "ci_high": 0.3542,
+            "wins_a": 3,
+            "wins_b": 2,
+            "ties": 3,
+            "wilcoxon_p": 0.5
+          }
+        },
+        "crit_verifiability": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 3.7391,
+            "mean_b": 3.7391,
+            "diff": 0.0,
+            "ci_low": -0.1667,
+            "ci_high": 0.2381,
+            "wins_a": 3,
+            "wins_b": 3,
+            "ties": 17,
+            "wilcoxon_p": 1.0
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 3.75,
+            "mean_b": 3.7083,
+            "diff": 0.0417,
+            "ci_low": -0.1667,
+            "ci_high": 0.3333,
+            "wins_a": 1,
+            "wins_b": 2,
+            "ties": 5,
+            "wilcoxon_p": 1.0
+          }
+        },
+        "crit_overall": {
+          "pair_level": {
+            "n": 23,
+            "mean_a": 13.913,
+            "mean_b": 13.6957,
+            "diff": 0.2174,
+            "ci_low": -0.5217,
+            "ci_high": 1.1364,
+            "wins_a": 9,
+            "wins_b": 9,
+            "ties": 5,
+            "wilcoxon_p": 0.6868
+          },
+          "branch_level": {
+            "n": 8,
+            "mean_a": 13.9375,
+            "mean_b": 13.5833,
+            "diff": 0.3542,
+            "ci_low": -0.5,
+            "ci_high": 1.3958,
+            "wins_a": 4,
+            "wins_b": 3,
+            "ties": 1,
+            "wilcoxon_p": 0.8125
+          }
+        }
+      }
+    }
+  },
+  "branch_table": [
+    {
+      "branch": "sans",
+      "graph_Usrc_doc": 0.2592,
+      "graph_crit_overall": 13.6667,
+      "graph_n": 3,
+      "binary_only_2k_Usrc_doc": 0.2342,
+      "binary_only_2k_crit_overall": 15.0,
+      "binary_only_2k_n": 3,
+      "rag_Usrc_doc": 0.2452,
+      "rag_crit_overall": 14.0,
+      "rag_n": 3
+    },
+    {
+      "branch": "immune",
+      "graph_Usrc_doc": 0.2848,
+      "graph_crit_overall": 14.0,
+      "graph_n": 3,
+      "binary_only_2k_Usrc_doc": 0.288,
+      "binary_only_2k_crit_overall": 13.0,
+      "binary_only_2k_n": 3,
+      "rag_Usrc_doc": 0.2092,
+      "rag_crit_overall": 11.0,
+      "rag_n": 2
+    },
+    {
+      "branch": "bone",
+      "graph_Usrc_doc": 0.2756,
+      "graph_crit_overall": 15.0,
+      "graph_n": 3,
+      "binary_only_2k_Usrc_doc": 0.3099,
+      "binary_only_2k_crit_overall": 15.3333,
+      "binary_only_2k_n": 3,
+      "rag_Usrc_doc": 0.2733,
+      "rag_crit_overall": 14.3333,
+      "rag_n": 3
+    },
+    {
+      "branch": "cardio",
+      "graph_Usrc_doc": 0.275,
+      "graph_crit_overall": 13.6667,
+      "graph_n": 3,
+      "binary_only_2k_Usrc_doc": 0.2866,
+      "binary_only_2k_crit_overall": 14.3333,
+      "binary_only_2k_n": 3,
+      "rag_Usrc_doc": 0.2652,
+      "rag_crit_overall": 12.6667,
+      "rag_n": 3
+    },
+    {
+      "branch": "hematology",
+      "graph_Usrc_doc": 0.2644,
+      "graph_crit_overall": 14.3333,
+      "graph_n": 3,
+      "binary_only_2k_Usrc_doc": 0.2708,
+      "binary_only_2k_crit_overall": 13.0,
+      "binary_only_2k_n": 3,
+      "rag_Usrc_doc": 0.226,
+      "rag_crit_overall": 14.3333,
+      "rag_n": 3
+    },
+    {
+      "branch": "microbiome",
+      "graph_Usrc_doc": 0.3325,
+      "graph_crit_overall": 13.3333,
+      "graph_n": 3,
+      "binary_only_2k_Usrc_doc": 0.339,
+      "binary_only_2k_crit_overall": 12.6667,
+      "binary_only_2k_n": 3,
+      "rag_Usrc_doc": 0.315,
+      "rag_crit_overall": 13.0,
+      "rag_n": 3
+    },
+    {
+      "branch": "muscle",
+      "graph_Usrc_doc": 0.3461,
+      "graph_crit_overall": 13.6667,
+      "graph_n": 3,
+      "binary_only_2k_Usrc_doc": 0.3395,
+      "binary_only_2k_crit_overall": 12.6667,
+      "binary_only_2k_n": 3,
+      "rag_Usrc_doc": 0.3109,
+      "rag_crit_overall": 15.0,
+      "rag_n": 3
+    },
+    {
+      "branch": "radiation",
+      "graph_Usrc_doc": 0.2831,
+      "graph_crit_overall": 13.3333,
+      "graph_n": 3,
+      "binary_only_2k_Usrc_doc": 0.3035,
+      "binary_only_2k_crit_overall": 14.0,
+      "binary_only_2k_n": 3,
+      "rag_Usrc_doc": 0.2975,
+      "rag_crit_overall": 14.3333,
+      "rag_n": 3
+    }
+  ],
+  "n_boot": 10000,
+  "bootstrap_seed": 42,
+  "protocol": "v5 causal protocol (same intake/prompt/model, 2000-token budget, initial generation only); binary arm: include_hyperedges=False"
+}

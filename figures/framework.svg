@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="448.56pt" height="460.00pt" viewBox="0 0 448.56 460.00">
+<rect width="448.56" height="460.00" fill="#FFFFFF"/>
+<text x="10.00" y="17.00" font-family="Arial" font-size="7.5" font-weight="700" fill="#152420" text-anchor="start">(a)</text>
+<rect x="10.00" y="21.00" width="428.00" height="322.00" rx="6.00" fill="#F4F7F5" stroke="#DCE4E1" stroke-width="1.0"/>
+<rect x="16.00" y="25.00" width="265.57" height="13.00" rx="2.00" fill="#0072B2"/>
+<text x="22.00" y="34.40" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#FFFFFF" text-anchor="start">STAGE I · PER-PAPER EXTRACTION &amp; QUALITY CONTROL (1,835 PAPERS)</text>
+<rect x="16.00" y="41.00" width="200.00" height="160.00" rx="4.00" fill="#FFFFFF" stroke="#DCE4E1" stroke-width="0.8"/>
+<rect x="16.00" y="41.00" width="200.00" height="13.00" rx="3.00" fill="#EBF4FA"/>
+<text x="22.00" y="50.30" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#0072B2" text-anchor="start">1. Semantic Preprocessing</text>
+<rect x="22.00" y="56.50" width="188.00" height="22.00" rx="2.50" fill="#F4F7F5" stroke="#DCE4E1" stroke-width="0.6"/>
+<text x="27.00" y="64.90" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">01 Ingestion</text>
+<text x="27.00" y="73.50" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">Strip boilerplate; expand acronyms</text>
+<rect x="22.00" y="80.00" width="188.00" height="22.00" rx="2.50" fill="#F4F7F5" stroke="#DCE4E1" stroke-width="0.6"/>
+<text x="27.00" y="88.40" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">02 Gating</text>
+<text x="27.00" y="97.00" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">3,000-char chunks; relevance τ ≥ 0.3</text>
+<rect x="22.00" y="103.50" width="188.00" height="22.00" rx="2.50" fill="#F4F7F5" stroke="#DCE4E1" stroke-width="0.6"/>
+<text x="27.00" y="111.90" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">03 Pre-tagging</text>
+<text x="27.00" y="120.50" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">PubTator boundary anchors (Gene/Dis)</text>
+<rect x="22.00" y="127.00" width="188.00" height="22.00" rx="2.50" fill="#F4F7F5" stroke="#DCE4E1" stroke-width="0.6"/>
+<text x="27.00" y="135.40" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">04 Summarizer</text>
+<text x="27.00" y="144.00" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">Fidelity-preserving dense summary</text>
+<rect x="22.00" y="152.00" width="188.00" height="44.00" rx="3.00" fill="#EBF4FA" stroke="#0072B2" stroke-width="0.8" stroke-dasharray="3,2"/>
+<text x="27.00" y="160.60" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#0072B2" text-anchor="start">Annotated Chunk Example:</text>
+<rect x="27.00" y="163.50" width="35.45" height="12.50" rx="2.50" fill="#FFFFFF" stroke="#009E73" stroke-width="0.8"/>
+<text x="44.72" y="172.25" font-family="Arial" font-size="6.5" font-weight="700" font-style="normal" fill="#009E73" text-anchor="middle">[ENV] μg</text>
+<rect x="66.44" y="163.50" width="35.80" height="12.50" rx="2.50" fill="#FFFFFF" stroke="#0072B2" stroke-width="0.8"/>
+<text x="84.35" y="172.25" font-family="Arial" font-size="6.5" font-weight="700" font-style="normal" fill="#0072B2" text-anchor="middle">[DIS] ICP</text>
+<rect x="106.25" y="163.50" width="37.25" height="12.50" rx="2.50" fill="#FFFFFF" stroke="#D55E00" stroke-width="0.8"/>
+<text x="124.88" y="172.25" font-family="Arial" font-size="6.5" font-weight="700" font-style="normal" fill="#D55E00" text-anchor="middle">[PH] ODE</text>
+<text x="27.00" y="188.00" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">+ verbatim evidence anchors</text>
+<rect x="232.00" y="41.00" width="200.00" height="160.00" rx="4.00" fill="#FFFFFF" stroke="#DCE4E1" stroke-width="0.8"/>
+<rect x="232.00" y="41.00" width="200.00" height="20.00" rx="3.00" fill="#E8F6F1"/>
+<text x="238.00" y="49.70" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#009E73" text-anchor="start">2. Parallel Entity, Binary &amp;</text>
+<text x="238.00" y="58.60" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#009E73" text-anchor="start">Hyperedge Extraction</text>
+<rect x="238.00" y="62.50" width="188.00" height="19.00" rx="3.00" fill="#E8F6F1" stroke="#009E73" stroke-width="0.8"/>
+<text x="243.00" y="70.90" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">05 Entity Extractor (12 Biomedical Schemas)</text>
+<text x="243.00" y="79.30" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">Verbatim quote; no premature ontology replacement</text>
+<rect x="238.00" y="86.50" width="188.00" height="43.00" rx="3.00" fill="#F4F7F5" stroke="#0072B2" stroke-width="0.8"/>
+<text x="243.00" y="95.10" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#0072B2" text-anchor="start">06a Binary Relations</text>
+<text x="243.00" y="103.20" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">Open predicate triples</text>
+<circle cx="272.0" cy="114.5" r="6.2" fill="#FFFFFF" stroke="#0072B2" stroke-width="0.9"/>
+<text x="272.00" y="117.00" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#0072B2" text-anchor="middle">A</text>
+<circle cx="356.0" cy="114.5" r="6.2" fill="#FFFFFF" stroke="#0072B2" stroke-width="0.9"/>
+<text x="356.00" y="117.00" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#0072B2" text-anchor="middle">B</text>
+<path d="M 278.20 114.50 L 345.55 114.50" fill="none" stroke="#0072B2" stroke-width="0.9" stroke-linejoin="round"/>
+<polygon points="349.80,114.50 345.55,116.90 345.55,112.10" fill="#0072B2"/>
+<text x="314.00" y="112.20" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="middle">elevates</text>
+<text x="243.00" y="126.90" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#D55E00" text-anchor="start">Loses n-ary co-context</text>
+<rect x="238.00" y="134.50" width="188.00" height="64.00" rx="3.00" fill="#FDF0E6" stroke="#D55E00" stroke-width="1.0"/>
+<text x="243.00" y="142.60" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#D55E00" text-anchor="start">06b Hyperedges (|E| ≥ 3)</text>
+<text x="243.00" y="150.40" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">First-class mechanism unit</text>
+<line x1="332.00" y1="170.40" x2="288.00" y2="162.10" stroke="#D55E00" stroke-width="0.7"/>
+<circle cx="288.0" cy="162.1" r="8.0" fill="#FFFFFF" stroke="#009E73" stroke-width="0.9"/>
+<text x="288.00" y="164.40" font-family="Arial" font-size="6.5" font-weight="normal" font-style="normal" fill="#009E73" text-anchor="middle">μg</text>
+<line x1="332.00" y1="170.40" x2="376.00" y2="162.10" stroke="#D55E00" stroke-width="0.7"/>
+<circle cx="376.0" cy="162.1" r="8.0" fill="#FFFFFF" stroke="#0072B2" stroke-width="0.9"/>
+<text x="376.00" y="164.40" font-family="Arial" font-size="6.5" font-weight="normal" font-style="normal" fill="#0072B2" text-anchor="middle">ICP</text>
+<line x1="332.00" y1="170.40" x2="288.00" y2="178.70" stroke="#D55E00" stroke-width="0.7"/>
+<circle cx="288.0" cy="178.70000000000002" r="8.0" fill="#FFFFFF" stroke="#D55E00" stroke-width="0.9"/>
+<text x="288.00" y="181.00" font-family="Arial" font-size="6.5" font-weight="normal" font-style="normal" fill="#D55E00" text-anchor="middle">ODE</text>
+<line x1="332.00" y1="170.40" x2="376.00" y2="178.70" stroke="#D55E00" stroke-width="0.7"/>
+<circle cx="376.0" cy="178.70000000000002" r="8.0" fill="#FFFFFF" stroke="#CC79A7" stroke-width="0.9"/>
+<text x="376.00" y="181.00" font-family="Arial" font-size="6.5" font-weight="normal" font-style="normal" fill="#CC79A7" text-anchor="middle">CF</text>
+<polygon points="332.0,164.4 338.0,170.4 332.0,176.4 326.0,170.4" fill="#D55E00"/>
+<text x="243.00" y="193.80" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#D55E00" text-anchor="start">74.3% of pairs are hyper-only</text>
+<path d="M 332.00 81.50 L 332.00 82.93" fill="none" stroke="#009E73" stroke-width="1.0" stroke-linejoin="round"/>
+<polygon points="332.00,86.50 329.60,82.93 334.40,82.93" fill="#009E73"/>
+<path d="M 332.00 129.50 L 332.00 130.93" fill="none" stroke="#D55E00" stroke-width="1.0" stroke-linejoin="round"/>
+<polygon points="332.00,134.50 329.60,130.93 334.40,130.93" fill="#D55E00"/>
+<rect x="16.00" y="208.00" width="200.00" height="131.00" rx="4.00" fill="#FFFFFF" stroke="#DCE4E1" stroke-width="0.8"/>
+<rect x="16.00" y="208.00" width="200.00" height="13.00" rx="3.00" fill="#F9EFF5"/>
+<text x="22.00" y="217.30" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">3. Decoupled Verification &amp; Rectification</text>
+<rect x="22.00" y="223.00" width="188.00" height="32.00" rx="3.00" fill="#F9EFF5" stroke="#CC79A7" stroke-width="0.8" stroke-dasharray="3,2"/>
+<text x="27.00" y="231.60" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">07a Independent Evaluator</text>
+<text x="27.00" y="240.40" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">Item + verbatim quote only (no trace)</text>
+<text x="27.00" y="248.60" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">Q(u) = ¼ ∑(s<tspan baseline-shift="sub" font-size="6.0">k</tspan> + c<tspan baseline-shift="sub" font-size="6.0">k</tspan>) · support / clarity</text>
+<path d="M 51.00 255.00 L 51.00 256.60" fill="none" stroke="#009E73" stroke-width="0.9" stroke-linejoin="round"/>
+<polygon points="51.00,260.00 48.80,256.60 53.20,256.60" fill="#009E73"/>
+<rect x="22.00" y="260.00" width="58.00" height="30.00" rx="3.00" fill="#E8F6F1" stroke="#009E73" stroke-width="0.8"/>
+<text x="51.00" y="268.60" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#009E73" text-anchor="middle">correct</text>
+<text x="51.00" y="277.20" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="middle">&gt; 0.75</text>
+<text x="51.00" y="285.40" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="middle">retain</text>
+<path d="M 113.00 255.00 L 113.00 256.60" fill="none" stroke="#E69F00" stroke-width="0.9" stroke-linejoin="round"/>
+<polygon points="113.00,260.00 110.80,256.60 115.20,256.60" fill="#E69F00"/>
+<rect x="84.00" y="260.00" width="58.00" height="30.00" rx="3.00" fill="#FEF6E6" stroke="#E69F00" stroke-width="0.8"/>
+<text x="113.00" y="268.60" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#E69F00" text-anchor="middle">uncertain</text>
+<text x="113.00" y="277.20" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="middle">0.25–0.75</text>
+<text x="113.00" y="285.40" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="middle">chunk fix</text>
+<path d="M 175.00 255.00 L 175.00 256.60" fill="none" stroke="#D55E00" stroke-width="0.9" stroke-linejoin="round"/>
+<polygon points="175.00,260.00 172.80,256.60 177.20,256.60" fill="#D55E00"/>
+<rect x="146.00" y="260.00" width="58.00" height="30.00" rx="3.00" fill="#FDF0E6" stroke="#D55E00" stroke-width="0.8"/>
+<text x="175.00" y="268.60" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#D55E00" text-anchor="middle">incorrect</text>
+<text x="175.00" y="277.20" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="middle">&lt; 0.25</text>
+<text x="175.00" y="285.40" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="middle">prune</text>
+<rect x="22.00" y="294.00" width="188.00" height="26.00" rx="3.00" fill="#F4F7F5" stroke="#E69F00" stroke-width="0.8"/>
+<text x="27.00" y="302.60" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">07b Dual-Granularity Rectifier (≤ 2 rounds)</text>
+<text x="27.00" y="312.20" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">Binary errors 31.8% → 2.1% before storage</text>
+<path d="M 212.00 307.00 L 215.00 307.00 L 215.00 239.00 L 214.40 239.00" fill="none" stroke="#CC79A7" stroke-width="0.8" stroke-linejoin="round" stroke-dasharray="3,2"/>
+<polygon points="211.00,239.00 214.40,236.80 214.40,241.20" fill="#CC79A7"/>
+<text x="27.00" y="330.00" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">Two-level closed-loop correction</text>
+<rect x="232.00" y="208.00" width="200.00" height="131.00" rx="4.00" fill="#FFFFFF" stroke="#DCE4E1" stroke-width="0.8"/>
+<rect x="232.00" y="208.00" width="200.00" height="13.00" rx="3.00" fill="#FDF0E6"/>
+<text x="238.00" y="217.30" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#D55E00" text-anchor="start">08–10 Schema Alignment &amp; Final Verdict</text>
+<rect x="238.00" y="223.00" width="188.00" height="32.00" rx="3.00" fill="#F4F7F5" stroke="#DCE4E1" stroke-width="0.7"/>
+<text x="243.00" y="236.20" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#D55E00" text-anchor="start">08</text>
+<text x="254.79" y="236.20" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">Pattern alignment:</text>
+<text x="243.00" y="245.80" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">normalize relation predicates</text>
+<rect x="238.00" y="258.00" width="188.00" height="32.00" rx="3.00" fill="#F4F7F5" stroke="#DCE4E1" stroke-width="0.7"/>
+<text x="243.00" y="271.20" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#D55E00" text-anchor="start">09–10</text>
+<text x="266.48" y="271.20" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">Local finishing:</text>
+<text x="243.00" y="280.80" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">assemble per-paper raw graph</text>
+<rect x="238.00" y="293.00" width="188.00" height="40.00" rx="3.00" fill="#E8F6F1" stroke="#009E73" stroke-width="0.8"/>
+<text x="243.00" y="304.00" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#009E73" text-anchor="start">Output: 1,835 per-paper raw graphs</text>
+<text x="243.00" y="313.60" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">with verbatim provenance</text>
+<text x="243.00" y="323.20" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">→ Stage II identity integration</text>
+<path d="M 216.00 121.00 L 227.75 121.00" fill="none" stroke="#5F6F69" stroke-width="1.2" stroke-linejoin="round"/>
+<polygon points="232.00,121.00 227.75,123.80 227.75,118.20" fill="#5F6F69"/>
+<path d="M 332.00 201.00 L 332.00 205.40 L 116.00 205.40 L 116.00 205.45" fill="none" stroke="#5F6F69" stroke-width="1.2" stroke-linejoin="round"/>
+<polygon points="116.00,208.00 113.60,205.45 118.40,205.45" fill="#5F6F69"/>
+<path d="M 216.00 273.50 L 227.75 273.50" fill="none" stroke="#5F6F69" stroke-width="1.2" stroke-linejoin="round"/>
+<polygon points="232.00,273.50 227.75,276.30 227.75,270.70" fill="#5F6F69"/>
+<text x="10.00" y="347.00" font-family="Arial" font-size="7.5" font-weight="700" fill="#152420" text-anchor="start">(b)</text>
+<rect x="10.00" y="351.00" width="428.00" height="105.00" rx="6.00" fill="#F4F7F5" stroke="#DCE4E1" stroke-width="1.0"/>
+<rect x="16.00" y="355.00" width="269.79" height="13.00" rx="2.00" fill="#009E73"/>
+<text x="22.00" y="364.40" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#FFFFFF" text-anchor="start">STAGE II · ONTOLOGY-ANCHORED GLOBAL INTEGRATION (CORPUS-WIDE)</text>
+<rect x="16.00" y="370.00" width="200.00" height="39.00" rx="3.00" fill="#FFFFFF" stroke="#0072B2" stroke-width="0.9"/>
+<rect x="16.00" y="370.00" width="200.00" height="12.00" rx="3.00" fill="#EBF4FA"/>
+<text x="22.00" y="378.40" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#0072B2" text-anchor="start">11 BioPortal Anchoring</text>
+<text x="22.00" y="387.80" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">Retrieve ontology candidates via entity</text>
+<text x="22.00" y="396.00" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">relation context; output mapped /</text>
+<text x="22.00" y="404.20" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">unmapped + ontology ID</text>
+<rect x="232.00" y="370.00" width="200.00" height="39.00" rx="3.00" fill="#FFFFFF" stroke="#009E73" stroke-width="0.9"/>
+<rect x="232.00" y="370.00" width="200.00" height="12.00" rx="3.00" fill="#E8F6F1"/>
+<text x="238.00" y="378.40" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#009E73" text-anchor="start">12 Bucketing &amp; Exact Merge</text>
+<text x="238.00" y="387.80" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">Decouple observations; bucket by</text>
+<text x="238.00" y="396.00" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">(norm_name, type); deterministic merge</text>
+<text x="238.00" y="404.20" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">on shared ontology ID</text>
+<rect x="16.00" y="414.00" width="200.00" height="39.00" rx="3.00" fill="#FFFFFF" stroke="#CC79A7" stroke-width="0.9"/>
+<rect x="16.00" y="414.00" width="200.00" height="12.00" rx="3.00" fill="#F9EFF5"/>
+<text x="22.00" y="422.40" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#CC79A7" text-anchor="start">13 Two-Tier Blocking &amp; Rank</text>
+<text x="22.00" y="431.80" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">Strong: exact / prefix-4 / acronym / ID</text>
+<text x="22.00" y="440.00" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">Weak: word &amp; char 3-grams;</text>
+<text x="22.00" y="448.20" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">rank by BGE-M3 + lexical score</text>
+<rect x="232.00" y="414.00" width="200.00" height="39.00" rx="3.00" fill="#FFFFFF" stroke="#D55E00" stroke-width="0.9"/>
+<rect x="232.00" y="414.00" width="200.00" height="12.00" rx="3.00" fill="#FDF0E6"/>
+<text x="238.00" y="422.40" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#D55E00" text-anchor="start">14 4-Class LLM Adjudication</text>
+<text x="238.00" y="431.80" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">Batch ≤ 20: A/B/C (Merge) vs D (Reject)</text>
+<text x="238.00" y="440.00" font-family="Arial" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">Unified canonical description (100%)</text>
+<text x="238.00" y="448.20" font-family="Arial" font-size="7.0" font-weight="700" font-style="normal" fill="#D55E00" text-anchor="start">53,526 V | 54,472 E | 14,739 H</text>
+<path d="M 216.00 389.00 L 227.75 389.00" fill="none" stroke="#5F6F69" stroke-width="1.2" stroke-linejoin="round"/>
+<polygon points="232.00,389.00 227.75,391.80 227.75,386.20" fill="#5F6F69"/>
+<path d="M 332.00 409.00 L 332.00 411.80 L 116.00 411.80 L 116.00 411.79" fill="none" stroke="#5F6F69" stroke-width="1.2" stroke-linejoin="round"/>
+<polygon points="116.00,414.00 113.60,411.79 118.40,411.79" fill="#5F6F69"/>
+<path d="M 216.00 433.00 L 227.75 433.00" fill="none" stroke="#5F6F69" stroke-width="1.2" stroke-linejoin="round"/>
+<polygon points="232.00,433.00 227.75,435.80 227.75,430.20" fill="#5F6F69"/>
+<path d="M 224.00 343.00 L 224.00 346.75" fill="none" stroke="#0072B2" stroke-width="1.4" stroke-linejoin="round"/>
+<polygon points="224.00,351.00 221.20,346.75 226.80,346.75" fill="#0072B2"/>
+</svg>

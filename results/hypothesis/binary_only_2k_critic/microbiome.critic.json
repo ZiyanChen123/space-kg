@@ -1,0 +1,35 @@
+[
+ {
+  "index": null,
+  "scores": {
+   "novelty": 1,
+   "relevance": 4,
+   "significance": 3,
+   "verifiability": 4
+  },
+  "overall": 12,
+  "already_published": false
+ },
+ {
+  "index": null,
+  "scores": {
+   "novelty": 3,
+   "relevance": 3,
+   "significance": 3,
+   "verifiability": 3
+  },
+  "overall": 12,
+  "already_published": false
+ },
+ {
+  "index": null,
+  "scores": {
+   "novelty": 3,
+   "relevance": 4,
+   "significance": 4,
+   "verifiability": 3
+  },
+  "overall": 14,
+  "already_published": false
+ }
+]

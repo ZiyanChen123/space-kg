@@ -1,0 +1,148 @@
+{
+ "table8": [
+  {
+   "label": "无检索（闭卷）",
+   "token": "—",
+   "wtl": "0/6/494",
+   "rate": 0.006,
+   "ci": [
+    0.002,
+    0.011
+   ],
+   "crit": {
+    "Comprehensiveness": 0.006,
+    "Diversity": 0.001,
+    "Empowerment": 0.012
+   },
+   "p": 3.910318545279494e-149
+  },
+  {
+   "label": "文本 RAG",
+   "token": "29,870",
+   "wtl": "331/158/11",
+   "rate": 0.82,
+   "ci": [
+    0.797,
+    0.843
+   ],
+   "crit": {
+    "Comprehensiveness": 0.82,
+    "Diversity": 0.8076152304609219,
+    "Empowerment": 0.813
+   },
+   "p": 3.68061127317164e-83
+  },
+  {
+   "label": "LightRAG 原图",
+   "token": "30,941",
+   "wtl": "185/206/109",
+   "rate": 0.576,
+   "ci": [
+    0.541,
+    0.61
+   ],
+   "crit": {
+    "Comprehensiveness": 0.575,
+    "Diversity": 0.587,
+    "Empowerment": 0.576
+   },
+   "p": 1.096984015817029e-05
+  },
+  {
+   "label": "HyperGraphRAG 原图",
+   "token": "34,140",
+   "wtl": "162/198/140",
+   "rate": 0.522,
+   "ci": [
+    0.487,
+    0.558
+   ],
+   "crit": {
+    "Comprehensiveness": 0.522,
+    "Diversity": 0.523,
+    "Empowerment": 0.526
+   },
+   "p": 0.22682940521543335
+  },
+  {
+   "label": "SpaceHyperKG",
+   "token": "25,423",
+   "wtl": "183/210/107",
+   "rate": 0.576,
+   "ci": [
+    0.545,
+    0.609
+   ],
+   "crit": {
+    "Comprehensiveness": 0.577,
+    "Diversity": 0.5821643286573146,
+    "Empowerment": 0.573
+   },
+   "p": 9.510386968303533e-06
+  }
+ ],
+ "table9": [
+  {
+   "crit": "Comprehensiveness",
+   "n": 1250,
+   "agreement": 0.804,
+   "kappa": 0.7528288486061565,
+   "ci": [
+    0.7259664582944952,
+    0.7801520905829603
+   ]
+  },
+  {
+   "crit": "Diversity",
+   "n": 1249,
+   "agreement": 0.8038430744595677,
+   "kappa": 0.7524736057049858,
+   "ci": [
+    0.7243033638240421,
+    0.7785550635114675
+   ]
+  },
+  {
+   "crit": "Empowerment",
+   "n": 1250,
+   "agreement": 0.7872,
+   "kappa": 0.7315617214280755,
+   "ci": [
+    0.7010829338283021,
+    0.7597984082910324
+   ]
+  },
+  {
+   "crit": "Overall Winner",
+   "n": 1250,
+   "agreement": 0.8024,
+   "kappa": 0.7508221859048081,
+   "ci": [
+    0.7215677094681558,
+    0.7775635197701544
+   ]
+  }
+ ],
+ "matrix": {
+  "NaiveGeneration|StandardRAG": 0.0,
+  "NaiveGeneration|LightRAG": 0.012,
+  "NaiveGeneration|HyperGraphRAG": 0.008,
+  "NaiveGeneration|SpaceHyperKG+HGRAG": 0.004,
+  "StandardRAG|NaiveGeneration": 1.0,
+  "StandardRAG|LightRAG": 0.768,
+  "StandardRAG|HyperGraphRAG": 0.768,
+  "StandardRAG|SpaceHyperKG+HGRAG": 0.744,
+  "LightRAG|NaiveGeneration": 0.988,
+  "LightRAG|StandardRAG": 0.232,
+  "LightRAG|HyperGraphRAG": 0.584,
+  "LightRAG|SpaceHyperKG+HGRAG": 0.5,
+  "HyperGraphRAG|NaiveGeneration": 0.992,
+  "HyperGraphRAG|StandardRAG": 0.232,
+  "HyperGraphRAG|LightRAG": 0.416,
+  "HyperGraphRAG|SpaceHyperKG+HGRAG": 0.448,
+  "SpaceHyperKG+HGRAG|NaiveGeneration": 0.996,
+  "SpaceHyperKG+HGRAG|StandardRAG": 0.256,
+  "SpaceHyperKG+HGRAG|LightRAG": 0.5,
+  "SpaceHyperKG+HGRAG|HyperGraphRAG": 0.552
+ }
+}

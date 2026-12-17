@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this code or the processed results, please cite the manuscript."
+title: "SpaceHyperKG: A Multi-Agent Knowledge Hypergraph Framework for Space Biology"
+authors:
+  - family-names: Chen
+    given-names: Ziyan
+    affiliation: "School of Biological Science and Medical Engineering, Southeast University, Nanjing, China"
+year: 2026
+version: "0.2.0"
+repository-code: "https://github.com/ZiyanChen123/space-kg"
+license: MIT
+keywords:
+  - space biology
+  - knowledge hypergraph
+  - multi-agent system
+  - large language models
+  - ontology anchoring
+  - hypothesis generation

@@ -1,0 +1,879 @@
+{
+  "ablation_P4_I1_C1": {
+    "entities": 2442,
+    "relations": 2675,
+    "hyperedges": 682,
+    "members": 3046,
+    "relation_categories": 148,
+    "hyperedge_mean_size": 4.466,
+    "hyperedge_max_size": 11,
+    "hyperedge_ternary_share": 0.2713,
+    "hyperedge_quaternary_share": 0.7287,
+    "entities_in_hyperedges": 503,
+    "entity_hyperedge_share": 0.206,
+    "only_hyperedge_pair_share": 0.9702,
+    "mapped_entities": 1573,
+    "mapping_rate": 0.6441,
+    "normalization_status": {
+      "mapped": 1573,
+      "unmapped": 869,
+      "skipped": 0,
+      "pending": 0,
+      "unknown": 0
+    },
+    "entity_quality": {
+      "judgement_mean": 0.9969287469287469,
+      "clarity_mean": 0.8849303849303849,
+      "rows": 2442,
+      "judgement_labeled": 2442,
+      "clarity_labeled": 2442,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 2442
+    },
+    "relation_quality": {
+      "judgement_mean": 0.9871028037383177,
+      "clarity_mean": 0.9504672897196261,
+      "rows": 2675,
+      "judgement_labeled": 2675,
+      "clarity_labeled": 2675,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 2675
+    },
+    "hyperedge_quality": {
+      "judgement_mean": 0.9956011730205279,
+      "clarity_mean": 0.9934017595307918,
+      "rows": 682,
+      "judgement_labeled": 682,
+      "clarity_labeled": 682,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 682
+    }
+  },
+  "ablation_P4_I1_C2": {
+    "entities": 4681,
+    "relations": 2675,
+    "hyperedges": 682,
+    "members": 3046,
+    "relation_categories": 148,
+    "hyperedge_mean_size": 4.466,
+    "hyperedge_max_size": 11,
+    "hyperedge_ternary_share": 0.2713,
+    "hyperedge_quaternary_share": 0.7287,
+    "entities_in_hyperedges": 517,
+    "entity_hyperedge_share": 0.1104,
+    "only_hyperedge_pair_share": 0.9702,
+    "mapped_entities": 2891,
+    "mapping_rate": 0.6176,
+    "normalization_status": {
+      "mapped": 2891,
+      "unmapped": 1790,
+      "skipped": 0,
+      "pending": 0,
+      "unknown": 0
+    },
+    "entity_quality": {
+      "judgement_mean": 0.9928434095278786,
+      "clarity_mean": 0.8901944029053621,
+      "rows": 4681,
+      "judgement_labeled": 4681,
+      "clarity_labeled": 4681,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 4681
+    },
+    "relation_quality": {
+      "judgement_mean": 0.9871028037383177,
+      "clarity_mean": 0.9504672897196261,
+      "rows": 2675,
+      "judgement_labeled": 2675,
+      "clarity_labeled": 2675,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 2675
+    },
+    "hyperedge_quality": {
+      "judgement_mean": 0.9956011730205279,
+      "clarity_mean": 0.9934017595307918,
+      "rows": 682,
+      "judgement_labeled": 682,
+      "clarity_labeled": 682,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 682
+    },
+    "papers": 93,
+    "resolve_seconds": 962.3,
+    "dedup": {
+      "mode": "bucket",
+      "entity_merged_members": 3527,
+      "relation_merged_members": 102,
+      "hyperedge_merged_members": 0,
+      "merge_log": 1809,
+      "candidates": {
+        "rejected": 6460,
+        "merged": 798
+      },
+      "by_kind": {
+        "entity": {
+          "mode": "bucket",
+          "records": 5117,
+          "buckets_with_candidates": 2564,
+          "candidate_pairs": 7258,
+          "judged": 7258,
+          "rounds": 2564,
+          "round_size": 20,
+          "A": 759,
+          "B": 0,
+          "C": 39,
+          "D": 6460,
+          "cache_hits": 0,
+          "errors": 18,
+          "ontology_merges": 278,
+          "merged": 714,
+          "llm_merged": 436,
+          "rejected": 6460,
+          "embedding_model": "bge-m3",
+          "max_pool": 471,
+          "ontology_conflict_skipped": 234646,
+          "semi_evidence_rejected": 304840,
+          "semi_evidence_admitted": 6711,
+          "buckets_without_candidates": 2553,
+          "cross_type_pairs": 2675,
+          "truncated_buckets": 25,
+          "related_penalised": 2
+        },
+        "relation": {
+          "mode": "bucket",
+          "applies_to": "entity",
+          "kind": "relation",
+          "candidates": 0
+        },
+        "hyperedge": {
+          "mode": "bucket",
+          "applies_to": "entity",
+          "kind": "hyperedge",
+          "candidates": 0
+        }
+      }
+    },
+    "conflict": {},
+    "normalization_run": {
+      "mode": "live",
+      "cache_hits": 8041,
+      "pending": 167,
+      "decision_failures": 0,
+      "decision_attempted": 0,
+      "search_errors": 0,
+      "search_misses": 0,
+      "tokens": {
+        "prompt": 0,
+        "completion": 0,
+        "total": 0,
+        "calls": 0
+      },
+      "live_targets": 167
+    }
+  },
+  "ablation_P4_I1_C3": {
+    "entities": 4772,
+    "relations": 2686,
+    "hyperedges": 682,
+    "members": 3046,
+    "relation_categories": 148,
+    "hyperedge_mean_size": 4.466,
+    "hyperedge_max_size": 11,
+    "hyperedge_ternary_share": 0.2713,
+    "hyperedge_quaternary_share": 0.7287,
+    "entities_in_hyperedges": 522,
+    "entity_hyperedge_share": 0.1094,
+    "only_hyperedge_pair_share": 0.9708,
+    "mapped_entities": 0,
+    "mapping_rate": null,
+    "normalization_status": {
+      "mapped": 0,
+      "unmapped": 0,
+      "skipped": 0,
+      "pending": 0,
+      "unknown": 4772
+    },
+    "entity_quality": {
+      "judgement_mean": 0.9926655490360435,
+      "clarity_mean": 0.8891450125733446,
+      "rows": 4772,
+      "judgement_labeled": 4772,
+      "clarity_labeled": 4772,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 4772
+    },
+    "relation_quality": {
+      "judgement_mean": 0.986969471332837,
+      "clarity_mean": 0.9506701414743113,
+      "rows": 2686,
+      "judgement_labeled": 2686,
+      "clarity_labeled": 2686,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 2686
+    },
+    "hyperedge_quality": {
+      "judgement_mean": 0.9956011730205279,
+      "clarity_mean": 0.9934017595307918,
+      "rows": 682,
+      "judgement_labeled": 682,
+      "clarity_labeled": 682,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 682
+    },
+    "papers": 93,
+    "resolve_seconds": 1280.4,
+    "dedup": {
+      "mode": "bucket",
+      "entity_merged_members": 3436,
+      "relation_merged_members": 91,
+      "hyperedge_merged_members": 0,
+      "merge_log": 1706,
+      "candidates": {
+        "rejected": 11055,
+        "merged": 1199
+      },
+      "by_kind": {
+        "entity": {
+          "mode": "bucket",
+          "records": 5395,
+          "buckets_with_candidates": 3583,
+          "candidate_pairs": 12254,
+          "judged": 12254,
+          "rounds": 3583,
+          "round_size": 20,
+          "A": 1085,
+          "B": 3,
+          "C": 111,
+          "D": 11055,
+          "cache_hits": 1670,
+          "errors": 11,
+          "ontology_merges": 0,
+          "merged": 623,
+          "llm_merged": 623,
+          "rejected": 11055,
+          "embedding_model": "bge-m3",
+          "max_pool": 450,
+          "semi_evidence_rejected": 450775,
+          "semi_evidence_admitted": 11998,
+          "buckets_without_candidates": 1812,
+          "cross_type_pairs": 894,
+          "related_penalised": 10,
+          "truncated_buckets": 54
+        },
+        "relation": {
+          "mode": "bucket",
+          "applies_to": "entity",
+          "kind": "relation",
+          "candidates": 0
+        },
+        "hyperedge": {
+          "mode": "bucket",
+          "applies_to": "entity",
+          "kind": "hyperedge",
+          "candidates": 0
+        }
+      }
+    },
+    "conflict": {},
+    "normalization_run": {
+      "mode": "disabled"
+    }
+  },
+  "full_P4_I1": {
+    "entities": 51255,
+    "relations": 52770,
+    "hyperedges": 14734,
+    "members": 65493,
+    "relation_categories": 1023,
+    "hyperedge_mean_size": 4.445,
+    "hyperedge_max_size": 17,
+    "hyperedge_ternary_share": 0.2878,
+    "hyperedge_quaternary_share": 0.7122,
+    "entities_in_hyperedges": 5468,
+    "entity_hyperedge_share": 0.1067,
+    "only_hyperedge_pair_share": 0.9706,
+    "mapped_entities": 24619,
+    "mapping_rate": 0.4803,
+    "normalization_status": {
+      "mapped": 24619,
+      "unmapped": 26636,
+      "skipped": 0,
+      "pending": 0,
+      "unknown": 0
+    },
+    "entity_quality": {
+      "judgement_mean": 0.9932102860264564,
+      "clarity_mean": 0.8951691575291685,
+      "rows": 51255,
+      "judgement_labeled": 51254,
+      "clarity_labeled": 51254,
+      "judgement_unlabeled": 1,
+      "clarity_unlabeled": 1,
+      "rating_sample_rows": 51254
+    },
+    "relation_quality": {
+      "judgement_mean": 0.9905152646440145,
+      "clarity_mean": 0.9418882298319089,
+      "rows": 52770,
+      "judgement_labeled": 52769,
+      "clarity_labeled": 52769,
+      "judgement_unlabeled": 1,
+      "clarity_unlabeled": 1,
+      "rating_sample_rows": 52769
+    },
+    "hyperedge_quality": {
+      "judgement_mean": 0.9925003393511606,
+      "clarity_mean": 0.9949436677073435,
+      "rows": 14734,
+      "judgement_labeled": 14734,
+      "clarity_labeled": 14734,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 14734
+    },
+    "papers": 1835,
+    "resolve_seconds": 49715.9,
+    "dedup": {
+      "mode": "bucket",
+      "entity_merged_members": 126752,
+      "relation_merged_members": 8137,
+      "hyperedge_merged_members": 0,
+      "merge_log": 40504,
+      "candidates": {
+        "rejected": 441320,
+        "merged": 20180
+      },
+      "by_kind": {
+        "entity": {
+          "mode": "bucket",
+          "records": 61256,
+          "buckets_with_candidates": 49452,
+          "candidate_pairs": 461500,
+          "judged": 461500,
+          "rounds": 49452,
+          "round_size": 20,
+          "A": 17787,
+          "B": 20,
+          "C": 2373,
+          "D": 441320,
+          "cache_hits": 78,
+          "errors": 499,
+          "ontology_merges": 7907,
+          "merged": 17908,
+          "llm_merged": 10001,
+          "rejected": 441320,
+          "embedding_model": "bge-m3",
+          "cross_type_pairs": 42492,
+          "max_pool": 7676,
+          "semi_evidence_rejected": 34981356,
+          "ontology_conflict_skipped": 10940358,
+          "semi_evidence_admitted": 924777,
+          "oversized_weak_keys": 126619,
+          "truncated_buckets": 12147,
+          "related_penalised": 62,
+          "buckets_without_candidates": 11804,
+          "strong_truncated": 62
+        },
+        "relation": {
+          "mode": "bucket",
+          "applies_to": "entity",
+          "kind": "relation",
+          "candidates": 0
+        },
+        "hyperedge": {
+          "mode": "bucket",
+          "applies_to": "entity",
+          "kind": "hyperedge",
+          "candidates": 0
+        }
+      }
+    },
+    "conflict": {},
+    "normalization_run": {
+      "mode": "live",
+      "cache_hits": 18037,
+      "pending": 159970,
+      "decision_failures": 0,
+      "decision_attempted": 156317,
+      "search_errors": 0,
+      "search_misses": 0,
+      "tokens": {
+        "prompt": 142255605,
+        "completion": 7942027,
+        "total": 150197632,
+        "calls": 156317
+      },
+      "live_targets": 159970
+    }
+  },
+  "full_P4_I1_pruned": {
+    "entities": 27487,
+    "relations": 52770,
+    "hyperedges": 14734,
+    "members": 65493,
+    "relation_categories": 1023,
+    "hyperedge_mean_size": 4.445,
+    "hyperedge_max_size": 17,
+    "hyperedge_ternary_share": 0.2878,
+    "hyperedge_quaternary_share": 0.7122,
+    "entities_in_hyperedges": 5117,
+    "entity_hyperedge_share": 0.1862,
+    "only_hyperedge_pair_share": 0.9706,
+    "mapped_entities": 14316,
+    "mapping_rate": 0.5208,
+    "normalization_status": {
+      "mapped": 14316,
+      "unmapped": 13171,
+      "skipped": 0,
+      "pending": 0,
+      "unknown": 0
+    },
+    "entity_quality": {
+      "judgement_mean": 0.9959979625991414,
+      "clarity_mean": 0.8917630793858692,
+      "rows": 27487,
+      "judgement_labeled": 27486,
+      "clarity_labeled": 27486,
+      "judgement_unlabeled": 1,
+      "clarity_unlabeled": 1,
+      "rating_sample_rows": 27486
+    },
+    "relation_quality": {
+      "judgement_mean": 0.9905152646440145,
+      "clarity_mean": 0.9418882298319089,
+      "rows": 52770,
+      "judgement_labeled": 52769,
+      "clarity_labeled": 52769,
+      "judgement_unlabeled": 1,
+      "clarity_unlabeled": 1,
+      "rating_sample_rows": 52769
+    },
+    "hyperedge_quality": {
+      "judgement_mean": 0.9925003393511606,
+      "clarity_mean": 0.9949436677073435,
+      "rows": 14734,
+      "judgement_labeled": 14734,
+      "clarity_labeled": 14734,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 14734
+    }
+  },
+  "P4_I1_30_bucket": {
+    "entities": 1770,
+    "relations": 990,
+    "hyperedges": 247,
+    "members": 1158,
+    "relation_categories": 71,
+    "hyperedge_mean_size": 4.688,
+    "hyperedge_max_size": 11,
+    "hyperedge_ternary_share": 0.2551,
+    "hyperedge_quaternary_share": 0.7449,
+    "entities_in_hyperedges": 216,
+    "entity_hyperedge_share": 0.122,
+    "only_hyperedge_pair_share": 0.96,
+    "mapped_entities": 1141,
+    "mapping_rate": 0.6446,
+    "normalization_status": {
+      "mapped": 1141,
+      "unmapped": 629,
+      "skipped": 0,
+      "pending": 0,
+      "unknown": 0
+    },
+    "entity_quality": {
+      "judgement_mean": 0.9943502824858758,
+      "clarity_mean": 0.8923728813559322,
+      "rows": 1770,
+      "judgement_labeled": 1770,
+      "clarity_labeled": 1770,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 1770
+    },
+    "relation_quality": {
+      "judgement_mean": 0.9772727272727273,
+      "clarity_mean": 0.9601010101010101,
+      "rows": 990,
+      "judgement_labeled": 990,
+      "clarity_labeled": 990,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 990
+    },
+    "hyperedge_quality": {
+      "judgement_mean": 0.9919028340080972,
+      "clarity_mean": 0.9959514170040485,
+      "rows": 247,
+      "judgement_labeled": 247,
+      "clarity_labeled": 247,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 247
+    },
+    "papers": 28,
+    "resolve_seconds": 2544.2,
+    "dedup": {
+      "mode": "bucket",
+      "entity_merged_members": 932,
+      "relation_merged_members": 34,
+      "hyperedge_merged_members": 0,
+      "merge_log": 576,
+      "candidates": {
+        "merged": 259,
+        "rejected": 1185
+      },
+      "by_kind": {
+        "entity": {
+          "mode": "bucket",
+          "records": 1926,
+          "buckets_with_candidates": 770,
+          "candidate_pairs": 1444,
+          "judged": 1444,
+          "rounds": 770,
+          "round_size": 20,
+          "A": 122,
+          "B": 1,
+          "C": 136,
+          "D": 1185,
+          "cache_hits": 0,
+          "errors": 14,
+          "ontology_merges": 105,
+          "merged": 261,
+          "llm_merged": 156,
+          "rejected": 1185,
+          "embedding_model": "BAAI/bge-m3",
+          "max_pool": 175,
+          "ontology_conflict_skipped": 39437,
+          "semi_evidence_rejected": 40001,
+          "semi_evidence_admitted": 1232,
+          "buckets_without_candidates": 1156,
+          "cross_type_pairs": 741
+        },
+        "relation": {
+          "mode": "bucket",
+          "applies_to": "entity",
+          "kind": "relation",
+          "candidates": 0
+        },
+        "hyperedge": {
+          "mode": "bucket",
+          "applies_to": "entity",
+          "kind": "hyperedge",
+          "candidates": 0
+        }
+      }
+    },
+    "conflict": {},
+    "normalization_run": {
+      "mode": "live",
+      "cache_hits": 0,
+      "pending": 2702,
+      "decision_failures": 0,
+      "decision_attempted": 2642,
+      "search_errors": 0,
+      "search_misses": 0,
+      "tokens": {
+        "prompt": 2268341,
+        "completion": 123796,
+        "total": 2392137,
+        "calls": 2642
+      },
+      "live_targets": 2702
+    }
+  },
+  "P4_I1_30_bucket_pruned": {
+    "entities": 949,
+    "relations": 989,
+    "hyperedges": 247,
+    "members": 1158,
+    "relation_categories": 71,
+    "hyperedge_mean_size": 4.688,
+    "hyperedge_max_size": 11,
+    "hyperedge_ternary_share": 0.2551,
+    "hyperedge_quaternary_share": 0.7449,
+    "entities_in_hyperedges": 215,
+    "entity_hyperedge_share": 0.2266,
+    "only_hyperedge_pair_share": 0.962,
+    "mapped_entities": 618,
+    "mapping_rate": 0.6512,
+    "normalization_status": {
+      "mapped": 618,
+      "unmapped": 331,
+      "skipped": 0,
+      "pending": 0,
+      "unknown": 0
+    },
+    "entity_quality": {
+      "judgement_mean": 0.9957850368809273,
+      "clarity_mean": 0.8825079030558483,
+      "rows": 949,
+      "judgement_labeled": 949,
+      "clarity_labeled": 949,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 949
+    },
+    "relation_quality": {
+      "judgement_mean": 0.9772497472194136,
+      "clarity_mean": 0.9600606673407482,
+      "rows": 989,
+      "judgement_labeled": 989,
+      "clarity_labeled": 989,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 989
+    },
+    "hyperedge_quality": {
+      "judgement_mean": 0.9919028340080972,
+      "clarity_mean": 0.9959514170040485,
+      "rows": 247,
+      "judgement_labeled": 247,
+      "clarity_labeled": 247,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 247
+    }
+  },
+  "P4_I1_30_bucket_refactored": {
+    "entities": 1771,
+    "relations": 989,
+    "hyperedges": 247,
+    "members": 1158,
+    "relation_categories": 71,
+    "hyperedge_mean_size": 4.688,
+    "hyperedge_max_size": 11,
+    "hyperedge_ternary_share": 0.2551,
+    "hyperedge_quaternary_share": 0.7449,
+    "entities_in_hyperedges": 217,
+    "entity_hyperedge_share": 0.1225,
+    "only_hyperedge_pair_share": 0.962,
+    "mapped_entities": 1141,
+    "mapping_rate": 0.6443,
+    "normalization_status": {
+      "mapped": 1141,
+      "unmapped": 630,
+      "skipped": 0,
+      "pending": 0,
+      "unknown": 0
+    },
+    "entity_quality": {
+      "judgement_mean": 0.9946357989836251,
+      "clarity_mean": 0.8924336533032186,
+      "rows": 1771,
+      "judgement_labeled": 1771,
+      "clarity_labeled": 1771,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 1771
+    },
+    "relation_quality": {
+      "judgement_mean": 0.9772497472194136,
+      "clarity_mean": 0.9600606673407482,
+      "rows": 989,
+      "judgement_labeled": 989,
+      "clarity_labeled": 989,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 989
+    },
+    "hyperedge_quality": {
+      "judgement_mean": 0.9919028340080972,
+      "clarity_mean": 0.9959514170040485,
+      "rows": 247,
+      "judgement_labeled": 247,
+      "clarity_labeled": 247,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 247
+    },
+    "papers": 28,
+    "resolve_seconds": 712.8,
+    "dedup": {
+      "mode": "bucket",
+      "entity_merged_members": 931,
+      "relation_merged_members": 35,
+      "hyperedge_merged_members": 0,
+      "merge_log": 576,
+      "candidates": {
+        "merged": 268,
+        "rejected": 1176
+      },
+      "by_kind": {
+        "entity": {
+          "mode": "bucket",
+          "records": 1926,
+          "buckets_with_candidates": 770,
+          "candidate_pairs": 1444,
+          "judged": 1444,
+          "rounds": 770,
+          "round_size": 20,
+          "A": 82,
+          "B": 0,
+          "C": 186,
+          "D": 1176,
+          "cache_hits": 25,
+          "errors": 9,
+          "ontology_merges": 105,
+          "merged": 260,
+          "llm_merged": 155,
+          "rejected": 1176,
+          "embedding_model": "BAAI/bge-m3",
+          "max_pool": 175,
+          "ontology_conflict_skipped": 39437,
+          "semi_evidence_rejected": 40001,
+          "semi_evidence_admitted": 1232,
+          "buckets_without_candidates": 1156,
+          "cross_type_pairs": 741
+        },
+        "relation": {
+          "mode": "bucket",
+          "applies_to": "entity",
+          "kind": "relation",
+          "candidates": 0
+        },
+        "hyperedge": {
+          "mode": "bucket",
+          "applies_to": "entity",
+          "kind": "hyperedge",
+          "candidates": 0
+        }
+      }
+    },
+    "conflict": {},
+    "normalization_run": {
+      "mode": "auto",
+      "cache_hits": 2702,
+      "pending": 0
+    }
+  },
+  "P4_I1_30test_dedup_only": {
+    "entities": 2031,
+    "relations": 1012,
+    "hyperedges": 247,
+    "members": 1158,
+    "relation_categories": 71,
+    "hyperedge_mean_size": 4.688,
+    "hyperedge_max_size": 11,
+    "hyperedge_ternary_share": 0.2551,
+    "hyperedge_quaternary_share": 0.7449,
+    "entities_in_hyperedges": 245,
+    "entity_hyperedge_share": 0.1206,
+    "only_hyperedge_pair_share": 0.9625,
+    "mapped_entities": 0,
+    "mapping_rate": null,
+    "normalization_status": {
+      "mapped": 0,
+      "unmapped": 0,
+      "skipped": 0,
+      "pending": 0,
+      "unknown": 2031
+    },
+    "entity_quality": {
+      "judgement_mean": 0.9928606597735106,
+      "clarity_mean": 0.8924175283111767,
+      "rows": 2031,
+      "judgement_labeled": 2031,
+      "clarity_labeled": 2031,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 2031
+    },
+    "relation_quality": {
+      "judgement_mean": 0.9772727272727273,
+      "clarity_mean": 0.9609683794466403,
+      "rows": 1012,
+      "judgement_labeled": 1012,
+      "clarity_labeled": 1012,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 1012
+    },
+    "hyperedge_quality": {
+      "judgement_mean": 0.9919028340080972,
+      "clarity_mean": 0.9959514170040485,
+      "rows": 247,
+      "judgement_labeled": 247,
+      "clarity_labeled": 247,
+      "judgement_unlabeled": 0,
+      "clarity_unlabeled": 0,
+      "rating_sample_rows": 247
+    },
+    "papers": 28,
+    "resolve_seconds": 7.1,
+    "dedup": {
+      "mode": "off",
+      "entity_merged_members": 671,
+      "relation_merged_members": 12,
+      "hyperedge_merged_members": 0,
+      "merge_log": 299,
+      "candidates": {},
+      "by_kind": {
+        "entity": {
+          "mode": "off",
+          "archived": true,
+          "rounds": 0,
+          "candidates": 0,
+          "tier1_merges": 0,
+          "llm_groups": 0,
+          "llm_batches": 0,
+          "llm_applied": 0,
+          "llm_errors": 0,
+          "llm_budget_skipped": 0,
+          "split_groups": 0,
+          "embedding": {
+            "model": ""
+          },
+          "blocking": {}
+        },
+        "relation": {
+          "mode": "off",
+          "archived": true,
+          "rounds": 0,
+          "candidates": 0,
+          "tier1_merges": 0,
+          "llm_groups": 0,
+          "llm_batches": 0,
+          "llm_applied": 0,
+          "llm_errors": 0,
+          "llm_budget_skipped": 0,
+          "split_groups": 0,
+          "embedding": {
+            "model": ""
+          },
+          "blocking": {}
+        },
+        "hyperedge": {
+          "mode": "off",
+          "archived": true,
+          "rounds": 0,
+          "candidates": 0,
+          "tier1_merges": 0,
+          "llm_groups": 0,
+          "llm_batches": 0,
+          "llm_applied": 0,
+          "llm_errors": 0,
+          "llm_budget_skipped": 0,
+          "split_groups": 0,
+          "embedding": {
+            "model": ""
+          },
+          "blocking": {}
+        }
+      }
+    },
+    "conflict": {},
+    "normalization_run": {
+      "mode": "disabled"
+    }
+  }
+}

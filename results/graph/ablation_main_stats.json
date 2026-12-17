@@ -1,0 +1,63 @@
+{
+  "stem": "ablation_P4_I1_C2",
+  "entities": 4681,
+  "relations": 2675,
+  "hyperedges": 682,
+  "papers": 93,
+  "entities_raw": 8208,
+  "relations_raw": 2777,
+  "hyperedges_raw": 682,
+  "mapped": 2891,
+  "unmapped": 1790,
+  "dedup_A": 759,
+  "dedup_B": 0,
+  "dedup_C": 39,
+  "dedup_D": 6460,
+  "dedup_merged": 714,
+  "dedup_llm_merged": 436,
+  "dedup_ontology_merges": 278,
+  "dedup_errors": 18,
+  "dedup_truncated_buckets": 25,
+  "entities_active": 4681,
+  "mapped_by_field": 2974,
+  "relations_active": 2675,
+  "rel_classes": 148,
+  "rel_top5": [
+    [
+      "increases",
+      413
+    ],
+    [
+      "decreases",
+      413
+    ],
+    [
+      "associated_with",
+      345
+    ],
+    [
+      "causes",
+      318
+    ],
+    [
+      "regulates",
+      188
+    ]
+  ],
+  "hyperedges_active": 682,
+  "he_avg": 4.4662756598240465,
+  "he_max": 11,
+  "he3": 185,
+  "he4p": 497,
+  "he3_pct": 27.126099706744867,
+  "he4p_pct": 72.87390029325513,
+  "zero_cover_he": 81,
+  "zero_cover_pct": 11.87683284457478,
+  "slots": 3046,
+  "part_ents": 1644,
+  "part_pct": 35.120700704977565,
+  "he_pairs": 5278,
+  "he_pairs_missing": 3972,
+  "he_pairs_missing_pct": 75.25577870405456,
+  "merge_groups": 1220
+}

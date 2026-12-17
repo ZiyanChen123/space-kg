@@ -1,0 +1,674 @@
+{
+  "graph": "data/graph/resolved/full_main_pruned.resolved",
+  "n_nodes": 19351,
+  "n_hyperedges": 14739,
+  "avg_edge_size": 4.4457561571341335,
+  "max_edge_size": 17,
+  "avg_node_degree": 3.386181592682549,
+  "max_node_degree": 2651,
+  "median_node_degree": 1.0,
+  "p90_node_degree": 5.0,
+  "n_exact_duplicate_hyperedges": 97,
+  "pairs_overlap_ge1": 101914,
+  "pairs_overlap_ge2": 12118,
+  "pairs_overlap_ge3": 4623,
+  "gini_degree": 0.6315539791207121,
+  "powerlaw": {
+    "fit_slope": -1.377829022804933,
+    "fit_intercept": 3.0820888951065193,
+    "r2_loglog": 0.7846099797697665,
+    "n_points": 117,
+    "min_degree_used": 2
+  },
+  "hub_subgraph": {
+    "edge_min_cooccurrence": 2,
+    "n_nodes": 30,
+    "n_edges": 225,
+    "density": 0.5172413793103449,
+    "avg_clustering": 0.7186203840117091
+  },
+  "hub_subgraph_by_min_cooccurrence": {
+    "1": {
+      "n_edges": 300,
+      "density": 0.6896551724137931,
+      "avg_clustering": 0.7952570783718368
+    },
+    "2": {
+      "n_edges": 225,
+      "density": 0.5172413793103449,
+      "avg_clustering": 0.7186203840117091
+    },
+    "5": {
+      "n_edges": 122,
+      "density": 0.28045977011494255,
+      "avg_clustering": 0.6469705197336777
+    },
+    "10": {
+      "n_edges": 67,
+      "density": 0.15402298850574714,
+      "avg_clustering": 0.6301858635191968
+    }
+  },
+  "hubs_top20": [
+    {
+      "rank": 1,
+      "concept": "Space microgravity",
+      "degree": 2651,
+      "pct_of_edges": 17.986,
+      "unique_neighbors": 4428,
+      "neighbor_density": 0.003289,
+      "top_cooccurring": [
+        [
+          "radiation",
+          147
+        ],
+        [
+          "apoptosis",
+          106
+        ],
+        [
+          "Bone Loss",
+          73
+        ]
+      ]
+    },
+    {
+      "rank": 2,
+      "concept": "s-μg",
+      "degree": 1199,
+      "pct_of_edges": 8.135,
+      "unique_neighbors": 2375,
+      "neighbor_density": 0.006599,
+      "top_cooccurring": [
+        [
+          "apoptosis",
+          66
+        ],
+        [
+          "reactive oxygen species",
+          38
+        ],
+        [
+          "mouse",
+          30
+        ]
+      ]
+    },
+    {
+      "rank": 3,
+      "concept": "spaceflight (μ-g vs. A1-g)",
+      "degree": 512,
+      "pct_of_edges": 3.474,
+      "unique_neighbors": 1312,
+      "neighbor_density": 0.010464,
+      "top_cooccurring": [
+        [
+          "mouse",
+          29
+        ],
+        [
+          "Space microgravity",
+          19
+        ],
+        [
+          "Bone Loss",
+          14
+        ]
+      ]
+    },
+    {
+      "rank": 4,
+      "concept": "apoptosis",
+      "degree": 468,
+      "pct_of_edges": 3.175,
+      "unique_neighbors": 957,
+      "neighbor_density": 0.020151,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          106
+        ],
+        [
+          "s-μg",
+          66
+        ],
+        [
+          "Proliferation",
+          28
+        ]
+      ]
+    },
+    {
+      "rank": 5,
+      "concept": "mouse",
+      "degree": 466,
+      "pct_of_edges": 3.162,
+      "unique_neighbors": 1072,
+      "neighbor_density": 0.014694,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          60
+        ],
+        [
+          "hindlimb unloading (HU) model",
+          30
+        ],
+        [
+          "s-μg",
+          30
+        ]
+      ]
+    },
+    {
+      "rank": 6,
+      "concept": "reactive oxygen species",
+      "degree": 372,
+      "pct_of_edges": 2.524,
+      "unique_neighbors": 749,
+      "neighbor_density": 0.023207,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          55
+        ],
+        [
+          "s-μg",
+          38
+        ],
+        [
+          "oxidative stress",
+          27
+        ]
+      ]
+    },
+    {
+      "rank": 7,
+      "concept": "Earth-based hypergravity exposure",
+      "degree": 286,
+      "pct_of_edges": 1.94,
+      "unique_neighbors": 646,
+      "neighbor_density": 0.019493,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          42
+        ],
+        [
+          "mouse",
+          21
+        ],
+        [
+          "s-μg",
+          13
+        ]
+      ]
+    },
+    {
+      "rank": 8,
+      "concept": "radiation",
+      "degree": 280,
+      "pct_of_edges": 1.9,
+      "unique_neighbors": 599,
+      "neighbor_density": 0.025064,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          147
+        ],
+        [
+          "isolation",
+          18
+        ],
+        [
+          "oxidative stress",
+          16
+        ]
+      ]
+    },
+    {
+      "rank": 9,
+      "concept": "oxidative stress",
+      "degree": 260,
+      "pct_of_edges": 1.764,
+      "unique_neighbors": 698,
+      "neighbor_density": 0.023067,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          45
+        ],
+        [
+          "reactive oxygen species",
+          27
+        ],
+        [
+          "inflammation",
+          26
+        ]
+      ]
+    },
+    {
+      "rank": 10,
+      "concept": "humans'",
+      "degree": 257,
+      "pct_of_edges": 1.744,
+      "unique_neighbors": 721,
+      "neighbor_density": 0.023983,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          72
+        ],
+        [
+          "s-μg",
+          23
+        ],
+        [
+          "spaceflight (μ-g vs. A1-g)",
+          13
+        ]
+      ]
+    },
+    {
+      "rank": 11,
+      "concept": "Bone Loss",
+      "degree": 221,
+      "pct_of_edges": 1.499,
+      "unique_neighbors": 415,
+      "neighbor_density": 0.041988,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          73
+        ],
+        [
+          "muscle atrophy",
+          27
+        ],
+        [
+          "mouse",
+          24
+        ]
+      ]
+    },
+    {
+      "rank": 12,
+      "concept": "HDBR",
+      "degree": 213,
+      "pct_of_edges": 1.445,
+      "unique_neighbors": 533,
+      "neighbor_density": 0.018346,
+      "top_cooccurring": [
+        [
+          "headward fluid shift",
+          15
+        ],
+        [
+          "Space microgravity",
+          14
+        ],
+        [
+          "CO2",
+          12
+        ]
+      ]
+    },
+    {
+      "rank": 13,
+      "concept": "osteoblasts",
+      "degree": 183,
+      "pct_of_edges": 1.242,
+      "unique_neighbors": 342,
+      "neighbor_density": 0.047538,
+      "top_cooccurring": [
+        [
+          "osteoclasts",
+          61
+        ],
+        [
+          "Space microgravity",
+          42
+        ],
+        [
+          "osteocytes",
+          32
+        ]
+      ]
+    },
+    {
+      "rank": 14,
+      "concept": "T cells",
+      "degree": 162,
+      "pct_of_edges": 1.099,
+      "unique_neighbors": 316,
+      "neighbor_density": 0.054008,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          41
+        ],
+        [
+          "IL-2",
+          16
+        ],
+        [
+          "IFN-c",
+          14
+        ]
+      ]
+    },
+    {
+      "rank": 15,
+      "concept": "visual impairment and intracranial pressure syndrome",
+      "degree": 154,
+      "pct_of_edges": 1.045,
+      "unique_neighbors": 254,
+      "neighbor_density": 0.043354,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          45
+        ],
+        [
+          "optic disc edema",
+          40
+        ],
+        [
+          "ICP",
+          23
+        ]
+      ]
+    },
+    {
+      "rank": 16,
+      "concept": "Hindlimb suspension (HLS) rats",
+      "degree": 152,
+      "pct_of_edges": 1.031,
+      "unique_neighbors": 441,
+      "neighbor_density": 0.028747,
+      "top_cooccurring": [
+        [
+          "s-μg",
+          15
+        ],
+        [
+          "Space microgravity",
+          12
+        ],
+        [
+          "mouse",
+          9
+        ]
+      ]
+    },
+    {
+      "rank": 17,
+      "concept": "weightlessness",
+      "degree": 144,
+      "pct_of_edges": 0.977,
+      "unique_neighbors": 390,
+      "neighbor_density": 0.033248,
+      "top_cooccurring": [
+        [
+          "vestibular network",
+          5
+        ],
+        [
+          "radiation",
+          5
+        ],
+        [
+          "apoptosis",
+          5
+        ]
+      ]
+    },
+    {
+      "rank": 18,
+      "concept": "Proliferation",
+      "degree": 141,
+      "pct_of_edges": 0.957,
+      "unique_neighbors": 380,
+      "neighbor_density": 0.042758,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          43
+        ],
+        [
+          "apoptosis",
+          28
+        ],
+        [
+          "s-μg",
+          26
+        ]
+      ]
+    },
+    {
+      "rank": 19,
+      "concept": "muscle atrophy",
+      "degree": 140,
+      "pct_of_edges": 0.95,
+      "unique_neighbors": 355,
+      "neighbor_density": 0.040121,
+      "top_cooccurring": [
+        [
+          "Space microgravity",
+          67
+        ],
+        [
+          "Bone Loss",
+          27
+        ],
+        [
+          "bone density loss",
+          12
+        ]
+      ]
+    },
+    {
+      "rank": 20,
+      "concept": "inflammation",
+      "degree": 139,
+      "pct_of_edges": 0.943,
+      "unique_neighbors": 400,
+      "neighbor_density": 0.04188,
+      "top_cooccurring": [
+        [
+          "oxidative stress",
+          26
+        ],
+        [
+          "Space microgravity",
+          18
+        ],
+        [
+          "apoptosis",
+          12
+        ]
+      ]
+    }
+  ],
+  "hub_integration_top10": [
+    {
+      "concept": "Space microgravity",
+      "score": 1144
+    },
+    {
+      "concept": "s-μg",
+      "score": 375
+    },
+    {
+      "concept": "apoptosis",
+      "score": 329
+    },
+    {
+      "concept": "mouse",
+      "score": 297
+    },
+    {
+      "concept": "radiation",
+      "score": 276
+    },
+    {
+      "concept": "reactive oxygen species",
+      "score": 243
+    },
+    {
+      "concept": "oxidative stress",
+      "score": 206
+    },
+    {
+      "concept": "humans'",
+      "score": 196
+    },
+    {
+      "concept": "spaceflight (μ-g vs. A1-g)",
+      "score": 176
+    },
+    {
+      "concept": "Earth-based hypergravity exposure",
+      "score": 117
+    }
+  ],
+  "rich_club": [
+    {
+      "threshold": 5,
+      "n_nodes": 2279,
+      "n_edges": 32496,
+      "coef": 0.012518775659425814
+    },
+    {
+      "threshold": 10,
+      "n_nodes": 1024,
+      "n_edges": 18735,
+      "coef": 0.03576910740469208
+    },
+    {
+      "threshold": 20,
+      "n_nodes": 448,
+      "n_edges": 9365,
+      "coef": 0.09353028124001278
+    },
+    {
+      "threshold": 50,
+      "n_nodes": 122,
+      "n_edges": 2079,
+      "coef": 0.2816691505216095
+    }
+  ],
+  "s_components": {
+    "1": {
+      "n_components": 179,
+      "largest": 14555,
+      "top10": [
+        14555,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        1,
+        1,
+        1
+      ],
+      "n_edges_linked_pairs": 14560
+    },
+    "2": {
+      "n_components": 4336,
+      "largest": 9847,
+      "top10": [
+        9847,
+        10,
+        8,
+        8,
+        7,
+        7,
+        7,
+        7,
+        7,
+        6
+      ],
+      "n_edges_linked_pairs": 10403
+    },
+    "3": {
+      "n_components": 11399,
+      "largest": 1817,
+      "top10": [
+        1817,
+        38,
+        36,
+        33,
+        26,
+        20,
+        16,
+        14,
+        13,
+        13
+      ],
+      "n_edges_linked_pairs": 3340
+    },
+    "4": {
+      "n_components": 14013,
+      "largest": 31,
+      "top10": [
+        31,
+        21,
+        17,
+        17,
+        15,
+        15,
+        13,
+        10,
+        10,
+        10
+      ],
+      "n_edges_linked_pairs": 726
+    }
+  },
+  "max_edge_intersection_size": 10,
+  "n_hyperedge_pairs_sharing_ge1": 5379123,
+  "n_hyperedge_pairs_sharing_ge2": 103260,
+  "n_hyperedge_pairs_sharing_ge3": 7188,
+  "structural_signature": {
+    "features": [
+      "degree",
+      "unique_neighbors",
+      "avg_hyperedge_size"
+    ],
+    "explained_var_ratio": [
+      0.6650653111194519,
+      0.3307140059576578
+    ],
+    "corr_degree_vs_pc1": -0.34878610610665145
+  },
+  "random_subgraph_sampling": {
+    "100": {
+      "nodes": 377,
+      "edges": 842,
+      "components": 40,
+      "largest_pct": 45.88859416445624
+    },
+    "200": {
+      "nodes": 751,
+      "edges": 1847,
+      "components": 74,
+      "largest_pct": 55.25965379494008
+    },
+    "500": {
+      "nodes": 1548,
+      "edges": 4104,
+      "components": 76,
+      "largest_pct": 79.45736434108527
+    },
+    "1000": {
+      "nodes": 2741,
+      "edges": 8046,
+      "components": 102,
+      "largest_pct": 84.5311929952572
+    }
+  }
+}

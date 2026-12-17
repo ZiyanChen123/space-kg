@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+build/
+dist/
+.venv/
+venv/
+
+# local configuration and secrets
+.env
+config/.env
+
+# data and run artefacts (not distributed)
+data/
+runs/
+cache/
+*.db
+*.sqlite3

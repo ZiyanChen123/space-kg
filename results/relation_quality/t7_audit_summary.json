@@ -1,0 +1,335 @@
+{
+ "n": 300,
+ "parsed": 300,
+ "unparsed": 0,
+ "unparsed_rate": 0.0,
+ "truncated": 0,
+ "axes": {
+  "support": {
+   "direct": 193,
+   "partial": 87,
+   "absent": 19,
+   "contradicted": 0,
+   "undecidable": 1,
+   "missing": 0
+  },
+  "factual": {
+   "correct": 197,
+   "partly_correct": 86,
+   "incorrect": 2,
+   "unverifiable": 15,
+   "missing": 0
+  },
+  "specificity": {
+   "specific": 261,
+   "moderate": 39,
+   "vague": 0,
+   "missing": 0
+  },
+  "endpoint": {
+   "valid": 253,
+   "partly_valid": 38,
+   "invalid": 9,
+   "missing": 0
+  }
+ },
+ "elapsed_seconds": 641.5,
+ "by_graph": {
+  "ours": {
+   "n": 300,
+   "parsed": 300,
+   "unparsed": 0,
+   "unparsed_rate": 0.0,
+   "truncated": 0,
+   "axes": {
+    "support": {
+     "direct": 193,
+     "partial": 87,
+     "absent": 19,
+     "contradicted": 0,
+     "undecidable": 1,
+     "missing": 0
+    },
+    "factual": {
+     "correct": 197,
+     "partly_correct": 86,
+     "incorrect": 2,
+     "unverifiable": 15,
+     "missing": 0
+    },
+    "specificity": {
+     "specific": 261,
+     "moderate": 39,
+     "vague": 0,
+     "missing": 0
+    },
+    "endpoint": {
+     "valid": 253,
+     "partly_valid": 38,
+     "invalid": 9,
+     "missing": 0
+    }
+   },
+   "elapsed_seconds": 94421.7,
+   "by_kind": {
+    "binary": {
+     "n": 150,
+     "parsed": 150,
+     "unparsed": 0,
+     "unparsed_rate": 0.0,
+     "truncated": 0,
+     "axes": {
+      "support": {
+       "direct": 94,
+       "partial": 39,
+       "absent": 17,
+       "contradicted": 0,
+       "undecidable": 0,
+       "missing": 0
+      },
+      "factual": {
+       "correct": 96,
+       "partly_correct": 39,
+       "incorrect": 2,
+       "unverifiable": 13,
+       "missing": 0
+      },
+      "specificity": {
+       "specific": 117,
+       "moderate": 33,
+       "vague": 0,
+       "missing": 0
+      },
+      "endpoint": {
+       "valid": 120,
+       "partly_valid": 23,
+       "invalid": 7,
+       "missing": 0
+      }
+     },
+     "elapsed_seconds": 46649.4
+    },
+    "hyperedge": {
+     "n": 150,
+     "parsed": 150,
+     "unparsed": 0,
+     "unparsed_rate": 0.0,
+     "truncated": 0,
+     "axes": {
+      "support": {
+       "direct": 99,
+       "partial": 48,
+       "absent": 2,
+       "contradicted": 0,
+       "undecidable": 1,
+       "missing": 0
+      },
+      "factual": {
+       "correct": 101,
+       "partly_correct": 47,
+       "incorrect": 0,
+       "unverifiable": 2,
+       "missing": 0
+      },
+      "specificity": {
+       "specific": 144,
+       "moderate": 6,
+       "vague": 0,
+       "missing": 0
+      },
+      "endpoint": {
+       "valid": 133,
+       "partly_valid": 15,
+       "invalid": 2,
+       "missing": 0
+      }
+     },
+     "elapsed_seconds": 47772.3
+    }
+   }
+  }
+ },
+ "by_kind": {
+  "binary": {
+   "n": 150,
+   "parsed": 150,
+   "unparsed": 0,
+   "unparsed_rate": 0.0,
+   "truncated": 0,
+   "axes": {
+    "support": {
+     "direct": 94,
+     "partial": 39,
+     "absent": 17,
+     "contradicted": 0,
+     "undecidable": 0,
+     "missing": 0
+    },
+    "factual": {
+     "correct": 96,
+     "partly_correct": 39,
+     "incorrect": 2,
+     "unverifiable": 13,
+     "missing": 0
+    },
+    "specificity": {
+     "specific": 117,
+     "moderate": 33,
+     "vague": 0,
+     "missing": 0
+    },
+    "endpoint": {
+     "valid": 120,
+     "partly_valid": 23,
+     "invalid": 7,
+     "missing": 0
+    }
+   },
+   "elapsed_seconds": 46649.4
+  },
+  "hyperedge": {
+   "n": 150,
+   "parsed": 150,
+   "unparsed": 0,
+   "unparsed_rate": 0.0,
+   "truncated": 0,
+   "axes": {
+    "support": {
+     "direct": 99,
+     "partial": 48,
+     "absent": 2,
+     "contradicted": 0,
+     "undecidable": 1,
+     "missing": 0
+    },
+    "factual": {
+     "correct": 101,
+     "partly_correct": 47,
+     "incorrect": 0,
+     "unverifiable": 2,
+     "missing": 0
+    },
+    "specificity": {
+     "specific": 144,
+     "moderate": 6,
+     "vague": 0,
+     "missing": 0
+    },
+    "endpoint": {
+     "valid": 133,
+     "partly_valid": 15,
+     "invalid": 2,
+     "missing": 0
+    }
+   },
+   "elapsed_seconds": 47772.3
+  }
+ },
+ "by_graph_kind": {
+  "ours/binary": {
+   "n": 150,
+   "parsed": 150,
+   "unparsed": 0,
+   "unparsed_rate": 0.0,
+   "truncated": 0,
+   "axes": {
+    "support": {
+     "direct": 94,
+     "partial": 39,
+     "absent": 17,
+     "contradicted": 0,
+     "undecidable": 0,
+     "missing": 0
+    },
+    "factual": {
+     "correct": 96,
+     "partly_correct": 39,
+     "incorrect": 2,
+     "unverifiable": 13,
+     "missing": 0
+    },
+    "specificity": {
+     "specific": 117,
+     "moderate": 33,
+     "vague": 0,
+     "missing": 0
+    },
+    "endpoint": {
+     "valid": 120,
+     "partly_valid": 23,
+     "invalid": 7,
+     "missing": 0
+    }
+   },
+   "elapsed_seconds": 46649.4
+  },
+  "ours/hyperedge": {
+   "n": 150,
+   "parsed": 150,
+   "unparsed": 0,
+   "unparsed_rate": 0.0,
+   "truncated": 0,
+   "axes": {
+    "support": {
+     "direct": 99,
+     "partial": 48,
+     "absent": 2,
+     "contradicted": 0,
+     "undecidable": 1,
+     "missing": 0
+    },
+    "factual": {
+     "correct": 101,
+     "partly_correct": 47,
+     "incorrect": 0,
+     "unverifiable": 2,
+     "missing": 0
+    },
+    "specificity": {
+     "specific": 144,
+     "moderate": 6,
+     "vague": 0,
+     "missing": 0
+    },
+    "endpoint": {
+     "valid": 133,
+     "partly_valid": 15,
+     "invalid": 2,
+     "missing": 0
+    }
+   },
+   "elapsed_seconds": 47772.3
+  }
+ },
+ "label": "rq_20261203_t7_150",
+ "model": "deepseek-v4.1-flash-1017",
+ "base_url": "https://maas.qianwenaiapi.com/compatible-mode/v1",
+ "prompt_signature": "rq-778d2c176de2",
+ "seed": 42,
+ "fingerprint": "a96ac6eaa20b7c74",
+ "plan_fingerprint": "6b516274a1d1e6db",
+ "stratify_paper": false,
+ "max_chars": 30000,
+ "allow_missing_summary": false,
+ "plan": {
+  "ours": {
+   "binary": 150,
+   "hyperedge": 150
+  }
+ },
+ "planned_total": 300,
+ "requested_this_run": 300,
+ "rows_written_this_run": 300,
+ "rows_in_plan": 300,
+ "total_rows": 300,
+ "ignored_rows": 0,
+ "duplicate_rows": 0,
+ "graph_paths": {
+  "ours": {
+   "path": "data\\graph\\resolved\\ablation_main.db",
+   "sha256": "6523add717d684d350b759c13c222c97571910b0b25acd2a0198c37f3519f1ed"
+  }
+ },
+ "out": "runs\\relation_quality\\rq_20261203_t7_150.jsonl",
+ "generated_at": "2026-12-03 10:24:37"
+}

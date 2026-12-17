@@ -1,0 +1,62 @@
+{
+ "ablation_main": {
+  "active_entities": 4766,
+  "relations": 2684,
+  "hyperedges": 682,
+  "members": 3046,
+  "avg_binary_degree": 1.059,
+  "total_degree_with_membership": 1.698,
+  "binary_components": 2877,
+  "binary_components_per_100": 60.37,
+  "binary_largest_pct": 34.83,
+  "hyper_components": 2373,
+  "hyper_components_per_100": 49.79,
+  "hyper_largest_pct": 46.87,
+  "ontology_ratio": 0.6137
+ },
+ "ablation_main_pruned": {
+  "active_entities": 2474,
+  "relations": 2684,
+  "hyperedges": 682,
+  "members": 3046,
+  "avg_binary_degree": 2.04,
+  "total_degree_with_membership": 3.271,
+  "binary_components": 585,
+  "binary_components_per_100": 23.65,
+  "binary_largest_pct": 67.1,
+  "hyper_components": 81,
+  "hyper_components_per_100": 3.27,
+  "hyper_largest_pct": 90.3,
+  "ontology_ratio": 0.6395
+ },
+ "full_main": {
+  "active_entities": 53526,
+  "relations": 54472,
+  "hyperedges": 14739,
+  "members": 65526,
+  "avg_binary_degree": 1.841,
+  "total_degree_with_membership": 3.065,
+  "binary_components": 29892,
+  "binary_components_per_100": 55.85,
+  "binary_largest_pct": 42.22,
+  "hyper_components": 25321,
+  "hyper_components_per_100": 47.31,
+  "hyper_largest_pct": 51.31,
+  "ontology_ratio": 0.4711
+ },
+ "full_main_pruned": {
+  "active_entities": 28672,
+  "relations": 54472,
+  "hyperedges": 14739,
+  "members": 65526,
+  "avg_binary_degree": 3.436,
+  "total_degree_with_membership": 5.722,
+  "binary_components": 5038,
+  "binary_components_per_100": 17.57,
+  "binary_largest_pct": 78.83,
+  "hyper_components": 467,
+  "hyper_components_per_100": 1.63,
+  "hyper_largest_pct": 95.79,
+  "ontology_ratio": 0.5122
+ }
+}

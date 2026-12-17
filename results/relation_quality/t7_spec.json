@@ -1,0 +1,84 @@
+{
+ "source": "runs\\relation_quality\\rq_20261203_t7_150.jsonl",
+ "rows": [
+  {
+   "kind": "binary",
+   "label": "二元关系",
+   "n": 150,
+   "n_cell": "150",
+   "cells": [
+    "62.7%",
+    "26.0%",
+    "11.3%",
+    "78.0%",
+    "80.0%"
+   ],
+   "counts": {
+    "support": {
+     "direct": 94,
+     "partial": 39,
+     "absent": 17,
+     "contradicted": 0,
+     "undecidable": 0
+    },
+    "factual": {
+     "correct": 96,
+     "partly_correct": 39,
+     "incorrect": 2,
+     "unverifiable": 13
+    },
+    "specificity": {
+     "specific": 117,
+     "moderate": 33
+    },
+    "endpoint": {
+     "valid": 120,
+     "partly_valid": 23,
+     "invalid": 7
+    }
+   },
+   "factual_line": "正确 64.0%、部分正确 26.0%、错误 1.3%、不可核验 8.7%"
+  },
+  {
+   "kind": "hyperedge",
+   "label": "超边",
+   "n": 150,
+   "n_cell": "150",
+   "cells": [
+    "66.0%",
+    "32.0%",
+    "2.0%",
+    "96.0%",
+    "88.7%"
+   ],
+   "counts": {
+    "support": {
+     "direct": 99,
+     "partial": 48,
+     "absent": 2,
+     "contradicted": 0,
+     "undecidable": 1
+    },
+    "factual": {
+     "correct": 101,
+     "partly_correct": 47,
+     "incorrect": 0,
+     "unverifiable": 2
+    },
+    "specificity": {
+     "specific": 144,
+     "moderate": 6
+    },
+    "endpoint": {
+     "valid": 133,
+     "partly_valid": 15,
+     "invalid": 2
+    }
+   },
+   "factual_line": "正确 67.3%、部分正确 31.3%、错误 0.0%、不可核验 1.3%"
+  }
+ ],
+ "n_total": 300,
+ "note_factual": "二元关系为正确 64.0%、部分正确 26.0%、错误 1.3%、不可核验 8.7%，超边为正确 67.3%、部分正确 31.3%、错误 0.0%、不可核验 1.3%",
+ "uniform_n": true
+}

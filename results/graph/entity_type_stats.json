@@ -1,0 +1,422 @@
+{
+ "scope": "data\\graph\\resolved\\full_main_pruned.resolved",
+ "entity_status": {
+  "active": 28672,
+  "pruned": 24854
+ },
+ "entities_total": 53526,
+ "type_counts": {
+  "PHENOTYPE": 9553,
+  "BIOLOGICAL_PROCESS": 7312,
+  "PROTEIN": 6466,
+  "METHOD": 6122,
+  "GENE": 5994,
+  "CHEMICAL_OR_DRUG": 4550,
+  "ANATOMY": 3970,
+  "ORGANISM": 2563,
+  "DISEASE": 2201,
+  "ENVIRONMENTAL_FACTOR": 2134,
+  "CELL": 2095,
+  "ORGANIZATION": 461,
+  "Other": 105
+ },
+ "families": {
+  "分子": [
+   "PROTEIN",
+   "GENE",
+   "CHEMICAL_OR_DRUG"
+  ],
+  "部位": [
+   "ANATOMY",
+   "CELL"
+  ],
+  "个体与表型": [
+   "ORGANISM",
+   "PHENOTYPE",
+   "DISEASE"
+  ],
+  "过程与条件": [
+   "BIOLOGICAL_PROCESS",
+   "ENVIRONMENTAL_FACTOR",
+   "METHOD",
+   "ORGANIZATION",
+   "Other",
+   "OTHER"
+  ]
+ },
+ "family_counts": {
+  "分子": 17010,
+  "部位": 6065,
+  "个体与表型": 14317,
+  "过程与条件": 16134
+ },
+ "entities_in_relations": 24378,
+ "entities_in_hyperedges": 19351,
+ "entities_in_both": 15057,
+ "entities_in_neither": 24854,
+ "n_relations_active": 54472,
+ "n_hyperedges": 14739,
+ "hyperedge_arity": {
+  "3": 4241,
+  "4": 4751,
+  "5": 2981,
+  "6": 1530,
+  "7": 680,
+  "8": 313,
+  "9": 124,
+  "10": 56,
+  "11": 27,
+  "12": 10,
+  "13": 14,
+  "14": 7,
+  "15": 4,
+  "17": 1
+ },
+ "hyperedge_famsets": [
+  {
+   "fams": [
+    "个体与表型",
+    "过程与条件"
+   ],
+   "n": 2721
+  },
+  {
+   "fams": [
+    "分子",
+    "过程与条件"
+   ],
+   "n": 1631
+  },
+  {
+   "fams": [
+    "部位",
+    "个体与表型",
+    "过程与条件"
+   ],
+   "n": 1625
+  },
+  {
+   "fams": [
+    "分子",
+    "个体与表型",
+    "过程与条件"
+   ],
+   "n": 1555
+  },
+  {
+   "fams": [
+    "分子",
+    "部位",
+    "过程与条件"
+   ],
+   "n": 1502
+  },
+  {
+   "fams": [
+    "部位",
+    "过程与条件"
+   ],
+   "n": 981
+  },
+  {
+   "fams": [
+    "分子",
+    "部位",
+    "个体与表型",
+    "过程与条件"
+   ],
+   "n": 873
+  },
+  {
+   "fams": [
+    "分子",
+    "个体与表型"
+   ],
+   "n": 836
+  },
+  {
+   "fams": [
+    "分子",
+    "部位"
+   ],
+   "n": 620
+  },
+  {
+   "fams": [
+    "分子"
+   ],
+   "n": 553
+  },
+  {
+   "fams": [
+    "分子",
+    "部位",
+    "个体与表型"
+   ],
+   "n": 510
+  },
+  {
+   "fams": [
+    "过程与条件"
+   ],
+   "n": 448
+  },
+  {
+   "fams": [
+    "部位",
+    "个体与表型"
+   ],
+   "n": 393
+  },
+  {
+   "fams": [
+    "个体与表型"
+   ],
+   "n": 385
+  },
+  {
+   "fams": [
+    "部位"
+   ],
+   "n": 106
+  }
+ ],
+ "hyperedge_typesets_top": [
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "ENVIRONMENTAL_FACTOR",
+    "PHENOTYPE"
+   ],
+   "n": 315
+  },
+  {
+   "types": [
+    "ENVIRONMENTAL_FACTOR",
+    "PHENOTYPE"
+   ],
+   "n": 300
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "PROTEIN"
+   ],
+   "n": 253
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "ENVIRONMENTAL_FACTOR"
+   ],
+   "n": 241
+  },
+  {
+   "types": [
+    "DISEASE",
+    "ENVIRONMENTAL_FACTOR",
+    "PHENOTYPE"
+   ],
+   "n": 213
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "PHENOTYPE"
+   ],
+   "n": 209
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "CELL",
+    "ENVIRONMENTAL_FACTOR"
+   ],
+   "n": 192
+  },
+  {
+   "types": [
+    "DISEASE",
+    "PHENOTYPE"
+   ],
+   "n": 164
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "CHEMICAL_OR_DRUG",
+    "PROTEIN"
+   ],
+   "n": 155
+  },
+  {
+   "types": [
+    "CHEMICAL_OR_DRUG",
+    "PROTEIN"
+   ],
+   "n": 154
+  },
+  {
+   "types": [
+    "ANATOMY",
+    "ENVIRONMENTAL_FACTOR",
+    "PHENOTYPE"
+   ],
+   "n": 148
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "CHEMICAL_OR_DRUG"
+   ],
+   "n": 148
+  },
+  {
+   "types": [
+    "ANATOMY",
+    "BIOLOGICAL_PROCESS",
+    "ENVIRONMENTAL_FACTOR"
+   ],
+   "n": 145
+  },
+  {
+   "types": [
+    "CELL",
+    "ENVIRONMENTAL_FACTOR",
+    "PROTEIN"
+   ],
+   "n": 143
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "ENVIRONMENTAL_FACTOR",
+    "PROTEIN"
+   ],
+   "n": 134
+  },
+  {
+   "types": [
+    "CELL",
+    "ENVIRONMENTAL_FACTOR",
+    "PHENOTYPE"
+   ],
+   "n": 130
+  },
+  {
+   "types": [
+    "METHOD",
+    "PHENOTYPE"
+   ],
+   "n": 128
+  },
+  {
+   "types": [
+    "ANATOMY",
+    "PHENOTYPE"
+   ],
+   "n": 128
+  },
+  {
+   "types": [
+    "GENE",
+    "PROTEIN"
+   ],
+   "n": 127
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "DISEASE",
+    "PHENOTYPE"
+   ],
+   "n": 126
+  }
+ ],
+ "relation_typepairs_top": [
+  {
+   "types": [
+    "ENVIRONMENTAL_FACTOR",
+    "PHENOTYPE"
+   ],
+   "n": 4778
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "ENVIRONMENTAL_FACTOR"
+   ],
+   "n": 4013
+  },
+  {
+   "types": [
+    "ENVIRONMENTAL_FACTOR",
+    "PROTEIN"
+   ],
+   "n": 2573
+  },
+  {
+   "types": [
+    "ENVIRONMENTAL_FACTOR",
+    "GENE"
+   ],
+   "n": 2045
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "PROTEIN"
+   ],
+   "n": 1943
+  },
+  {
+   "types": [
+    "METHOD",
+    "PHENOTYPE"
+   ],
+   "n": 1850
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "PHENOTYPE"
+   ],
+   "n": 1547
+  },
+  {
+   "types": [
+    "BIOLOGICAL_PROCESS",
+    "CHEMICAL_OR_DRUG"
+   ],
+   "n": 1513
+  },
+  {
+   "types": [
+    "CHEMICAL_OR_DRUG",
+    "PROTEIN"
+   ],
+   "n": 1446
+  },
+  {
+   "types": [
+    "ANATOMY",
+    "ENVIRONMENTAL_FACTOR"
+   ],
+   "n": 1405
+  },
+  {
+   "types": [
+    "DISEASE",
+    "PHENOTYPE"
+   ],
+   "n": 1396
+  },
+  {
+   "types": [
+    "PHENOTYPE",
+    "PHENOTYPE"
+   ],
+   "n": 1368
+  }
+ ]
+}

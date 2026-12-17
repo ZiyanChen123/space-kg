@@ -1,0 +1,458 @@
+[
+ {
+  "branch": "bone",
+  "index": null,
+  "text": "In microgravity, osteocyte-derived sclerostin drives bone loss not only by suppressing Wnt/β-catenin-mediated bone formation but also by directly raising the RANKL/OPG ratio, so that sclerostin antibody therapy reduces resorption as well as restores formation. Units #32 and #33 establish that unloading raises Sost/sclerostin and suppresses Wnt/β-catenin, and #5 reports that increased Sost reduces Wnt signaling, which leads to increased RANKL signaling and osteoclastogenesis. Unit #21 adds that SOST secretion decreases OPG production, and #8 shows that the unloading osteocyte phenotype (high SOST/RANKL, low β-catenin nuclear translocation) is mitigated by sclerostin antibodies. The inferred step is that the sclerostin-driven fall in Wnt/β-catenin and OPG is the causal route by which the RANKL/OPG ratio rises (#3, #15, #17) and osteoclast differentiation (#7, #13) is favored; the units report the individual links but do not explicitly assemble this sclerostin→OPG/Wnt→RANKL/OPG→osteoclast chain. If sclerostin antibody is given during hindlimb unloading, the RANKL/OPG ratio and osteoclast number should fall in addition to bone formation rising; if the antibody restores bone mass without lowering the RANKL/OPG ratio or resorption markers, the hypothesis is refuted.",
+  "Usrc_doc": 0.2754,
+  "source_docs": [
+   "10.3390_biomedicines10020342",
+   "10.3390_ijms22094585",
+   "10.3389_fphys.2021.749464",
+   "10.3389_fcell.2020.00096",
+   "10.1371_journal.pone.0061372",
+   "10.3390_ijms18112443",
+   "10.1007_s11914-021-00713-8",
+   "10.3390_app10134433",
+   "10.1038_srep25143",
+   "10.1038_s41526-022-00194-8"
+  ],
+  "material_tokens": 2013
+ },
+ {
+  "branch": "bone",
+  "index": null,
+  "text": "Microgravity-induced osteocyte apoptosis is a second, sclerostin-independent route to osteoclastogenesis: dying osteocytes release factors that amplify RANKL-driven osteoclast differentiation, so protecting osteocytes from apoptosis (e.g., via irisin/L-BAIBA) should reduce unloading bone loss even when sclerostin is neutralized. Unit #25 states that osteocyte apoptosis increases active osteoclasts and enhances osteoclast differentiation, and #24 links excessive ROS to RANKL expression and osteoclast differentiation. Units #10 and #12 show that irisin and L-BAIBA positively regulate bone by upregulating osteoblast activity, and #45 shows recombinant irisin preserves bone mineral density during limb unloading while upregulating β-catenin and osteogenic markers. The inferred step is that microgravity/ROS-driven osteocyte apoptosis (#25, #24) is an upstream source of osteoclastogenic signal that is distinct from the sclerostin–Wnt–RANKL axis (#5, #33), and that irisin/L-BAIBA protection of osteocytes (implied by their anti-apoptotic/ROS-protective role in the background and their bone-preserving effect in #45) acts at this node; the units do not directly show irisin blocking osteocyte apoptosis. In hindlimb-unloaded mice, an apoptosis inhibitor or irisin administration should reduce osteocyte apoptosis and osteoclast number and preserve bone mass even when sclerostin is genetically ablated or antibody-neutralized; if no additive protection is seen over sclerostin blockade alone, the parallel-route hypothesis is refuted.",
+  "Usrc_doc": 0.2951,
+  "source_docs": [
+   "10.1007_s11914-021-00713-8",
+   "10.3390_ijms22094585",
+   "10.3390_life13071423",
+   "10.3389_fphys.2023.1107933",
+   "10.1038_s41526-022-00194-8",
+   "10.1371_journal.pone.0061372",
+   "10.1002_jcb.20229",
+   "10.3390_biomedicines10020342",
+   "10.3390_ijms24054953",
+   "10.29252_vacres.6.2.47"
+  ],
+  "material_tokens": 2013
+ },
+ {
+  "branch": "bone",
+  "index": null,
+  "text": "Primary cilium-mediated mechanosensing and sclerostin/Wnt signaling converge on the same osteoblast-lineage output, so that disrupting ciliary microtubule dynamics under microgravity phenocopies and occludes sclerostin-driven suppression of osteoblast differentiation and mineralization. Units #31, #35, #36, #37 and #39 establish that primary cilia sense microgravity by depolymerizing microtubules, which inhibits osteoblast differentiation and mineralization. Units #32, #33 and #38 establish that unloading raises sclerostin, which antagonizes Wnt/β-catenin via LRP5/6 and reduces bone formation, and #11 shows sclerostin antibodies increase β-catenin. The inferred step is that ciliary microtubule depolymerization and sclerostin both feed into the same β-catenin-dependent osteoblast differentiation program, so their effects should be non-additive; the units report each pathway separately but do not test their convergence. In osteoblast-lineage cells under simulated microgravity, stabilizing microtubules (or blocking ciliary depolymerization) should prevent the sclerostin-induced fall in nuclear β-catenin and mineralization; if microtubule stabilization and sclerostin antibody produce additive rather than occlusive rescue, the convergence hypothesis is refuted.",
+  "Usrc_doc": 0.2562,
+  "source_docs": [
+   "10.3390_ijms22094585",
+   "10.1007_s11914-021-00713-8",
+   "10.3390_app10134433",
+   "10.3390_life13071423",
+   "10.1371_journal.pone.0076710",
+   "10.3390_biomedicines10020342",
+   "10.3389_fcell.2020.00096",
+   "10.1371_journal.pone.0063661",
+   "10.3389_fphys.2021.749464",
+   "10.3389_fped.2016.00140"
+  ],
+  "material_tokens": 2013
+ },
+ {
+  "branch": "cardio",
+  "index": null,
+  "text": "Inactivity during spaceflight or bed rest elevates circulating interleukin-6 and TNF-alpha, which drive NF-kB-dependent endothelial activation and glycocalyx/endothelial dysfunction, thereby producing the impaired baroreflex-mediated vasoconstriction that manifests as orthostatic intolerance. Unit #1 establishes that inactivity raises IL-6 and TNF-alpha; unit #5 shows these same inflammatory pathways (ERK/NF-kB/TNF/IL-6) are activated by ROS and feed forward on NF-kB signaling. The inferred step is that this systemic inflammatory tone acts on the endothelium (linking to the glycocalyx/endothelial dysfunction seed set) to blunt shear-mediated NO release and vasoconstrictor responsiveness, which unit #45 reports as insufficient lower-limb vasoconstriction to LBNP despite unchanged sympathetic activity. That vascular limb, combined with the baroreflex gain reduction in #7/#8/#9, is what converts a preserved sympathetic signal into failed orthostatic compensation. If correct, astronauts or HDTBR subjects with the largest rises in IL-6/TNF-alpha should show the greatest reduction in vagal baroreflex gain and the largest fall in LBNP-induced leg vasoconstriction; blocking IL-6/TNF signaling during bed rest should preserve baroreflex gain and orthostatic tolerance.",
+  "Usrc_doc": 0.2651,
+  "source_docs": [
+   "10.1038_s41526-019-0082-3",
+   "10.1007_s10072-022-05963-7",
+   "10.3390_biomedicines10010059",
+   "10.3389_fnhum.2023.1208273",
+   "10.1007_s00421-009-1346-5",
+   "10.1371_journal.pone.0097737",
+   "10.1113_jphysiol.2009.186650",
+   "10.1161_circresaha.121.319843",
+   "10.1007_s00421-019-04084-y",
+   "10.1038_npjmgrav.2016.31"
+  ],
+  "material_tokens": 2021
+ },
+ {
+  "branch": "cardio",
+  "index": null,
+  "text": "Cephalad fluid shift raises intracranial pressure and alters hydrostatic gradients, and the resulting cerebral vascular/autoregulatory strain (rather than plasma volume loss alone) is a primary driver of post-flight orthostatic intolerance. Units #31, #36, #38 and #39 establish that cephalad shift increases blood volume, ICP and alters hydrostatic pressure; #32 links head-down tilt to retinal nerve fiber layer changes via cephalad fluid shift. Unit #3 directly associates cerebral autoregulation impairment with orthostatic intolerance. The inferred step is that sustained ICP/hydrostatic perturbation impairs cerebral autoregulation, so that on re-exposure to gravity the cerebral perfusion response to standing is inadequate, producing presyncope (#2) independently of the baroreflex/vagal pathway. Subjects with the greatest head-down-tilt-induced ICP or retinal nerve fiber layer change should show the largest cerebral autoregulation impairment and the earliest presyncope during a stand test, even after plasma volume is matched between groups.",
+  "Usrc_doc": 0.2917,
+  "source_docs": [
+   "10.3389_fphys.2020.00778",
+   "10.3390_life4040621",
+   "10.1038_s41467-023-41990-4",
+   "10.3390_s23020985",
+   "10.1371_journal.pone.0019775",
+   "10.1038_npjmgrav.2016.31",
+   "10.1038_s41526-020-0097-9",
+   "10.1007_s10072-022-05963-7",
+   "10.1007_s00421-009-1346-5",
+   "10.14814_phy2.13302"
+  ],
+  "material_tokens": 2021
+ },
+ {
+  "branch": "cardio",
+  "index": null,
+  "text": "Microgravity-induced loss of vagal baroreflex gain combined with a renal water-handling defect (adrenomedullin-driven AQP2 suppression and reduced copeptin) produces a plasma-volume deficit that, together with impaired baroreflex chronotropic response, causes orthostatic intolerance; artificial gravity counteracts this by restoring norepinephrine/copeptin responses. Units #7, #8, #9 and #11 establish that microgravity reduces vagal baroreflex gain/sensitivity and that this contributes to orthostatic intolerance. Units #29 and #33 show adrenomedullin inhibits AQP2 trafficking and elevated ADM is associated with fainting/orthostatic intolerance, while #12/#16/#24 link bed rest to reduced copeptin and AQP2 with increased sodium excretion. The inferred step is that ADM-mediated AQP2 suppression plus reduced copeptin produces the plasma volume deficit that, layered on reduced baroreflex gain, yields orthostatic intolerance; unit #21 (artificial gravity augments norepinephrine and copeptin) is the proposed countermeasure node closing the loop. If correct, subjects with the highest ADM and lowest copeptin/AQP2 during bed rest should have the largest plasma volume deficit and the worst orthostatic tolerance, and artificial gravity should raise copeptin and norepinephrine in proportion to the orthostatic tolerance it preserves.",
+  "Usrc_doc": 0.2683,
+  "source_docs": [
+   "10.1007_s00421-009-1346-5",
+   "10.1097_00005768-199610000-00033",
+   "10.1007_s10286-023-00959-5",
+   "10.3389_fphys.2022.858867",
+   "10.1038_s41526-019-0082-3",
+   "10.1139_cjpp-2017-0665",
+   "10.1371_journal.pone.0097737",
+   "10.3389_fcvm.2023.1250727",
+   "10.1152_ajpheart.00611.2022",
+   "10.3389_fphys.2020.00952"
+  ],
+  "material_tokens": 2021
+ },
+ {
+  "branch": "hematology",
+  "index": null,
+  "text": "Spaceflight-induced hemolysis releases free hemoglobin that scavenges nitric oxide and, together with hemoconcentration from plasma volume loss, blunts renal EPO release, creating a feed-forward loop that sustains anemia despite elevated iron stores. Units #6 and #42 establish that spaceflight increases hemolysis, measured by CO elimination, and that hemolysis is a leading mechanism of space anemia. Unit #45 reports that hemoconcentration blunts EPO release, while #25 shows that increased hemoglobin degradation lowers RBC and subsequently EPO. Unit #40 states hemolysis is independent of EPO, but #19 and #3 show EPO regulates RBC mass and low EPO lowers RBC. The inferred step is that hemolysis-derived free hemoglobin and plasma-volume-driven hemoconcentration jointly suppress EPO sensing, so hemolysis and EPO suppression are not independent but coupled through plasma volume and NO signaling; this coupling is not explicitly stated in any unit. If plasma volume is experimentally restored during spaceflight or head-down tilt bed rest (e.g., by saline loading), EPO should rise and reticulocytes increase even if hemolysis markers (CO elimination, bilirubin) remain elevated; conversely, blocking hemolysis should not fully restore EPO if hemoconcentration persists.",
+  "Usrc_doc": 0.2228,
+  "source_docs": [
+   "10.1038_s41591-021-01637-7",
+   "10.1186_s12878-017-0083-y",
+   "10.3390_biomedicines10010059",
+   "10.3390_cells12010040",
+   "10.1371_journal.pone.0032361",
+   "10.3389_fphys.2018.01551",
+   "10.1038_s43856-022-00078-8",
+   "10.4274_tjh.2012.0127",
+   "10.1093_pcmedi_pbaa022",
+   "10.1590_jatm.v15.1319"
+  ],
+  "material_tokens": 2007
+ },
+ {
+  "branch": "hematology",
+  "index": null,
+  "text": "Microgravity-induced hepcidin elevation, driven by IL-6/STAT3 and possibly by hemolysis-derived haptoglobin, sequesters iron in the spleen and reduces circulating iron availability, which impairs compensatory erythropoiesis and converts hemolytic anemia into a hypoproliferative anemia. Units #15 and #26 show that microgravity/hindlimb unloading activates IL-6/STAT3, increasing hepcidin and haptoglobin. Unit #9 and #16 establish that hepcidin degrades ferroportin, reducing iron export and duodenal absorption. Unit #8 shows hindlimb unloading increases spleen iron storage and reduces circulating iron and transferrin saturation, consistent with hepcidin-mediated sequestration. Unit #41 reports decreased serum iron post-return, and #5 links low reticulocytes and EPO to reduced erythropoiesis. The inferred step is that hepcidin-mediated iron sequestration functionally limits the erythroid response to hemolysis, so the anemia is not purely hemolytic but becomes hypoproliferative; units #8 and #41 support sequestration and low iron but do not directly demonstrate impaired erythropoiesis in spaceflight. In a spaceflight or dry immersion analog, an anti-hepcidin intervention or iron supplementation that raises transferable serum iron should increase reticulocyte count and hemoglobin independent of changes in hemolysis markers; if anemia persists despite normalized serum iron, the hepcidin-sequestration mechanism is refuted.",
+  "Usrc_doc": 0.2895,
+  "source_docs": [
+   "10.1113_ep086188",
+   "10.3390_ijms19092608",
+   "10.3897_pharmacia.70.e107698",
+   "10.1002_advs.202305042",
+   "10.1016_j.heliyon.2023.e23592",
+   "10.1038_s41526-018-0057-9",
+   "10.1038_srep01494",
+   "10.3389_fnbeh.2012.00064",
+   "10.3389_fcell.2022.896014",
+   "10.1038_s41526-021-00171-7"
+  ],
+  "material_tokens": 2007
+ },
+ {
+  "branch": "hematology",
+  "index": null,
+  "text": "Neocytolysis during spaceflight is caused by the combined loss of hypoxia-driven HIF-1α/BNIP3 survival signaling and EPO withdrawal, and this pathway is distinct from hemolysis because it selectively targets stress-formed reticulocytes and is not reflected by haptoglobin consumption. Unit #18 states space anemia is caused by neocytolysis from reduced plasma EPO, and #19 links EPO to neocytolysis regulation. Unit #33 shows hypoxia stabilizes HIFs, which regulate proliferation and differentiation (#35, #36), and #13/#14 place Bnip3 in apoptotic regulation downstream of Bcl-2 family proteins. Unit #40 states hemolysis is independent of EPO, and #10 shows dry immersion hemolysis raises haptoglobin and bilirubin. The inferred step is that neocytolysis is a HIF-1α/BNIP3-dependent apoptotic program in reticulocytes that is unmasked when EPO falls and hypoxia signaling is withdrawn, and that it can be distinguished from hemolysis by preserved haptoglobin; this specific linkage of HIF-1α/BNIP3 to neocytolysis is not stated in the units. In returning astronauts or bed rest subjects, neocytolysis should be detectable as a fall in reticulocytes with normal or only mildly reduced haptoglobin, whereas hemolytic episodes should show haptoglobin consumption; if haptoglobin falls equally in all anemic subjects, the proposed distinction is refuted.",
+  "Usrc_doc": 0.2808,
+  "source_docs": [
+   "10.1038_s41591-021-01637-7",
+   "10.3390_biomedicines10010059",
+   "10.4274_tjh.2012.0127",
+   "10.3390_ijms24054379",
+   "10.1186_s12878-017-0083-y",
+   "10.4049_immunohorizons.2200063",
+   "10.3390_cells12010040",
+   "10.3389_fphys.2018.01551",
+   "10.3390_ijms20010007",
+   "10.3390_ijms21249373"
+  ],
+  "material_tokens": 2007
+ },
+ {
+  "branch": "immune",
+  "index": null,
+  "text": "Spaceflight-associated neutrophilia and elevated neutrophil-to-lymphocyte ratio are driven primarily by stress-hormone-mediated neutrophil demargination rather than by direct microgravity sensing, and this demargination is amplified by oxidative-stress-dependent pro-inflammatory signaling. Unit #18 reports that catecholamines and glucocorticoids regulate neutrophil demargination, explaining elevated NLR in flight; unit #3 shows hindlimb unloading increases circulating neutrophils as a marker of subclinical inflammation; unit #14 shows RWV simulation increases NLR, granulocyte counts, and ROS release, mitigated by NAC; unit #6 links elevated NLR and oxidative stress to increased pro-inflammatory mediators. The inferred step is that the ROS component (#14) and the demargination component (#18) act additively or synergistically on the same neutrophil pool, rather than being independent explanations. If demargination is the dominant driver, then beta-adrenergic blockade or glucocorticoid receptor antagonism during hindlimb unloading or RWV exposure should substantially blunt the NLR increase even if oxidative stress markers remain elevated; conversely, antioxidant treatment alone should reduce ROS without fully normalizing NLR.",
+  "Usrc_doc": 0.2768,
+  "source_docs": [
+   "10.3389_fphys.2018.00729",
+   "10.4049_immunohorizons.2200063",
+   "10.3390_biomedicines10010059",
+   "10.3390_ijms19040959",
+   "10.1038_s42003-023-05251-w",
+   "10.1161_circresaha.121.319843",
+   "10.1152_ajpheart.00611.2022",
+   "10.3390_ijms19113689",
+   "10.1038_s41526-022-00217-4",
+   "10.3390_ijms18102062"
+  ],
+  "material_tokens": 1992
+ },
+ {
+  "branch": "immune",
+  "index": null,
+  "text": "Microgravity-induced intestinal barrier disruption permits microbial translocation that activates TLR4/NF-κB signaling, producing the plasma cytokine shifts that accompany spaceflight immune dysregulation, and this axis is reversible by probiotic or butyrate-based barrier repair. Units #30, #34, and #42 establish that simulated weightlessness/microgravity delays tight junction assembly (occludin, ZO-1) and disrupts barrier function, leading to microbiota dysbiosis and increased proinflammatory cytokines. Unit #35 provides the mechanistic link: endotoxin plus disrupted barrier activates TLR4/MyD88/NF-κB to produce inflammatory cytokines. Units #12 and #15 show that L. plantarum and butyrate repair the barrier via tight junction proteins and AMPK. Unit #19 links plasma cytokines to immune deregulation. The inferred step is that the cytokine elevation reported in #30 is specifically TLR4/NF-κB-dependent downstream of translocated endotoxin, rather than arising from direct leukocyte gravity sensing. In a simulated-microgravity model, TLR4 antagonism or MyD88 knockdown should prevent the rise in plasma pro-inflammatory cytokines despite persistent barrier disruption; and probiotic/butyrate administration should reduce cytokines in proportion to restoration of occludin/ZO-1 localization.",
+  "Usrc_doc": 0.293,
+  "source_docs": [
+   "10.3389_fbioe.2021.666683",
+   "10.3389_fphys.2018.00729",
+   "10.3897_pharmacia.70.e107698",
+   "10.1038_npjmgrav.2016.40",
+   "10.3389_fphys.2020.553929",
+   "10.3390_life13030727",
+   "10.3389_fphys.2019.01279",
+   "10.3390_app10124309",
+   "10.3389_fcell.2020.00096",
+   "10.1089_10799900050044741"
+  ],
+  "material_tokens": 1992
+ },
+ {
+  "branch": "immune",
+  "index": null,
+  "text": "Spaceflight-induced oxidative stress impairs Nrf2/Nrf2-HO-1 antioxidant defense, and this redox imbalance both amplifies inflammatory cytokine production and predisposes to latent herpesvirus reactivation, which further elevates plasma cytokines in a feed-forward loop. Unit #11 reports that space environment exposure impairs oxidative defense via attenuation of NRF2-related pathways; unit #10 shows oxidative stress-mediated Nrf2/HO-1 activation in the radiation context; unit #13 links Nrf2/HO-1 to catalase regulation. Unit #6 connects elevated NLR and oxidative stress to pro-inflammatory mediator production. Unit #7 and #8 link immune alterations to Herpesviridae reactivation correlated with increased plasma cytokines; unit #32 shows CD8 T-cell depletion promotes reactivation. The inferred step is a causal loop: Nrf2 attenuation raises ROS, which both drives cytokine production and weakens antiviral T-cell control, permitting reactivation that adds more cytokines. In a spaceflight analog, Nrf2 activator administration should reduce oxidative stress markers and plasma cytokines and lower herpesvirus reactivation rates; conversely, Nrf2 knockdown should increase both cytokine levels and viral shedding, with the two correlating across individuals.",
+  "Usrc_doc": 0.2846,
+  "source_docs": [
+   "10.1038_s42003-023-05251-w",
+   "10.3390_ijms18102062",
+   "10.3390_v14040789",
+   "10.3389_fmicb.2019.00016",
+   "10.3390_ijms19103176",
+   "10.3390_ijms19040959",
+   "10.1038_s41526-021-00152-w",
+   "10.3390_oxygen2020016",
+   "10.1038_s41526-021-00162-8",
+   "10.3390_ijms19092608"
+  ],
+  "material_tokens": 1992
+ },
+ {
+  "branch": "microbiome",
+  "index": null,
+  "text": "Simulated weightlessness disrupts intestinal barrier integrity by downregulating tight junction proteins, and the resulting increase in barrier permeability drives microbiota dysbiosis that activates TLR4/MyD88/NF-κB signaling, producing the proinflammatory state associated with spaceflight. Units #35 and #39 establish that simulated weightlessness reduces occludin/claudin/E-cadherin and increases permeability, and #45 reports that this barrier disruption leads to dysbiosis and proinflammatory cytokine signaling. Unit #4 supplies the inferred molecular link: reduced indolelactate (a microbial metabolite negatively associated with IL-4/IFN-γ and positively with SIgA) may trigger inflammation via TLR4/MyD88/NF-κB. The step that is inferred rather than reported is that the dysbiosis caused by barrier failure specifically lowers indolelactate and thereby de-represses TLR4/MyD88/NF-κB; the units separately support barrier disruption, dysbiosis, and the TLR4/indolelactate axis but do not connect them in one experiment. In a hindlimb-unloaded or simulated-weightlessness rodent model, restoring luminal indolelactate (or blocking TLR4) should prevent the rise in proinflammatory cytokines and the loss of SIgA despite persistent tight-junction disruption; if cytokine elevation persists, the hypothesis is refuted.",
+  "Usrc_doc": 0.3231,
+  "source_docs": [
+   "10.3389_fphys.2019.01279",
+   "10.3389_fphys.2018.00729",
+   "10.3389_fbioe.2021.666683",
+   "10.3390_life13030727",
+   "10.1038_s41598-019-53862-3",
+   "10.1371_journal.pone.0044329",
+   "10.3389_fbioe.2022.868999",
+   "10.3897_pharmacia.70.e107698",
+   "10.3389_fmicb.2023.1100747",
+   "10.3389_fphys.2020.553929"
+  ],
+  "material_tokens": 2008
+ },
+ {
+  "branch": "microbiome",
+  "index": null,
+  "text": "Hindlimb unloading suppresses innate immunity through p38 MAPK-dependent signaling, and this immunosuppression combines with microgravity-induced barrier defects to permit bacterial translocation and more severe infection. Unit #32 reports that hindlimb unloading suppresses innate immune responses via the p38 MAPK pathway, and #20 reports that microgravity downregulates RAS/ERK/MAPK and NFκB signaling in macrophages. Unit #18 states that an intestinal epithelial barrier defect in microgravity, combined with immunosuppression and increased pathogen virulence, may expedite colonization and severe infection. The inferred step is that the p38/MAPK suppression reported in #32 and #20 is the specific immunosuppressive component that, together with the barrier defect, raises infection severity; the units establish each component but not their quantitative interaction. In hindlimb-unloaded mice challenged with an enteric pathogen, pharmacological restoration of p38 MAPK activity (or adoptive transfer of MAPK-competent macrophages) should reduce bacterial translocation and infection severity; if severity is unchanged, the p38 link is refuted.",
+  "Usrc_doc": 0.3664,
+  "source_docs": [
+   "10.3389_fphys.2018.00729",
+   "10.3897_pharmacia.70.e107698",
+   "10.1002_advs.202305042",
+   "10.1371_journal.pone.0085665",
+   "10.3390_app10124309",
+   "10.1038_s41526-021-00141-z",
+   "10.3389_fphys.2019.01279",
+   "10.1113_ep086188",
+   "10.1038_srep05468",
+   "10.3389_fcell.2022.896014"
+  ],
+  "material_tokens": 2008
+ },
+ {
+  "branch": "microbiome",
+  "index": null,
+  "text": "Microgravity-induced suppression of p38 MAPK and ERK signaling in innate immune cells biases cytokine output toward IL-12, and this same MAPK dysregulation impairs tight junction assembly, jointly linking immune dysregulation to barrier failure in spaceflight. Unit #27 reports that microgravity-induced p38 activation with ERK downregulation increases IL-12 secretion by reducing negative feedback on the p40 subunit, and #34 links p38 MAPK signaling to IL-12. Unit #24 shows that dexamethasone disrupts simulated-microgravity-triggered p38 stress signaling and restores tight junction formation, while #14 shows butyrate enhances barrier integrity via AMPK-dependent tight junction assembly. The inferred step is that the same p38/ERK imbalance that raises IL-12 also destabilizes tight junctions, so that immune and barrier phenotypes share a common MAPK node; the units report the MAPK–IL-12 and MAPK–tight-junction links separately but do not demonstrate a single causal pathway. In simulated-microgravity intestinal epithelial or macrophage co-culture, selective p38 inhibition should simultaneously lower IL-12 p40 release and preserve occludin localization at tight junctions; if IL-12 falls without tight-junction rescue (or vice versa), the shared-node hypothesis is refuted.",
+  "Usrc_doc": 0.3081,
+  "source_docs": [
+   "10.3390_biomedicines9091205",
+   "10.1038_srep05468",
+   "10.3897_pharmacia.70.e107698",
+   "10.3390_molecules26092784",
+   "10.1038_s41598-019-53862-3",
+   "10.1186_1478-811x-10-1",
+   "10.1038_npjmgrav.2016.40",
+   "10.29252_vacres.6.2.47",
+   "10.3389_fphys.2018.00729",
+   "10.1038_srep25975"
+  ],
+  "material_tokens": 2008
+ },
+ {
+  "branch": "muscle",
+  "index": null,
+  "text": "In unloaded muscle, reduced Akt activity causes FOXO3a dephosphorylation and MuRF1/atrogin-1 upregulation specifically because mitochondrial-derived ROS is the intermediate that inactivates Akt/FOXO3a signaling, so suppressing mitochondrial ROS should preserve Akt phosphorylation and block atrophy-ligase induction even when mechanical loading is absent. Unit #23 reports that disuse attenuates Akt activity, increasing mitochondrial-derived ROS, which dephosphorylates FOXO3a and upregulates MuRF1/MAFbx/atrogin-1; unit #37 independently reports that Akt dephosphorylation via IRS-1 degradation activates E3 ubiquitin ligases and FOXO1/FOXO3. The inferred step is that ROS is not merely a parallel marker but the causal link converting reduced Akt activity into FOXO3a dephosphorylation: #23 places ROS between Akt attenuation and FOXO3a, while #37 supplies the IRS-1/Akt-to-ligase arm without ROS. Combining them implies a feed-forward loop in which unloading lowers Akt, raises mitochondrial ROS, and ROS further sustains FOXO3a-driven ligase transcription. In hindlimb-unloaded mice, a mitochondria-targeted antioxidant given during unloading should prevent the rise in MuRF1/atrogin-1 and the fall in phospho-Akt/phospho-FOXO3a, with atrophy blunted despite unchanged loading.",
+  "Usrc_doc": 0.3499,
+  "source_docs": [
+   "10.3390_ijms19092608",
+   "10.3390_life13071423",
+   "10.3389_fphys.2019.00187",
+   "10.1038_s41526-021-00171-7",
+   "10.3389_fcell.2022.896014",
+   "10.3390_cimb43010015",
+   "10.3390_ijms241311135",
+   "10.1038_s41598-017-15612-1",
+   "10.3389_fphys.2013.00134",
+   "10.3389_fphys.2022.1039913"
+  ],
+  "material_tokens": 1987
+ },
+ {
+  "branch": "muscle",
+  "index": null,
+  "text": "Microgravity-induced cytoskeletal disorganization drives mitochondrial loss through autophagy/mitophagy, and this mitochondrial depletion is what removes the PGC-1α/TFAM-supported biogenic reserve needed to sustain protein synthesis, so protecting the cytoskeleton or blocking mitophagy should preserve mitochondrial content and partially rescue protein synthesis under unloading. Unit #10 states that microgravity induces cytoskeletal disorganization that triggers autophagy/mitophagy and mitochondrial loss; units #14 and #40 confirm autophagy/mitophagy leads to mitochondrial loss. Units #6, #7, and #32 link PGC-1α and TFAM to mitochondrial biogenesis and note that reduced PGC-1α is associated with microgravity atrophy. The inferred step is causal ordering: the units separately establish cytoskeleton→mitophagy→mitochondrial loss and PGC-1α/TFAM→biogenesis, but do not state that mitophagic mitochondrial loss depletes the biogenic capacity that supports protein synthesis. I am adding that mitochondrial loss is the mechanistic bridge from cytoskeletal damage to the reduced protein synthesis reported in #1 and #13. In C2C12 myotubes or hindlimb-unloaded muscle, inhibiting mitophagy (e.g., Atg5 knockdown) should prevent the fall in mitochondrial content and attenuate the decrease in protein synthesis, whereas PGC-1α overexpression alone should not prevent mitochondrial loss if mitophagy is intact.",
+  "Usrc_doc": 0.3131,
+  "source_docs": [
+   "10.1038_s41598-017-15612-1",
+   "10.3389_fbioe.2021.679650",
+   "10.3390_life13071423",
+   "10.3390_ijms22052333",
+   "10.3390_ijms241311135",
+   "10.1155_2015_747693",
+   "10.1038_s41526-021-00171-7",
+   "10.1371_journal.pone.0061372",
+   "10.1038_s41536-017-0016-1",
+   "10.1186_1423-0127-17-63"
+  ],
+  "material_tokens": 1987
+ },
+ {
+  "branch": "muscle",
+  "index": null,
+  "text": "The anabolic resistance of unloaded muscle reflects a shift in the mTORC2/Akt axis: because mTORC2 activates Akt and Akt suppresses FOXO-driven ligases, loss of mTORC2-supported Akt phosphorylation during unloading releases FOXO1/FOXO3 to transcribe MuRF1/atrogin-1, and this can be reversed by leucine-driven S6K1/mTORC1 anabolic input only if Akt/FOXO suppression is restored. Unit #11 places mTORC1 and mTORC2 upstream of protein synthesis; unit #16 shows mTORC2 activates Protein Kinase C Alpha, and #41 shows suspension lowers mTORC1 activity as judged by reduced S6K1/S6 phosphorylation. Unit #37 links Akt dephosphorylation to E3 ligase and FOXO1/FOXO3 activation, and #20/#17 link MuRF1/atrogin-1 to ubiquitin-proteasome degradation. Unit #38 shows leucine raises mTOR/S6K1/4E-BP1 and protein synthesis. The inferred step is that mTORC2→Akt is the node coupling anabolic sensing to FOXO suppression, so leucine's mTORC1/S6K1 effect alone cannot shut off FOXO-driven ligase transcription unless Akt is rephosphorylated; the units do not directly test this coupling. In suspended muscle, leucine supplementation should raise S6K1 phosphorylation and protein synthesis but fail to suppress MuRF1/atrogin-1 or prevent atrophy unless Akt phosphorylation is concurrently restored (e.g., by IGF-1 or PTEN inhibition).",
+  "Usrc_doc": 0.3753,
+  "source_docs": [
+   "10.3390_ijms19092608",
+   "10.3389_fphys.2020.00071",
+   "10.3390_life13071423",
+   "10.1371_journal.pone.0128846",
+   "10.1038_s41598-017-06416-4",
+   "10.3389_fphys.2019.00187",
+   "10.1371_journal.pone.0217690",
+   "10.3390_ijms22094585",
+   "10.3390_life4030295",
+   "10.7600_jpfsm.4.83"
+  ],
+  "material_tokens": 1987
+ },
+ {
+  "branch": "radiation",
+  "index": null,
+  "text": "Microgravity suppresses homologous recombination by reducing DNA end resection, which shifts double-strand break repair toward error-prone NHEJ and thereby amplifies genomic instability when combined with HZE radiation. Units #45 and #20 establish that simulated microgravity suppresses end resection/FANCD2-mediated HR and downregulates BER/NER genes; #39 and #34 show that DSBs are repaired by HR and NHEJ, and that error-prone NHEJ drives chromosomal translocations. The inferred step is that the microgravity-induced HR deficit forces reliance on NHEJ specifically for the complex, clustered DSBs generated by HZE particles (#3, #4, #19), converting a repair-pathway shift into the genomic instability reported under combined exposure (#43, #44). In fibroblasts exposed to carbon ions under simulated microgravity, forcing HR restoration (e.g., by overexpressing resection factors) should reduce chromosomal aberrations and translocations relative to microgravity plus radiation alone.",
+  "Usrc_doc": 0.2918,
+  "source_docs": [
+   "10.3390_ijms19113689",
+   "10.1038_s41526-017-0019-7",
+   "10.3389_fcell.2022.861006",
+   "10.3390_ijms241813761",
+   "10.3389_fcell.2021.797167",
+   "10.1111_pce.13422",
+   "10.3389_fcell.2021.689662",
+   "10.3389_fbioe.2021.666683",
+   "10.1038_s41526-021-00141-z",
+   "10.3390_ijms21103638"
+  ],
+  "material_tokens": 2010
+ },
+ {
+  "branch": "radiation",
+  "index": null,
+  "text": "HZE-induced oxidative DNA damage (8-oxoG) accumulates because radiation simultaneously generates ROS and downregulates BER, and this persistent base damage is a driver of the senescence/SASP program seen after spaceflight. Units #6 and #9 show that proton/iron exposure causes DNA oxidation and interactive oxidative DNA damage; #24 and #41 identify BER as the pathway (including mtDNA) that removes such base lesions, while #20 reports microgravity/radiation-associated downregulation of BER genes. The inferred step is that unrepaired 8-oxoG lesions, rather than DSBs alone, act as a persistent damage signal that engages senescence programs (#5) and SASP factor secretion (#42 links DDR to NF-κB/immune signaling). Units #2 and #27 support the general link between 8-oxoG/ROS and age-related pathology. In spaceflight or HZE-exposed mice, enhancing BER (e.g., via Mg2+ cofactor supplementation per #17/#18 or glycosylase overexpression) should reduce 8-oxoG burden and lower senescence/SASP markers in tissues relative to untreated irradiated animals.",
+  "Usrc_doc": 0.2682,
+  "source_docs": [
+   "10.3389_fphys.2020.00955",
+   "10.1038_s41526-017-0019-7",
+   "10.3390_ijms18102062",
+   "10.1016_j.isci.2022.105421",
+   "10.3390_ijms221910507",
+   "10.3390_ijms18071426",
+   "10.1007_s11306-013-0556-3",
+   "10.2187_bss.24.17",
+   "10.1038_s41526-023-00339-3",
+   "10.1371_journal.pone.0125236"
+  ],
+  "material_tokens": 2010
+ },
+ {
+  "branch": "radiation",
+  "index": null,
+  "text": "Spaceflight-associated telomere shortening on return triggers an ALT-like adaptive response that depends on homologous recombination and is favored in quiescent, low-telomerase cell states, linking telomere dynamics to stem cell exhaustion. Units #8 and #30 report telomere lengthening in flight followed by shortening and lower telomerase after missions, with an inferred ALT-mediated adaptive response; #21, #28, and #36 show ALT is engaged in quiescent cells with low telomerase and is associated with homologous recombination and Atrx downregulation. The inferred step is that the oxidative stress and HR-modulating conditions of spaceflight (#5, #45) push cells toward ALT, and that repeated shortening (#25) drives stem cell exhaustion, connecting telomere dynamics to the senescence program in #5 and #7. In post-flight samples, ALT-associated markers (e.g., Atrx downregulation, HR foci at telomeres) should be elevated in quiescent stem cell populations and should correlate inversely with telomerase activity and positively with telomere shortening after return.",
+  "Usrc_doc": 0.2894,
+  "source_docs": [
+   "10.1038_s41526-023-00303-1",
+   "10.1515_astro-2022-0038",
+   "10.3390_life12081176",
+   "10.1038_s41526-021-00162-8",
+   "10.1126_sciadv.adg1610",
+   "10.3390_ijms19092546",
+   "10.3389_fphys.2019.00085",
+   "10.1371_journal.pone.0124380",
+   "10.1038_s41526-017-0019-7",
+   "10.3390_ijms21249373"
+  ],
+  "material_tokens": 2010
+ },
+ {
+  "branch": "sans",
+  "index": null,
+  "text": "In SANS, the cephalad fluid shift raises internal jugular venous pressure, which is transmitted retrogradely to the choroid, producing choroidal engorgement and increased intraocular pressure that together drive optic disc edema independently of a rise in intracranial pressure. Units #37 and #40 report that head-down tilt and spaceflight-like venous loading raise internal jugular venous pressure and episcleral venous pressure while reducing the translaminar pressure gradient; #29 and #28 link cerebral venous congestion to choroidal engorgement and thence to raised IOP; #34 shows acute microgravity raises IOP via choroidal thickness and episcleral venous pressure; #6 and #5 tie choroidal congestion to impaired choroidal perfusion. The inferred step is that this venous-to-choroid pressure route is sufficient to generate optic disc edema (#4) without requiring elevated ICP, which is consistent with the ICP-challenging evidence in the background but is not directly stated by any single unit. If jugular venous pressure is selectively lowered (e.g., by LBNP or thigh cuffs) during head-down tilt while ICP is held constant, choroidal thickness and IOP should fall and optic disc edema should be attenuated; a failure of venous decongestion to reduce disc edema despite unchanged ICP would refute the hypothesis.",
+  "Usrc_doc": 0.2396,
+  "source_docs": [
+   "10.1113_jp280318",
+   "10.1038_s41526-020-0097-9",
+   "10.2147_eb.s234076",
+   "10.1038_s41433-018-0070-y",
+   "10.1097_wno.0000000000000207",
+   "10.3389_fphys.2022.933450",
+   "10.1001_jamanetworkopen.2021.31465",
+   "10.3390_encyclopedia3040086",
+   "10.3389_fncir.2022.876789",
+   "10.14814_phy2.13302"
+  ],
+  "material_tokens": 2008
+ },
+ {
+  "branch": "sans",
+  "index": null,
+  "text": "Impaired lymphatic and glymphatic drainage of the optic nerve sheath, caused by venous congestion and altered gravitational loading, is a distinct contributor to SANS that can produce sheath distension and disc edema even when intracranial pressure is not elevated. Unit #9 states that altered gravitational forces and venous stasis impair lymphatic and glymphatic drainage and may contribute to SANS; #38 and #14 describe the glymphatic system's dependence on astroglial perivascular tunnels and its vulnerability to CSF redistribution; #13 links lymphatic/glymphatic drainage to visual impairment and intracranial pressure syndrome, and #15/#16 link sheath distension to IIH. The inferred step is that stagnant sheath lymph flow raises local optic nerve head tissue pressure and sheath distension (#11, #46) without a global ICP rise, a compartmentalized mechanism the units support jointly but do not state. In a ground analog (head-down tilt or dry immersion), measures of optic nerve sheath lymphatic outflow or glymphatic clearance should decline before or in proportion to sheath distension and disc edema, and should do so in subjects whose nICP does not rise; preserved lymphatic clearance with unchanged sheath diameter would refute it.",
+  "Usrc_doc": 0.2692,
+  "source_docs": [
+   "10.3389_fncir.2022.876789",
+   "10.3390_brainsci13081148",
+   "10.3390_life12020268",
+   "10.1038_s41526-023-00300-4",
+   "10.3389_fphys.2021.692361",
+   "10.1001_jamanetworkopen.2021.31465",
+   "10.3389_fphys.2017.00780",
+   "10.1136_bjo-2022-322892",
+   "10.1038_s41526-020-0097-9",
+   "10.1152_japplphysiol.00102.2017"
+  ],
+  "material_tokens": 2008
+ },
+ {
+  "branch": "sans",
+  "index": null,
+  "text": "Orbital fat swelling and one-carbon/B-vitamin genetic susceptibility act as a second, ICP-independent axis of SANS: MTRR/SHMT1 risk alleles with low B-vitamin status amplify tissue water accumulation, so that orbital fat and retinal thickening occur preferentially in genetically susceptible astronauts. Units #7 and #22 show that increased orbital fat water content changes proptosis, axial length, and posterior curvature; #17 attributes SANS signs to orbital fat swelling; #10, #32, #39, and #44 associate MTRR/SHMT1 alleles and B-vitamin insufficiency with greater retinal thickness increases and higher incidence of disc edema and globe flattening. The inferred step is that one-carbon metabolism genotype sets the tissue's capacity to handle fluid/edema, so the same cephalad shift produces more orbital fat and retinal swelling in carriers; the units report the associations but not this causal coupling. In head-down tilt bed rest, carriers of MTRR 66G/SHMT1 1420C with low B-vitamin status should show greater orbital fat water content and retinal thickening than non-carriers matched for venous congestion; if genotype does not modify fat or retinal swelling once venous pressure is accounted for, the hypothesis is refuted.",
+  "Usrc_doc": 0.2688,
+  "source_docs": [
+   "10.3390_brainsci13081148",
+   "10.1038_s41526-020-00124-6",
+   "10.3389_fopht.2023.1279831",
+   "10.3389_fbioe.2023.1095948",
+   "10.14814_phy2.13302",
+   "10.3390_life11080829",
+   "10.3389_fncir.2022.876789",
+   "10.1136_bjo-2022-322892",
+   "10.3390_life12020268",
+   "10.1038_s41526-021-00171-7"
+  ],
+  "material_tokens": 2008
+ }
+]

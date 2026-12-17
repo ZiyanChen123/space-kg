@@ -1,0 +1,334 @@
+﻿branch,window,community_id,community_size,n_seeds_total,n_seeds_matched,frac_seeds_matched,matched_seed_names,community_core_entities
+sans,2012-2014,2012-2014#9,82,30,1,0.0333,sheath distension,HDT; headward fluid shift; ICP; headward fluid redistribution; visual impairment and intracranial pressure syndrome
+sans,2012-2014,2012-2014#17,59,30,1,0.0333,head-down tilt bed rest protocol,MMG; T cells; TGFB1; cd69; transcapillary fluid shifts
+sans,2012-2014,2012-2014#19,52,30,1,0.0333,AG,LIPUS; Low intensity pulsed ultrasound (LIPUS); Coll; INTEGRIN α/β; AG
+sans,2014-2016,2014-2016#4,161,30,3,0.1,cerebrospinal fluid; Internal Jugular Vein; AG,weightlessness; orthostatic intolerance; vestibular network; AG; cerebellum
+sans,2014-2016,2014-2016#6,139,30,8,0.2667,lamina cribrosa; optic disc edema; internal jugular venous pressure; venous congestion; head-down tilt bed rest protocol; elevated intracranial pressure (ICP); optic nerve sheath diameter; sheath distension,HDT; transcapillary fluid shifts; headward fluid shift; ICP; brain
+sans,2014-2016,2014-2016#14,105,30,1,0.0333,parabolic flight,HR; blood pressure; Caloric restriction; parabolic flights; vibration
+sans,2014-2016,2014-2016#16,102,30,1,0.0333,lower body negative pressure,HDBR; lower body negative pressure; locomotion replacement training; midcingulate cortex; disc swelling
+sans,2016-2018,2016-2018#3,254,30,1,0.0333,choroidal thickness,HDBR; gray matter; functional connectivity (FC); Functional Mobility Test (FMT); neuroplasticity
+sans,2016-2018,2016-2018#6,188,30,10,0.3333,cerebrospinal fluid; lamina cribrosa; translaminar pressure gradient; optic disc edema; internal jugular venous pressure; venous congestion; lower body negative pressure; choroidal engorgement; non-invasive intracranial pressure (nICP); optic nerve sheath diameter,ICP; lower body negative pressure; HDT; visual impairment and intracranial pressure syndrome; CO2
+sans,2016-2018,2016-2018#11,131,30,1,0.0333,AG,Cytoskeleton (CSK); SMG; FAK1; Hindlimb suspension (HLS) rats; AG
+sans,2016-2018,2016-2018#12,126,30,1,0.0333,dry immersion,head-down bedrest study; Dry immersion (DI); tissue hypoxia; hematocrit (HCT); MARS500 project
+sans,2016-2018,2016-2018#13,126,30,1,0.0333,parabolic flight,apoptosis; radiation; isoproterenol; T cells; immune deregulation
+sans,2016-2018,2016-2018#36,59,30,1,0.0333,Internal Jugular Vein,weightlessness; looping behavior; bilateral motor cortex; somatosensory inputs; proprioceptive feedback
+sans,2018-2020,2018-2020#1,353,30,10,0.3333,cerebrospinal fluid; lamina cribrosa; translaminar pressure gradient; optic disc edema; internal jugular venous pressure; Internal Jugular Vein; venous congestion; lymphatic drainage; lower body negative pressure; elevated intracranial pressure (ICP),visual impairment and intracranial pressure syndrome; lower body negative pressure; ICP; HDT; CO2
+sans,2018-2020,2018-2020#2,296,30,1,0.0333,dry immersion,head-down bedrest study; HR; orthostatic intolerance; cardiovascular deconditioning; dry immersion
+sans,2018-2020,2018-2020#14,182,30,1,0.0333,choroidal thickness,Space microgravity; photosynthesis; ECM/integrin/FAK pathway; cardiac size; natriuresis
+sans,2018-2020,2018-2020#22,133,30,1,0.0333,parabolic flight,MCS; Insulin-like growth factor-1; Random Positioning Machines; thyroid signal transduction; parabolic flight
+sans,2018-2020,2018-2020#33,98,30,1,0.0333,AG,AG; Potassium Channels; head-up tilting; Src; FAK1
+sans,2020-2022,2020-2022#44,55,30,1,0.0333,B-vitamin status,visual impairment and intracranial pressure syndrome; chorioretinal folds; intracranial venous congestion; homocysteine; 1-carbon metabolism
+sans,2021-2023,2021-2023#4,289,30,1,0.0333,choroidal congestion,mouse; hindlimb unloading (HU) model; SMFs; glucose; Bacteroidetes
+sans,2021-2023,2021-2023#7,275,30,1,0.0333,Space-Associated Neuro-ocular Syndrome,radiation; isolation; Amifostine; International Space Station; circadian dysregulation
+sans,2021-2023,2021-2023#15,205,30,1,0.0333,parabolic flight,random positioning machines (RPMs); space microgravity (SPC-μG); parabolic flights; EGF; Metastasis
+sans,2021-2023,2021-2023#36,91,30,1,0.0333,lymphatic drainage,Earth-based hypergravity exposure; F-actin; electrophysiological characteristics; Young's modulus; survival rates
+sans,2021-2023,2021-2023#45,59,30,1,0.0333,elevated intracranial pressure (ICP),visual impairment and intracranial pressure syndrome; chorioretinal folds; optic chiasm; metamorphopsia; retinal thickening
+immune,2008-2010,2008-2010#1,77,30,1,0.0333,Lymphocyte,Space microgravity; Lymphocyte; HSC93 cells; 1310; Jurkat T lymphocytes
+immune,2010-2012,2010-2012#1,118,30,1,0.0333,Lymphocyte,Space microgravity; HSC93 cells; cortical microtubule; preproHPep; 1310
+immune,2012-2014,2012-2014#3,130,30,1,0.0333,MAPK/ERK,Bone Loss; bone absorption; osteoblasts; osteoclasts; connexin 43
+immune,2012-2014,2012-2014#8,83,30,3,0.1,neutrophils; Lymphocyte; immune dysfunction,SMFs; IL-6; Lymphocyte; TNFa; SMF
+immune,2012-2014,2012-2014#11,68,30,1,0.0333,Immune dysregulation,gravity; mouse; Corticosterone; jerk; infections
+immune,2012-2014,2012-2014#14,66,30,1,0.0333,MAPK activation,Random Positioning Machines; DDR gene expression; FTC-133 follicular thyroid cancer cells; Serum Response Factor; space microgravity (SPC-μG)
+immune,2012-2014,2012-2014#16,64,30,1,0.0333,cytokines,reactive oxygen species; NADPH oxidases; weightlessness; oxidative bursting; 2-D clinorotation
+immune,2014-2016,2014-2016#3,240,30,2,0.0667,neutrophils; Lymphocyte,Earth-based hypergravity exposure; Runx2; Fosb; PF573228; calcification
+immune,2014-2016,2014-2016#10,115,30,2,0.0667,gut microbiota; short-chain fatty acids,iron (Fe); oxidative stress; radiation; Space radiation; circadian rhythmicity
+immune,2014-2016,2014-2016#13,106,30,2,0.0667,Immune dysregulation; immune dysfunction,mouse; hind-limb suspended rat model; solar particle events; infections; Corticosterone
+immune,2014-2016,2014-2016#22,69,30,1,0.0333,oxidative stress response,humans'; low-dose irradiation; International Space Station; Antibiotic resistance; spaceflight environment
+immune,2016-2018,2016-2018#4,219,30,1,0.0333,SCFAs,spaceflight (μ-g vs. A1-g); Bone resorption; headward fluid shift; femurs; cortical thinning
+immune,2016-2018,2016-2018#7,165,30,1,0.0333,immune dysfunction,Bone Loss; osteoclasts; osteoblasts; muscle atrophy; ROS
+immune,2016-2018,2016-2018#9,148,30,2,0.0667,neutrophils; Lymphocyte,Earth-based hypergravity exposure; brain-derived neurotrophic factor; c-fos; Corticosterone; Lymphocyte
+immune,2016-2018,2016-2018#10,135,30,1,0.0333,mtDNA,humans'; skin; antimicrobial resistance (AMR) genes; ISS; Proteobacteria
+immune,2016-2018,2016-2018#15,112,30,2,0.0667,gut microbiota; short-chain fatty acids,E coli; gentamicin; biofilm formation; adhesion; magnetic field
+immune,2016-2018,2016-2018#17,111,30,1,0.0333,neutrophilia,IL-6; Lipopolysaccharides (LPS); IL-1β; PEMF; IL-8
+immune,2016-2018,2016-2018#19,99,30,2,0.0667,plasma cytokines; cytokines,HZE iron ions; MSC; protons; Space radiation; HSCs
+immune,2016-2018,2016-2018#21,98,30,1,0.0333,microbiota dysbiosis,hindlimb unloading (HU) model; iron (Fe); hepcidin; HU; MnSOD
+immune,2016-2018,2016-2018#32,64,30,1,0.0333,gut barrier function,NF-κB; caffeine; cytoskeletal reorganization; omega-3 fatty acids; HMOX1
+immune,2016-2018,2016-2018#38,57,30,2,0.0667,Nrf2 signaling pathway; Immune dysregulation,Space environment exposure; cAMP; Immune dysregulation; thyroid; thyroid stimulating hormone
+immune,2018-2020,2018-2020#6,236,30,2,0.0667,neutrophils; neutrophilia,TNFa; IL-6; Dex; IL-8; Icam1
+immune,2018-2020,2018-2020#8,217,30,2,0.0667,Immune dysregulation; gut microbiota,isolation; hypoxia; gut microbiota; slow-wave sleep; fatigue
+immune,2018-2020,2018-2020#9,206,30,1,0.0333,Simulated μg,apoptosis; radiation; isoproterenol; miR-27b-5p; Simulated μg
+immune,2018-2020,2018-2020#16,171,30,1,0.0333,oxidative stress response,biofilm formation; virulence; biofilm; Hfq; Antibiotic resistance
+immune,2018-2020,2018-2020#21,137,30,2,0.0667,plasma cytokines; cytokines,HZE iron ions; MSC; Space radiation; protons; 56Fe
+immune,2018-2020,2018-2020#28,109,30,1,0.0333,SCFAs,CIR; gut microbiome; HZE particles; neuroinflammation; microglial cells
+immune,2018-2020,2018-2020#29,106,30,1,0.0333,immune dysfunction,oxidative stress; superoxide anion; R. rubrum S1H; WNT signaling; osteopenia
+immune,2018-2020,2018-2020#31,102,30,3,0.1,microbiota dysbiosis; intestinal barrier; probiotics,IFN-c; CD8(+) T cell; butyrate; microbiota dysbiosis; IL-4
+immune,2018-2020,2018-2020#40,65,30,1,0.0333,Lymphocyte,fibroblast growth factor 2; EMF; Lymphocyte; Gingival fluid; eicosanoids
+immune,2018-2020,2018-2020#41,59,30,1,0.0333,mtDNA,cytoskeleton disruption; mtDNA; space exposure; Magnesium; genomic instability
+immune,2020-2022,2020-2022#1,330,30,1,0.0333,oxidative stress response,biofilm formation; E coli; virulence; K.pneumoniae; biofilm
+immune,2020-2022,2020-2022#4,267,30,2,0.0667,neutrophils; cytokines,inflammation; macrophage; IL-6; TNFa; ECs
+immune,2020-2022,2020-2022#6,244,30,1,0.0333,Simulated μg,β-actin protein; vinculin; focal adhesion sites; Erk; p130Cas
+immune,2020-2022,2020-2022#8,236,30,2,0.0667,Immune dysregulation; gut microbiota,radiation; isolation; Amifostine; confinement; in-chromosome aberrations
+immune,2020-2022,2020-2022#9,217,30,1,0.0333,mtDNA,hypoxia; ERα; resveratrol; OXPHOS; slow-wave sleep
+immune,2020-2022,2020-2022#10,213,30,2,0.0667,microbiota dysbiosis; probiotics,mouse; SMFs; microbiota dysbiosis; Bacteroidetes; Firmicutes
+immune,2020-2022,2020-2022#11,211,30,4,0.1333,Neutrophil to Lymphocyte ratio; PKC/NF-kB; immune dysfunction; intestinal barrier,humans'; butyrate; NK cell; immune dysfunction; CD8(+) T cell
+immune,2020-2022,2020-2022#22,158,30,1,0.0333,SCFAs,Space radiation; endothelial dysfunction; gut microbiome; oxidative stress; GCR
+immune,2020-2022,2020-2022#25,137,30,1,0.0333,short-chain fatty acids,μ-g exposure; Glycolysis I; ATP; glutathione; Hif1a
+immune,2021-2023,2021-2023#1,310,30,1,0.0333,Simulated μg,apoptosis; low-shear modeled microgravity (LSMMG); Bcl-2; vinculin; Bax
+immune,2021-2023,2021-2023#4,289,30,1,0.0333,neutrophilia,mouse; hindlimb unloading (HU) model; SMFs; glucose; Bacteroidetes
+immune,2021-2023,2021-2023#7,275,30,1,0.0333,Immune dysregulation,radiation; isolation; Amifostine; International Space Station; circadian dysregulation
+immune,2021-2023,2021-2023#9,259,30,1,0.0333,Nrf2 signaling pathway,Runx2; osteoblastic differentiation; alkaline phosphatase; X-ray irradiation; mineralization
+immune,2021-2023,2021-2023#10,257,30,2,0.0667,mtDNA; intestinal barrier,mitophagy; Ca2+; ERα; ROS; hypoxia
+immune,2021-2023,2021-2023#11,249,30,2,0.0667,immune dysfunction; intestinal barrier disruption,muscle atrophy; bed rest; Dry immersion (DI); muscle mass; immune dysfunction
+immune,2021-2023,2021-2023#16,199,30,1,0.0333,PKC/NF-kB,T cells; IL-2; NK cell; HU; HU
+immune,2021-2023,2021-2023#17,194,30,1,0.0333,gut microbiota,gut microbiota; cataract; Selenium; Vitamin C; vitamin E
+immune,2021-2023,2021-2023#19,189,30,1,0.0333,short-chain fatty acids,μ-g exposure; circadian rhythmicity; gravitaxis; cAMP; EDL
+immune,2021-2023,2021-2023#20,185,30,3,0.1,microbiota dysbiosis; gut barrier function; probiotics,gut microbiome; microbiota dysbiosis; steroid hormone biosynthesis; probiotics; Allobaculum
+immune,2021-2023,2021-2023#29,133,30,1,0.0333,plasma cytokines,stress; immune deregulation; Sleep; sleep deprivation; herpes simplex virus 1
+immune,2021-2023,2021-2023#39,75,30,1,0.0333,subclinical inflammation,insulin resistance; C57BL/6J mice; loss of body mass; trunk exercise; diabetes
+immune,2021-2023,2021-2023#42,68,30,1,0.0333,Neutrophil to Lymphocyte ratio,heat shock proteins (HSPs); HPA axis; glucocorticoids (GCs); oxidative damage; sympathetic nervous system
+bone,2010-2012,2010-2012#4,66,30,1,0.0333,osteoprotegerin,Earth-based hypergravity exposure; spaceflight (μ-g vs. A1-g); calcitonin; pleiotrophin; bone absorption
+bone,2012-2014,2012-2014#3,130,30,6,0.2,sclerostin; Wnt/β-catenin pathway; osteoprotegerin; osteoclast differentiation; osteoclast differentiation and maturation; connexin 43,Bone Loss; bone absorption; osteoblasts; osteoclasts; connexin 43
+bone,2012-2014,2012-2014#19,52,30,3,0.1,Rankl; OPG; INTEGRIN α/β,LIPUS; Low intensity pulsed ultrasound (LIPUS); Coll; INTEGRIN α/β; AG
+bone,2014-2016,2014-2016#2,273,30,1,0.0333,osteoclast (OC),s-μg; reactive oxygen species; apoptosis; ROS; NAC
+bone,2014-2016,2014-2016#5,153,30,1,0.0333,β-catenin,RHOA; RAC1; adipogenic; osteogenesis; BTNP
+bone,2014-2016,2014-2016#6,139,30,1,0.0333,primary cilia,HDT; transcapillary fluid shifts; headward fluid shift; ICP; brain
+bone,2014-2016,2014-2016#7,136,30,10,0.3333,sclerostin; sclerostin; Wnt/β-catenin pathway; Rankl; RANKL; OPG; osteoprotegerin; osteoclast differentiation; osteoclast differentiation and maturation; osteoclast precursors,osteoclasts; Tumor necrosis factor-related apoptosis inducing ligand (TRAIL); Bone Loss; osteoblasts; receptor activator of nuclear factor kappa-B ligand
+bone,2014-2016,2014-2016#11,111,30,1,0.0333,INTEGRIN α/β,Cytoskeleton (CSK); mechano transduction; INTEGRIN α/β; Proliferation; DDR gene expression
+bone,2014-2016,2014-2016#13,106,30,1,0.0333,RANKL/OPG ratio,mouse; hind-limb suspended rat model; solar particle events; infections; Corticosterone
+bone,2014-2016,2014-2016#17,98,30,1,0.0333,connexin 43,shear stress; Rotating wall vessel bioreactors; ECs; nitric oxide (NO); angiogenesis
+bone,2016-2018,2016-2018#1,414,30,1,0.0333,osteoclast precursors,Space microgravity; bone absorption; IL2RA; back pain; Radio Electric Asymmetric Conveyer Technology (REAC)
+bone,2016-2018,2016-2018#2,384,30,2,0.0667,Rankl; osteoclast (OC),s-μg; cell cycle progression rate; Haloarcula argentinensis RR10; cell cycle; EMT
+bone,2016-2018,2016-2018#6,188,30,1,0.0333,primary cilia,ICP; lower body negative pressure; HDT; visual impairment and intracranial pressure syndrome; CO2
+bone,2016-2018,2016-2018#7,165,30,4,0.1333,sclerostin; Wnt/β-catenin pathway; Wnt/β-catenin/Tcf; RANKL,Bone Loss; osteoclasts; osteoblasts; muscle atrophy; ROS
+bone,2016-2018,2016-2018#11,131,30,1,0.0333,INTEGRIN α/β,Cytoskeleton (CSK); SMG; FAK1; Hindlimb suspension (HLS) rats; AG
+bone,2016-2018,2016-2018#16,111,30,1,0.0333,RANKL/OPG ratio,soleus muscle; mouse; liver; kidney; propranolol
+bone,2016-2018,2016-2018#24,94,30,1,0.0333,connexin 43,CsPIN1; Ca2+; auxin; basalt; Ca
+bone,2016-2018,2016-2018#27,81,30,1,0.0333,β-catenin,CIR; bone; bone formation; muscle tissue; HZE particles
+bone,2016-2018,2016-2018#33,61,30,1,0.0333,irisin,alkaline phosphatase; Type I collagen; tibiae; BCL2; osteoblast differentiation
+bone,2018-2020,2018-2020#6,236,30,1,0.0333,Wnt/β-catenin pathway,TNFa; IL-6; Dex; IL-8; Icam1
+bone,2018-2020,2018-2020#12,186,30,1,0.0333,OPG,hindlimb unloading (HU) model; hind-limb suspended rat model; partial weightbearing; trabecular (Tb) bone; bone mineral density
+bone,2018-2020,2018-2020#18,162,30,1,0.0333,osteoclast precursors,s-μg; OCN+ osteoblasts; sperm motility; CD4 T cells; cardiovascular complications
+bone,2018-2020,2018-2020#22,133,30,1,0.0333,INTEGRIN α/β,MCS; Insulin-like growth factor-1; Random Positioning Machines; thyroid signal transduction; parabolic flight
+bone,2018-2020,2018-2020#24,125,30,5,0.1667,sclerostin; SOST; osteoprotegerin; denosumab; irisin,osteoblasts; osteoclasts; bone absorption; osteocytes; mechanical unloading
+bone,2018-2020,2018-2020#31,102,30,1,0.0333,Piezo1,IFN-c; CD8(+) T cell; butyrate; microbiota dysbiosis; IL-4
+bone,2018-2020,2018-2020#35,84,30,1,0.0333,RANKL signaling,International Space Station; astronaut microbiome; bone mass; skin; microbiome
+bone,2020-2022,2020-2022#3,292,30,1,0.0333,primary cilia,Earth-based hypergravity exposure; F-actin; microtubules; astrocyte; cytoskeletal remodeling
+bone,2020-2022,2020-2022#6,244,30,1,0.0333,INTEGRIN α/β,β-actin protein; vinculin; focal adhesion sites; Erk; p130Cas
+bone,2020-2022,2020-2022#10,213,30,1,0.0333,osteoclast differentiation,mouse; SMFs; microbiota dysbiosis; Bacteroidetes; Firmicutes
+bone,2020-2022,2020-2022#13,194,30,1,0.0333,osteoclast precursors,s-μg; TCam-2; IL-20; EpCAM; glutathione S-transferase mu 5
+bone,2021-2023,2021-2023#4,289,30,1,0.0333,SOST,mouse; hindlimb unloading (HU) model; SMFs; glucose; Bacteroidetes
+bone,2021-2023,2021-2023#9,259,30,1,0.0333,Rankl,Runx2; osteoblastic differentiation; alkaline phosphatase; X-ray irradiation; mineralization
+bone,2021-2023,2021-2023#10,257,30,1,0.0333,connexin 43,mitophagy; Ca2+; ERα; ROS; hypoxia
+bone,2021-2023,2021-2023#30,129,30,1,0.0333,osteoclast differentiation,HU mice; Lipid Metabolism; NPY; prostaglandin E2 (PGE2); TH
+cardio,2010-2012,2010-2012#2,72,30,1,0.0333,vascular remodeling,s-μg; Ca2+; CaL channels; RyRs; methanol metabolism
+cardio,2010-2012,2010-2012#4,66,30,1,0.0333,NF-κB,Earth-based hypergravity exposure; spaceflight (μ-g vs. A1-g); calcitonin; pleiotrophin; bone absorption
+cardio,2012-2014,2012-2014#1,270,30,1,0.0333,vascular remodeling,Space microgravity; apoptosis; KatN; KatG; Osteocytic osteolysis
+cardio,2012-2014,2012-2014#4,96,30,1,0.0333,endothelial dysfunction,HZE particles; osteoporosis; oxidative stress; iron (Fe); GCR
+cardio,2012-2014,2012-2014#8,83,30,1,0.0333,TNFa,SMFs; IL-6; Lymphocyte; TNFa; SMF
+cardio,2012-2014,2012-2014#9,82,30,1,0.0333,baroreflex,HDT; headward fluid shift; ICP; headward fluid redistribution; visual impairment and intracranial pressure syndrome
+cardio,2012-2014,2012-2014#17,59,30,1,0.0333,NF-κB,MMG; T cells; TGFB1; cd69; transcapillary fluid shifts
+cardio,2012-2014,2012-2014#19,52,30,2,0.0667,orthostatic intolerance; AG,LIPUS; Low intensity pulsed ultrasound (LIPUS); Coll; INTEGRIN α/β; AG
+cardio,2012-2014,2012-2014#20,50,30,1,0.0333,plasma volume,Magnesium; plasma volume; bone mass; reduced plasma volume; prolonged bed rest
+cardio,2014-2016,2014-2016#1,310,30,1,0.0333,cardiac atrophy,Space microgravity; Icam1; neuroplasticity; cardiac atrophy; microtubules
+cardio,2014-2016,2014-2016#4,161,30,4,0.1333,orthostatic intolerance; baroreflex; vascular remodeling; AG,weightlessness; orthostatic intolerance; vestibular network; AG; cerebellum
+cardio,2014-2016,2014-2016#9,128,30,1,0.0333,TNFa,PEMF; IL-1β; TNFa; IL-6; Lipopolysaccharides (LPS)
+cardio,2014-2016,2014-2016#14,105,30,2,0.0667,CA; sympathetic nerve activity,HR; blood pressure; Caloric restriction; parabolic flights; vibration
+cardio,2014-2016,2014-2016#16,102,30,2,0.0667,cephalad shift; lower body negative pressure,HDBR; lower body negative pressure; locomotion replacement training; midcingulate cortex; disc swelling
+cardio,2014-2016,2014-2016#17,98,30,1,0.0333,Adrenomedullin (ADM),shear stress; Rotating wall vessel bioreactors; ECs; nitric oxide (NO); angiogenesis
+cardio,2014-2016,2014-2016#18,90,30,1,0.0333,plasma volume,bed rest; prolonged bed rest; LBNPEX; muscle mass; plasma volume
+cardio,2014-2016,2014-2016#30,51,30,1,0.0333,endothelial dysfunction,IR; iron ions; protons; immune system; fatigue
+cardio,2016-2018,2016-2018#3,254,30,1,0.0333,cephalad shift,HDBR; gray matter; functional connectivity (FC); Functional Mobility Test (FMT); neuroplasticity
+cardio,2016-2018,2016-2018#4,219,30,1,0.0333,GFAP,spaceflight (μ-g vs. A1-g); Bone resorption; headward fluid shift; femurs; cortical thinning
+cardio,2016-2018,2016-2018#5,201,30,3,0.1,orthostatic intolerance; baroreflex; sympathetic nerve activity,orthostatic intolerance; gravity; HR; cardiac output; orthostatic tolerance (OTT)
+cardio,2016-2018,2016-2018#6,188,30,2,0.0667,CA; lower body negative pressure,ICP; lower body negative pressure; HDT; visual impairment and intracranial pressure syndrome; CO2
+cardio,2016-2018,2016-2018#7,165,30,1,0.0333,ERK/NF-κB/TNF/interleukin 6 pathways,Bone Loss; osteoclasts; osteoblasts; muscle atrophy; ROS
+cardio,2016-2018,2016-2018#8,151,30,1,0.0333,endothelial dysfunction,oxidative stress; superoxide anion; nitric oxide (NO); TGF-β; endothelial dysfunction
+cardio,2016-2018,2016-2018#11,131,30,2,0.0667,vascular remodeling; AG,Cytoskeleton (CSK); SMG; FAK1; Hindlimb suspension (HLS) rats; AG
+cardio,2016-2018,2016-2018#12,126,30,2,0.0667,plasma volume; cardiac atrophy,head-down bedrest study; Dry immersion (DI); tissue hypoxia; hematocrit (HCT); MARS500 project
+cardio,2016-2018,2016-2018#17,111,30,1,0.0333,TNFa,IL-6; Lipopolysaccharides (LPS); IL-1β; PEMF; IL-8
+cardio,2016-2018,2016-2018#32,64,30,1,0.0333,NF-κB,NF-κB; caffeine; cytoskeletal reorganization; omega-3 fatty acids; HMOX1
+cardio,2018-2020,2018-2020#1,353,30,3,0.1,CA; endothelial dysfunction; lower body negative pressure,visual impairment and intracranial pressure syndrome; lower body negative pressure; ICP; HDT; CO2
+cardio,2018-2020,2018-2020#2,296,30,4,0.1333,orthostatic intolerance; orthostatically intolerant astronauts; baroreflex; cardiac atrophy,head-down bedrest study; HR; orthostatic intolerance; cardiovascular deconditioning; dry immersion
+cardio,2018-2020,2018-2020#4,255,30,1,0.0333,plasma volume,HDBR; vestibular stimulation; Functional Mobility Test (FMT); DMN; neuroplasticity
+cardio,2018-2020,2018-2020#6,236,30,1,0.0333,TNFa,TNFa; IL-6; Dex; IL-8; Icam1
+cardio,2018-2020,2018-2020#7,219,30,1,0.0333,GFAP,Earth-based hypergravity exposure; axon defects; unc-70; hemoconcentration; Endothelium
+cardio,2018-2020,2018-2020#9,206,30,1,0.0333,Adrenomedullin (ADM),apoptosis; radiation; isoproterenol; miR-27b-5p; Simulated μg
+cardio,2018-2020,2018-2020#25,120,30,2,0.0667,sympathetic nerve activity; NF-κB,Hindlimb suspension (HLS) rats; Torpor; Hypothermia; tissue hypoxia; metabolism
+cardio,2018-2020,2018-2020#33,98,30,2,0.0667,vascular remodeling; AG,AG; Potassium Channels; head-up tilting; Src; FAK1
+cardio,2020-2022,2020-2022#4,267,30,1,0.0333,TNFa,inflammation; macrophage; IL-6; TNFa; ECs
+cardio,2020-2022,2020-2022#17,170,30,1,0.0333,remodeling,osteoblastic differentiation; alkaline phosphatase; Mitochondrial dysfunction; SMG; mineralization
+cardio,2020-2022,2020-2022#18,169,30,1,0.0333,orthostatically intolerant astronauts,bed rest; muscle atrophy; Protein synthesis; prolonged bed rest; soleus muscle
+cardio,2020-2022,2020-2022#22,158,30,1,0.0333,endothelial dysfunction,Space radiation; endothelial dysfunction; gut microbiome; oxidative stress; GCR
+cardio,2020-2022,2020-2022#28,131,30,1,0.0333,NF-κB,Hindlimb suspension (HLS) rats; head-up tilting; NF-κB; HU; physical inactivity
+cardio,2021-2023,2021-2023#22,163,30,1,0.0333,endothelial dysfunction,CIR; neoplasm; endothelial dysfunction; neuroinflammation; nitric oxide (NO)
+cardio,2021-2023,2021-2023#27,143,30,1,0.0333,Smooth myocytes,angiogenesis; HUVECs; Glycolysis I; tryptase; LSSMG
+cardio,2021-2023,2021-2023#28,134,30,1,0.0333,cardiac atrophy,hind-limb suspended rat model; cardiac arrhythmia; cardiac atrophy; titin; passive muscle stiffness
+hematology,2010-2012,2010-2012#4,66,30,1,0.0333,erythrocytes,Earth-based hypergravity exposure; spaceflight (μ-g vs. A1-g); calcitonin; pleiotrophin; bone absorption
+hematology,2012-2014,2012-2014#1,270,30,1,0.0333,serum ferritin,Space microgravity; apoptosis; KatN; KatG; Osteocytic osteolysis
+hematology,2012-2014,2012-2014#5,93,30,1,0.0333,erythrocytes,spaceflight (μ-g vs. A1-g); P. aeruginosa; oxygen; E coli; biofilm
+hematology,2012-2014,2012-2014#7,86,30,1,0.0333,central venous pressure,HDBR; Resistive vibration exercise; loss of force; midcingulate cortex; medial frontal gyrus
+hematology,2012-2014,2012-2014#17,59,30,1,0.0333,head-down tilt bed rest protocol,MMG; T cells; TGFB1; cd69; transcapillary fluid shifts
+hematology,2012-2014,2012-2014#20,50,30,3,0.1,plasma volume; Hb; hematocrit (HCT),Magnesium; plasma volume; bone mass; reduced plasma volume; prolonged bed rest
+hematology,2014-2016,2014-2016#6,139,30,2,0.0667,central venous pressure; head-down tilt bed rest protocol,HDT; transcapillary fluid shifts; headward fluid shift; ICP; brain
+hematology,2014-2016,2014-2016#11,111,30,1,0.0333,HIFs,Cytoskeleton (CSK); mechano transduction; INTEGRIN α/β; Proliferation; DDR gene expression
+hematology,2014-2016,2014-2016#18,90,30,3,0.1,plasma volume; Hb; hematocrit (HCT),bed rest; prolonged bed rest; LBNPEX; muscle mass; plasma volume
+hematology,2014-2016,2014-2016#29,53,30,1,0.0333,miR-21,GCR; hippocampus; CIR; neurodegeneration; Tubulin
+hematology,2016-2018,2016-2018#6,188,30,1,0.0333,central venous pressure,ICP; lower body negative pressure; HDT; visual impairment and intracranial pressure syndrome; CO2
+hematology,2016-2018,2016-2018#7,165,30,1,0.0333,Bnip3,Bone Loss; osteoclasts; osteoblasts; muscle atrophy; ROS
+hematology,2016-2018,2016-2018#8,151,30,1,0.0333,miR-21,oxidative stress; superoxide anion; nitric oxide (NO); TGF-β; endothelial dysfunction
+hematology,2016-2018,2016-2018#12,126,30,8,0.2667,neocytolysis; erythropoietin; plasma volume; erythrocytes; Hb; anemia; Dry immersion (DI); hematocrit (HCT),head-down bedrest study; Dry immersion (DI); tissue hypoxia; hematocrit (HCT); MARS500 project
+hematology,2016-2018,2016-2018#17,111,30,2,0.0667,Haptoglobin; iron metabolism,IL-6; Lipopolysaccharides (LPS); IL-1β; PEMF; IL-8
+hematology,2016-2018,2016-2018#21,98,30,4,0.1333,hepcidin; ferroportin; serum ferritin; spleen,hindlimb unloading (HU) model; iron (Fe); hepcidin; HU; MnSOD
+hematology,2018-2020,2018-2020#1,353,30,1,0.0333,neocytolysis,visual impairment and intracranial pressure syndrome; lower body negative pressure; ICP; HDT; CO2
+hematology,2018-2020,2018-2020#2,296,30,1,0.0333,central venous pressure,head-down bedrest study; HR; orthostatic intolerance; cardiovascular deconditioning; dry immersion
+hematology,2018-2020,2018-2020#4,255,30,1,0.0333,plasma volume,HDBR; vestibular stimulation; Functional Mobility Test (FMT); DMN; neuroplasticity
+hematology,2018-2020,2018-2020#6,236,30,1,0.0333,Bnip3,TNFa; IL-6; Dex; IL-8; Icam1
+hematology,2018-2020,2018-2020#11,191,30,1,0.0333,Dry immersion (DI),Dry immersion (DI); soleus muscle; humans'; functional connectivity (FC); Neuromuscular electrical stimulation (NEMS)
+hematology,2018-2020,2018-2020#12,186,30,2,0.0667,hepcidin; ferroportin,hindlimb unloading (HU) model; hind-limb suspended rat model; partial weightbearing; trabecular (Tb) bone; bone mineral density
+hematology,2018-2020,2018-2020#26,119,30,6,0.2,Haptoglobin; erythropoietin; erythrocytes; Hb; anemia; hematocrit (HCT),insulin; lipid; wheatgrass; glucose; phosphotransferase system
+hematology,2018-2020,2018-2020#29,106,30,1,0.0333,iron metabolism,oxidative stress; superoxide anion; R. rubrum S1H; WNT signaling; osteopenia
+hematology,2018-2020,2018-2020#37,75,30,1,0.0333,serum ferritin,back pain; “Penguin” axial loading suit; loss of bone mineral density; fracture; intervertebral discs
+hematology,2020-2022,2020-2022#2,322,30,1,0.0333,Bnip3,apoptosis; migration; Bax; mechanical unloading; low-shear modeled microgravity (LSMMG)
+hematology,2020-2022,2020-2022#7,236,30,2,0.0667,iron metabolism; Dry immersion (DI),hind-limb suspended rat model; Dry immersion (DI); gravity deprivation; heart atrophy; titin
+hematology,2020-2022,2020-2022#10,213,30,1,0.0333,spleen,mouse; SMFs; microbiota dysbiosis; Bacteroidetes; Firmicutes
+hematology,2020-2022,2020-2022#16,177,30,1,0.0333,Hb,oxygen; carbon dioxide; cyanobacteria; whole plants; Water
+hematology,2020-2022,2020-2022#25,137,30,1,0.0333,erythrocytes,μ-g exposure; Glycolysis I; ATP; glutathione; Hif1a
+hematology,2020-2022,2020-2022#31,115,30,1,0.0333,bilirubin,Deinococcus radiodurans; LEO; DSB repair; Aging; high vacuum
+hematology,2020-2022,2020-2022#38,85,30,3,0.1,hemolysis; carbon monoxide; anemia,fatigue; Space environment exposure; zero gravity; cognitive decline; HZE radiation
+hematology,2021-2023,2021-2023#1,310,30,1,0.0333,Bnip3,apoptosis; low-shear modeled microgravity (LSMMG); Bcl-2; vinculin; Bax
+hematology,2021-2023,2021-2023#11,249,30,1,0.0333,Dry immersion (DI),muscle atrophy; bed rest; Dry immersion (DI); muscle mass; immune dysfunction
+hematology,2021-2023,2021-2023#16,199,30,1,0.0333,spleen,T cells; IL-2; NK cell; HU; HU
+hematology,2021-2023,2021-2023#20,185,30,1,0.0333,bilirubin,gut microbiome; microbiota dysbiosis; steroid hormone biosynthesis; probiotics; Allobaculum
+hematology,2021-2023,2021-2023#31,123,30,10,0.3333,hemolysis; carbon monoxide; Haptoglobin; erythropoietin; serum iron; iron metabolism; reticulocyte; Hb; anemia; RBC,E coli; Space environment exposure; gamma radiation; anemia; hemolysis
+microbiome,2012-2014,2012-2014#3,130,30,1,0.0333,MAPK/ERK,Bone Loss; bone absorption; osteoblasts; osteoclasts; connexin 43
+microbiome,2012-2014,2012-2014#17,59,30,2,0.0667,p38 MAPK signaling; IgA,MMG; T cells; TGFB1; cd69; transcapillary fluid shifts
+microbiome,2012-2014,2012-2014#18,52,30,1,0.0333,hindlimb unloading (HU) model,hindlimb unloading (HU) model; social isolation; locomotor activity; stroke volume; blood pressure
+microbiome,2012-2014,2012-2014#20,50,30,1,0.0333,insulin resistance,Magnesium; plasma volume; bone mass; reduced plasma volume; prolonged bed rest
+microbiome,2014-2016,2014-2016#9,128,30,1,0.0333,p38 MAPK signaling,PEMF; IL-1β; TNFa; IL-6; Lipopolysaccharides (LPS)
+microbiome,2014-2016,2014-2016#10,115,30,3,0.1,Firmicutes; Bacteroidetes; gut microbiota,iron (Fe); oxidative stress; radiation; Space radiation; circadian rhythmicity
+microbiome,2014-2016,2014-2016#13,106,30,1,0.0333,gut-brain axis,mouse; hind-limb suspended rat model; solar particle events; infections; Corticosterone
+microbiome,2014-2016,2014-2016#18,90,30,1,0.0333,insulin resistance,bed rest; prolonged bed rest; LBNPEX; muscle mass; plasma volume
+microbiome,2014-2016,2014-2016#20,77,30,1,0.0333,hindlimb unloading (HU) model,melatonin; autophagy; hindlimb unloading (HU) model; Bcl-2; 2D-clinostat rotation
+microbiome,2016-2018,2016-2018#4,219,30,1,0.0333,SCFAs,spaceflight (μ-g vs. A1-g); Bone resorption; headward fluid shift; femurs; cortical thinning
+microbiome,2016-2018,2016-2018#9,148,30,2,0.0667,tight junctions; barrier permeability,Earth-based hypergravity exposure; brain-derived neurotrophic factor; c-fos; Corticosterone; Lymphocyte
+microbiome,2016-2018,2016-2018#10,135,30,2,0.0667,Firmicutes; Bacteroidetes,humans'; skin; antimicrobial resistance (AMR) genes; ISS; Proteobacteria
+microbiome,2016-2018,2016-2018#12,126,30,1,0.0333,IgA,head-down bedrest study; Dry immersion (DI); tissue hypoxia; hematocrit (HCT); MARS500 project
+microbiome,2016-2018,2016-2018#15,112,30,1,0.0333,gut microbiota,E coli; gentamicin; biofilm formation; adhesion; magnetic field
+microbiome,2016-2018,2016-2018#21,98,30,2,0.0667,microbiota dysbiosis; hindlimb unloading (HU) model,hindlimb unloading (HU) model; iron (Fe); hepcidin; HU; MnSOD
+microbiome,2016-2018,2016-2018#27,81,30,1,0.0333,neuroinflammation,CIR; bone; bone formation; muscle tissue; HZE particles
+microbiome,2016-2018,2016-2018#32,64,30,1,0.0333,gut barrier function,NF-κB; caffeine; cytoskeletal reorganization; omega-3 fatty acids; HMOX1
+microbiome,2018-2020,2018-2020#8,217,30,2,0.0667,gut microbiota; gut-brain axis,isolation; hypoxia; gut microbiota; slow-wave sleep; fatigue
+microbiome,2018-2020,2018-2020#10,195,30,1,0.0333,Bile acids,reactive oxygen species; IR; nuclear DNA damage; iron (Fe); NADPH oxidases
+microbiome,2018-2020,2018-2020#12,186,30,1,0.0333,hindlimb unloading (HU) model,hindlimb unloading (HU) model; hind-limb suspended rat model; partial weightbearing; trabecular (Tb) bone; bone mineral density
+microbiome,2018-2020,2018-2020#13,184,30,1,0.0333,insulin resistance,bed rest; muscle tissue; bone; Cardiovascular system; dried plum diets
+microbiome,2018-2020,2018-2020#23,129,30,2,0.0667,Firmicutes/Bacteroidetes (F/B) ratio; glucose intolerance,Bone Loss; mouse; muscle atrophy; oxidative stress; losartan
+microbiome,2018-2020,2018-2020#28,109,30,2,0.0667,SCFAs; neuroinflammation,CIR; gut microbiome; HZE particles; neuroinflammation; microglial cells
+microbiome,2018-2020,2018-2020#31,102,30,6,0.2,microbiota dysbiosis; intestinal barrier; TLRs/MyD88/NF-κB signaling pathway; probiotics; indolelactate; microbiota-gut-brain axis,IFN-c; CD8(+) T cell; butyrate; microbiota dysbiosis; IL-4
+microbiome,2018-2020,2018-2020#40,65,30,1,0.0333,IgA,fibroblast growth factor 2; EMF; Lymphocyte; Gingival fluid; eicosanoids
+microbiome,2020-2022,2020-2022#8,236,30,1,0.0333,gut microbiota,radiation; isolation; Amifostine; confinement; in-chromosome aberrations
+microbiome,2020-2022,2020-2022#10,213,30,7,0.2333,Firmicutes/Bacteroidetes (F/B) ratio; Firmicutes; Bacteroidetes; microbiota dysbiosis; probiotics; Bile acids; microbiota-gut-brain axis,mouse; SMFs; microbiota dysbiosis; Bacteroidetes; Firmicutes
+microbiome,2020-2022,2020-2022#11,211,30,2,0.0667,intestinal barrier; tight junctions,humans'; butyrate; NK cell; immune dysfunction; CD8(+) T cell
+microbiome,2020-2022,2020-2022#15,181,30,2,0.0667,chronic stress; vagus nerve,hippocampus; vagus nerve stimulation; dopamine; Serotonin (5-HT); social isolation
+microbiome,2020-2022,2020-2022#17,170,30,1,0.0333,insulin resistance,osteoblastic differentiation; alkaline phosphatase; Mitochondrial dysfunction; SMG; mineralization
+microbiome,2020-2022,2020-2022#22,158,30,2,0.0667,SCFAs; neuroinflammation,Space radiation; endothelial dysfunction; gut microbiome; oxidative stress; GCR
+microbiome,2020-2022,2020-2022#23,154,30,1,0.0333,hindlimb unloading (HU) model,hindlimb unloading (HU) model; X-ray irradiation; MAP kinase pathway; DNA; Erk1/2
+microbiome,2020-2022,2020-2022#42,69,30,1,0.0333,gut-brain axis,ISS; circadian dysregulation; sleep disorders; cognition; sympathetic activation
+microbiome,2021-2023,2021-2023#4,289,30,4,0.1333,Firmicutes/Bacteroidetes (F/B) ratio; Firmicutes; Bacteroidetes; hindlimb unloading (HU) model,mouse; hindlimb unloading (HU) model; SMFs; glucose; Bacteroidetes
+microbiome,2021-2023,2021-2023#8,263,30,1,0.0333,chronic stress,IR; dopamine; GCR; hippocampus; norepinephrine
+microbiome,2021-2023,2021-2023#10,257,30,1,0.0333,intestinal barrier,mitophagy; Ca2+; ERα; ROS; hypoxia
+microbiome,2021-2023,2021-2023#17,194,30,1,0.0333,gut microbiota,gut microbiota; cataract; Selenium; Vitamin C; vitamin E
+microbiome,2021-2023,2021-2023#20,185,30,6,0.2,microbiota dysbiosis; gut barrier function; probiotics; microbiota-gut-brain axis; gut-brain axis; vagus nerve,gut microbiome; microbiota dysbiosis; steroid hormone biosynthesis; probiotics; Allobaculum
+microbiome,2021-2023,2021-2023#21,165,30,1,0.0333,p38 MAPK signaling,reduced gravity; MCS; shear stress; DDR gene expression; migration
+microbiome,2021-2023,2021-2023#22,163,30,1,0.0333,neuroinflammation,CIR; neoplasm; endothelial dysfunction; neuroinflammation; nitric oxide (NO)
+microbiome,2021-2023,2021-2023#27,143,30,1,0.0333,tight junctions,angiogenesis; HUVECs; Glycolysis I; tryptase; LSSMG
+microbiome,2021-2023,2021-2023#39,75,30,1,0.0333,insulin resistance,insulin resistance; C57BL/6J mice; loss of body mass; trunk exercise; diabetes
+muscle,2008-2010,2008-2010#3,57,30,1,0.0333,Akt kinase,s-μg; SM; Scp3; phosphatidyl inositol 3 kinase pathway; early spermatogonia
+muscle,2010-2012,2010-2012#1,118,30,1,0.0333,macrophage,Space microgravity; HSC93 cells; cortical microtubule; preproHPep; 1310
+muscle,2010-2012,2010-2012#2,72,30,1,0.0333,Akt kinase,s-μg; Ca2+; CaL channels; RyRs; methanol metabolism
+muscle,2012-2014,2012-2014#1,270,30,1,0.0333,Akt kinase,Space microgravity; apoptosis; KatN; KatG; Osteocytic osteolysis
+muscle,2012-2014,2012-2014#4,96,30,1,0.0333,mitochondria,HZE particles; osteoporosis; oxidative stress; iron (Fe); GCR
+muscle,2012-2014,2012-2014#8,83,30,1,0.0333,macrophage,SMFs; IL-6; Lymphocyte; TNFa; SMF
+muscle,2014-2016,2014-2016#2,273,30,1,0.0333,macrophage,s-μg; reactive oxygen species; apoptosis; ROS; NAC
+muscle,2014-2016,2014-2016#3,240,30,1,0.0333,FOXO1,Earth-based hypergravity exposure; Runx2; Fosb; PF573228; calcification
+muscle,2014-2016,2014-2016#17,98,30,1,0.0333,protein turnover,shear stress; Rotating wall vessel bioreactors; ECs; nitric oxide (NO); angiogenesis
+muscle,2014-2016,2014-2016#20,77,30,2,0.0667,Akt kinase; autophagy,melatonin; autophagy; hindlimb unloading (HU) model; Bcl-2; 2D-clinostat rotation
+muscle,2014-2016,2014-2016#21,74,30,1,0.0333,mitochondria,HZE particles; oxidative stress; Nrf2; Mg2+; DNA
+muscle,2014-2016,2014-2016#24,67,30,3,0.1,MuRF1; desmin; ubiquitin-proteasome system,OXPHOS; ubiquitin-proteasome system; Glycolysis I; neurodegenerative conditions; cognitive impairment
+muscle,2016-2018,2016-2018#1,414,30,3,0.1,desmin; protein turnover; mitochondrial biogenesis,Space microgravity; bone absorption; IL2RA; back pain; Radio Electric Asymmetric Conveyer Technology (REAC)
+muscle,2016-2018,2016-2018#6,188,30,1,0.0333,Resistance exercise,ICP; lower body negative pressure; HDT; visual impairment and intracranial pressure syndrome; CO2
+muscle,2016-2018,2016-2018#7,165,30,1,0.0333,MuRF1,Bone Loss; osteoclasts; osteoblasts; muscle atrophy; ROS
+muscle,2016-2018,2016-2018#8,151,30,2,0.0667,protein degradation; mitochondria,oxidative stress; superoxide anion; nitric oxide (NO); TGF-β; endothelial dysfunction
+muscle,2016-2018,2016-2018#20,99,30,2,0.0667,Akt kinase; autophagy,autophagy; melatonin; p53; 2-D clinorotation; 2D-clinostat rotation
+muscle,2016-2018,2016-2018#27,81,30,1,0.0333,Forkhead box O (FoxO) transcription factors,CIR; bone; bone formation; muscle tissue; HZE particles
+muscle,2016-2018,2016-2018#30,69,30,1,0.0333,macrophage,Random Positioning Machines; fibronectin; ASAP1; microglial cells; macrophage
+muscle,2016-2018,2016-2018#34,60,30,1,0.0333,ubiquitin-proteasome system,NSCs; ubiquitin-proteasome system; OXPHOS; neurodegenerative conditions; Alzheimer’s Disease
+muscle,2016-2018,2016-2018#41,54,30,1,0.0333,Protein synthesis,Protein synthesis; cardiovascular deconditioning; MicroRNAs; disuse atrophy; TGFB1
+muscle,2018-2020,2018-2020#7,219,30,1,0.0333,atrogin-1,Earth-based hypergravity exposure; axon defects; unc-70; hemoconcentration; Endothelium
+muscle,2018-2020,2018-2020#11,191,30,2,0.0667,desmin; Muscle protein synthesis,Dry immersion (DI); soleus muscle; humans'; functional connectivity (FC); Neuromuscular electrical stimulation (NEMS)
+muscle,2018-2020,2018-2020#13,184,30,1,0.0333,Resistance exercise,bed rest; muscle tissue; bone; Cardiovascular system; dried plum diets
+muscle,2018-2020,2018-2020#15,176,30,2,0.0667,FOXO1; Protein synthesis,Deinococcus radiodurans; liver; LEO; melatonin; kidney
+muscle,2018-2020,2018-2020#17,165,30,1,0.0333,protein turnover,angiogenesis; DDR gene expression; MicroRNAs; cell cycle; wound healing
+muscle,2018-2020,2018-2020#23,129,30,3,0.1,MuRF1; MuRF1; ubiquitin-proteasome system,Bone Loss; mouse; muscle atrophy; oxidative stress; losartan
+muscle,2018-2020,2018-2020#28,109,30,1,0.0333,macrophage,CIR; gut microbiome; HZE particles; neuroinflammation; microglial cells
+muscle,2018-2020,2018-2020#29,106,30,2,0.0667,protein degradation; reduced protein synthesis,oxidative stress; superoxide anion; R. rubrum S1H; WNT signaling; osteopenia
+muscle,2018-2020,2018-2020#30,104,30,4,0.1333,Akt kinase; Tfam; mitochondrial biogenesis; PGC-1a,resveratrol; muscle LIM protein; OXPHOS; sirtuin; osteogenesis
+muscle,2018-2020,2018-2020#32,101,30,3,0.1,mitochondria; autophagy; autophagy/mitophagy,autophagy; p53; mitochondria; mitophagy; 2-D clinorotation
+muscle,2020-2022,2020-2022#4,267,30,2,0.0667,macrophage; M2 macrophages,inflammation; macrophage; IL-6; TNFa; ECs
+muscle,2020-2022,2020-2022#7,236,30,2,0.0667,MuRF1; desmin,hind-limb suspended rat model; Dry immersion (DI); gravity deprivation; heart atrophy; titin
+muscle,2020-2022,2020-2022#9,217,30,5,0.1667,ubiquitin-proteasome system; TFAM; Tfam; mitochondrial biogenesis; PGC-1a,hypoxia; ERα; resveratrol; OXPHOS; slow-wave sleep
+muscle,2020-2022,2020-2022#13,194,30,1,0.0333,autophagy/mitophagy,s-μg; TCam-2; IL-20; EpCAM; glutathione S-transferase mu 5
+muscle,2020-2022,2020-2022#16,177,30,2,0.0667,protein degradation; reduced protein synthesis,oxygen; carbon dioxide; cyanobacteria; whole plants; Water
+muscle,2020-2022,2020-2022#18,169,30,1,0.0333,Protein synthesis,bed rest; muscle atrophy; Protein synthesis; prolonged bed rest; soleus muscle
+muscle,2020-2022,2020-2022#28,131,30,1,0.0333,calpain activation,Hindlimb suspension (HLS) rats; head-up tilting; NF-κB; HU; physical inactivity
+muscle,2020-2022,2020-2022#30,121,30,1,0.0333,Akt kinase,CSCs; CD44; stemness; Yeast; Akt kinase
+muscle,2021-2023,2021-2023#1,310,30,1,0.0333,Akt kinase,apoptosis; low-shear modeled microgravity (LSMMG); Bcl-2; vinculin; Bax
+muscle,2021-2023,2021-2023#3,301,30,1,0.0333,MuRF1,neuroplasticity; Rg1; anxiety; Rb1; social isolation
+muscle,2021-2023,2021-2023#7,275,30,1,0.0333,Resistance exercise,radiation; isolation; Amifostine; International Space Station; circadian dysregulation
+muscle,2021-2023,2021-2023#8,263,30,1,0.0333,calpain activation,IR; dopamine; GCR; hippocampus; norepinephrine
+muscle,2021-2023,2021-2023#9,259,30,2,0.0667,MuRF1; ubiquitin-proteasome system,Runx2; osteoblastic differentiation; alkaline phosphatase; X-ray irradiation; mineralization
+muscle,2021-2023,2021-2023#10,257,30,3,0.1,TFAM; Tfam; mitochondrial biogenesis,mitophagy; Ca2+; ERα; ROS; hypoxia
+muscle,2021-2023,2021-2023#11,249,30,2,0.0667,Protein synthesis; PGC-1a,muscle atrophy; bed rest; Dry immersion (DI); muscle mass; immune dysfunction
+muscle,2021-2023,2021-2023#13,223,30,1,0.0333,autophagy/mitophagy,s-μg; Bcl-2 apoptosis pathway; P. mirabilis; microcin B17; Lcn2
+muscle,2021-2023,2021-2023#28,134,30,1,0.0333,desmin,hind-limb suspended rat model; cardiac arrhythmia; cardiac atrophy; titin; passive muscle stiffness
+muscle,2021-2023,2021-2023#39,75,30,1,0.0333,FOXO1,insulin resistance; C57BL/6J mice; loss of body mass; trunk exercise; diabetes
+muscle,2021-2023,2021-2023#46,50,30,1,0.0333,mitochondria,reactive oxygen species; mitochondria; superoxide dismutases (SOD); Hmox1; Glutathione peroxidase
+radiation,2008-2010,2008-2010#2,60,30,2,0.0667,Space radiation; BER,p53; Space radiation; radioadaptive response; in-chromosome aberrations; Space environment exposure
+radiation,2010-2012,2010-2012#3,71,30,2,0.0667,Space radiation; BER,p53; Space radiation; nitric oxide (NO); apoptosis; in-chromosome aberrations
+radiation,2012-2014,2012-2014#4,96,30,2,0.0667,HZE particles; HZE radiation,HZE particles; osteoporosis; oxidative stress; iron (Fe); GCR
+radiation,2012-2014,2012-2014#8,83,30,1,0.0333,proton radiation,SMFs; IL-6; Lymphocyte; TNFa; SMF
+radiation,2012-2014,2012-2014#12,68,30,2,0.0667,Space radiation; DDR,Polm; stress; immune function; IR; Space radiation
+radiation,2012-2014,2012-2014#13,67,30,1,0.0333,inflammation,radiation; hyperoxia; flaxseed; peroxidation; circadian rhythmicity
+radiation,2012-2014,2012-2014#16,64,30,2,0.0667,reactive oxygen species; Mitochondrial dysfunction,reactive oxygen species; NADPH oxidases; weightlessness; oxidative bursting; 2-D clinorotation
+radiation,2012-2014,2012-2014#20,50,30,2,0.0667,BER; NER Pathway,Magnesium; plasma volume; bone mass; reduced plasma volume; prolonged bed rest
+radiation,2014-2016,2014-2016#2,273,30,3,0.1,reactive oxygen species; Mitochondrial dysfunction; DNA double-strand breaks,s-μg; reactive oxygen species; apoptosis; ROS; NAC
+radiation,2014-2016,2014-2016#9,128,30,1,0.0333,inflammation,PEMF; IL-1β; TNFa; IL-6; Lipopolysaccharides (LPS)
+radiation,2014-2016,2014-2016#10,115,30,1,0.0333,Space radiation,iron (Fe); oxidative stress; radiation; Space radiation; circadian rhythmicity
+radiation,2014-2016,2014-2016#21,74,30,4,0.1333,HZE particles; HZE radiation; BER; NER Pathway,HZE particles; oxidative stress; Nrf2; Mg2+; DNA
+radiation,2014-2016,2014-2016#22,69,30,1,0.0333,oxidative stress response,humans'; low-dose irradiation; International Space Station; Antibiotic resistance; spaceflight environment
+radiation,2014-2016,2014-2016#30,51,30,3,0.1,proton radiation; oxidative DNA damage; DDR,IR; iron ions; protons; immune system; fatigue
+radiation,2016-2018,2016-2018#16,111,30,1,0.0333,senescence programs,soleus muscle; mouse; liver; kidney; propranolol
+radiation,2016-2018,2016-2018#19,99,30,1,0.0333,Space radiation,HZE iron ions; MSC; protons; Space radiation; HSCs
+radiation,2016-2018,2016-2018#21,98,30,1,0.0333,oxidative DNA damage,hindlimb unloading (HU) model; iron (Fe); hepcidin; HU; MnSOD
+radiation,2016-2018,2016-2018#22,97,30,1,0.0333,inflammation,hypoxia; bed rest; winterover syndrome; hypoxia; hypoxic bed rest
+radiation,2016-2018,2016-2018#23,95,30,1,0.0333,Mitochondrial dysfunction,Mitochondrial dysfunction; FOXO3; PTEN; DLD1; Akt
+radiation,2016-2018,2016-2018#25,93,30,2,0.0667,carbon ion irradiation; reactive oxygen species,reactive oxygen species; H2O2; nuclear DNA damage; NAC; cell death
+radiation,2016-2018,2016-2018#27,81,30,1,0.0333,HZE particles,CIR; bone; bone formation; muscle tissue; HZE particles
+radiation,2016-2018,2016-2018#28,74,30,1,0.0333,HZE radiation,HZE radiation; anxiety; cognitive impairment; Coriolis; 56Fe
+radiation,2016-2018,2016-2018#32,64,30,1,0.0333,DDR,NF-κB; caffeine; cytoskeletal reorganization; omega-3 fatty acids; HMOX1
+radiation,2016-2018,2016-2018#38,57,30,1,0.0333,reactive oxygen species production,Space environment exposure; cAMP; Immune dysregulation; thyroid; thyroid stimulating hormone
+radiation,2016-2018,2016-2018#39,57,30,2,0.0667,BER; NER Pathway,IR; Mg2+; DNA; senescence; vasodilation
+radiation,2018-2020,2018-2020#8,217,30,1,0.0333,HZE radiation,isolation; hypoxia; gut microbiota; slow-wave sleep; fatigue
+radiation,2018-2020,2018-2020#10,195,30,6,0.2,carbon ion irradiation; reactive oxygen species; Mitochondrial dysfunction; DNA double-strand breaks; BER; Non-Homologous End Joining,reactive oxygen species; IR; nuclear DNA damage; iron (Fe); NADPH oxidases
+radiation,2018-2020,2018-2020#15,176,30,1,0.0333,NER Pathway,Deinococcus radiodurans; liver; LEO; melatonin; kidney
+radiation,2018-2020,2018-2020#16,171,30,1,0.0333,oxidative stress response,biofilm formation; virulence; biofilm; Hfq; Antibiotic resistance
+radiation,2018-2020,2018-2020#21,137,30,1,0.0333,Space radiation,HZE iron ions; MSC; Space radiation; protons; 56Fe
+radiation,2018-2020,2018-2020#25,120,30,1,0.0333,8-oxoG,Hindlimb suspension (HLS) rats; Torpor; Hypothermia; tissue hypoxia; metabolism
+radiation,2018-2020,2018-2020#27,113,30,1,0.0333,ATM gene,NSCs; CAMK2; SMFs; static magnetic field exposure; neuronal cells
+radiation,2018-2020,2018-2020#28,109,30,1,0.0333,HZE particles,CIR; gut microbiome; HZE particles; neuroinflammation; microglial cells
+radiation,2018-2020,2018-2020#34,94,30,1,0.0333,inflammation,inflammation; DNA methylation; space radiation exposure; C3; retinitis pigmentosa
+radiation,2018-2020,2018-2020#40,65,30,1,0.0333,DDR,fibroblast growth factor 2; EMF; Lymphocyte; Gingival fluid; eicosanoids
+radiation,2018-2020,2018-2020#41,59,30,1,0.0333,genomic instability,cytoskeleton disruption; mtDNA; space exposure; Magnesium; genomic instability
+radiation,2020-2022,2020-2022#1,330,30,1,0.0333,oxidative stress response,biofilm formation; E coli; virulence; K.pneumoniae; biofilm
+radiation,2020-2022,2020-2022#4,267,30,2,0.0667,proton radiation; inflammation,inflammation; macrophage; IL-6; TNFa; ECs
+radiation,2020-2022,2020-2022#8,236,30,1,0.0333,Alternative lengthening of telomeres (ALT),radiation; isolation; Amifostine; confinement; in-chromosome aberrations
+radiation,2020-2022,2020-2022#17,170,30,1,0.0333,Mitochondrial dysfunction,osteoblastic differentiation; alkaline phosphatase; Mitochondrial dysfunction; SMG; mineralization
+radiation,2020-2022,2020-2022#22,158,30,2,0.0667,Space radiation; Telomere length,Space radiation; endothelial dysfunction; gut microbiome; oxidative stress; GCR
+radiation,2020-2022,2020-2022#28,131,30,1,0.0333,8-oxoG,Hindlimb suspension (HLS) rats; head-up tilting; NF-κB; HU; physical inactivity
+radiation,2020-2022,2020-2022#31,115,30,1,0.0333,NER Pathway,Deinococcus radiodurans; LEO; DSB repair; Aging; high vacuum
+radiation,2020-2022,2020-2022#38,85,30,1,0.0333,HZE radiation,fatigue; Space environment exposure; zero gravity; cognitive decline; HZE radiation
+radiation,2021-2023,2021-2023#3,301,30,1,0.0333,γ-H2AX foci,neuroplasticity; Rg1; anxiety; Rb1; social isolation
+radiation,2021-2023,2021-2023#8,263,30,2,0.0667,carbon ion irradiation; genomic instability,IR; dopamine; GCR; hippocampus; norepinephrine
+radiation,2021-2023,2021-2023#22,163,30,1,0.0333,HZE radiation,CIR; neoplasm; endothelial dysfunction; neuroinflammation; nitric oxide (NO)
+radiation,2021-2023,2021-2023#26,143,30,1,0.0333,DDR,nuclear DNA damage; DDR; cell-cycle arrest; membranes; FtsZ
+radiation,2021-2023,2021-2023#37,89,30,3,0.1,ATM gene; BER; Alternative lengthening of telomeres (ALT),in-chromosome aberrations; skeletal muscle stem cells; fibro-adipogenic progenitors; Wzd; CPS
+radiation,2021-2023,2021-2023#46,50,30,2,0.0667,reactive oxygen species; NER Pathway,reactive oxygen species; mitochondria; superoxide dismutases (SOD); Hmox1; Glutathione peroxidase

@@ -1,0 +1,9 @@
+﻿branch,material_tokens,n_binary_units_kept,n_units_total_ppr,kinds,n_hypotheses,top_unit_ppr,last_unit_ppr,seeds
+sans,2057,66,39105,binary,3,0.0131431,0.00088728,30
+immune,2068,74,39105,binary,3,0.00871212,0.0008636,30
+bone,2068,69,39105,binary,3,0.01185941,0.001049,30
+cardio,2052,72,39105,binary,3,0.01172299,0.00100021,30
+hematology,2054,71,39105,binary,3,0.01745911,0.00133519,30
+microbiome,2066,73,39105,binary,3,0.0222863,0.00071149,30
+muscle,2066,71,39105,binary,3,0.01322208,0.00103487,30
+radiation,2065,69,39105,binary,3,0.01532774,0.00105713,30

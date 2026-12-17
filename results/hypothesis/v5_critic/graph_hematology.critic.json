@@ -1,0 +1,32 @@
+[
+ {
+  "index": null,
+  "scores": {
+   "novelty": 3,
+   "relevance": 5,
+   "significance": 4,
+   "verifiability": 4
+  },
+  "overall": 16
+ },
+ {
+  "index": null,
+  "scores": {
+   "novelty": 2,
+   "relevance": 4,
+   "significance": 4,
+   "verifiability": 3
+  },
+  "overall": 13
+ },
+ {
+  "index": null,
+  "scores": {
+   "novelty": 3,
+   "relevance": 4,
+   "significance": 4,
+   "verifiability": 3
+  },
+  "overall": 14
+ }
+]

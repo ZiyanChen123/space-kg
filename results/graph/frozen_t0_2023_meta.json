@@ -1,0 +1,7 @@
+{
+ "t0": "2023-12-31",
+ "entities": 23008,
+ "relations": 39105,
+ "hyperedges": 10989,
+ "hyperedge_member_rows": 48566
+}

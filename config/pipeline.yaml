@@ -1,0 +1,221 @@
+# ⚠️ 2026-11-20 布局迁移：本文的 `paths` / `storage` 两段来自旧布局时代。
+# - `final_kg: data/final/kg_global.db` 从未生成（data/final 已迁入 data/deprecated/final）；
+# - 现在主存是 `data/graph/resolved/<name>.resolved/`（JSONL canonical）+ 同名 .db（派生），
+#   读取统一走 `spacekg.kg.storage.load_resolved_kg`，不再用全局单库；
+# - `storage.backend` 只描述旧 v2 语义，当前代码不读取。
+# 权威说明见 docs/STORAGE.md。以下键保留只为兼容历史脚本读取，新代码不要依赖。
+paths:
+  raw_md: "data/raw/md"
+  processed_ingested: "data/processed/ingested"
+  processed_chunks: "data/processed/chunks"
+  processed_entities: "data/processed/entities"
+  processed_normalized: "data/processed/normalized"
+  processed_summaries: "data/processed/summaries"
+  processed_annotated: "data/processed/annotated"
+  processed_binary: "data/processed/binary"
+  processed_hyper: "data/processed/hyper"
+  final: "data/final"
+  # 主存为 SQLite；旧的 .json 仍可直接作为输入/输出（见 src/kgstore）。
+  final_kg: "data/final/kg_global.db"
+  logs: "logs"
+  cache: "cache"
+
+entity_types:
+  definitions:
+    DISEASE: "Diseases, disorders, syndromes"
+    PHENOTYPE: "Phenotypes, symptoms, observable characteristics"
+    ANATOMY: "Anatomical structures, tissues, organs, bones"
+    CELL: "Cell types"
+    ORGANISM: "Organisms, species"
+    GENE: "Genes"
+    PROTEIN: "Proteins"
+    CHEMICAL_OR_DRUG: "Chemical compounds, drugs, metabolites"
+    BIOLOGICAL_PROCESS: "Biological processes, pathways"
+    METHOD: "Experimental methods, techniques"
+    ENVIRONMENTAL_FACTOR: "Environmental or space-related factors"
+    ORGANIZATION: "Space agencies or research programmes operating an experiment (not author affiliations)"
+    Other: "Other entity types"
+
+chunking:
+  chunk_size: 3000
+  min_chunk_size: 200
+  batch_size: 5
+  #: 并发数按推理后端调：vLLM 在 H100 上实测 8 并发 GPU 利用率仅 ~30%，
+  #: 提到 16 后请求在 vLLM 内部排队（max_num_seqs 远大于 16），总吞吐随之上升。
+  #: 若换回 Ollama/LM Studio 这类小并发后端，改回 8。
+  max_concurrent_batches: 16
+
+ingestion:
+  # One extra LLM round-trip per document, used only for title/authors/journal/
+  # pub_date/abstract. Nothing in the pipeline consumes those fields (the PubTator
+  # lookup uses the filename-derived DOI), so batch runs can set this to false.
+  llm_metadata: false
+  #: 清洗阶段把「定义之后的缩写」替换成全称（SANS -> Spaceflight-associated
+  #: neuro-ocular syndrome），原始 md 不动。目的是让抽取器不再造出缩写实体，
+  #: 从源头减少规范化难度。定义处那个括号保留，缩写还会记进实体的
+  #: original_names，所以不会丢信息。改成 false 可作为消融对照。
+  expand_abbreviations: true
+
+storage:
+  # ⚠️ 已弃用（2026-11-20）：旧布局的单库语义，当前建图写 resolved bundle，不读本段。
+  # 保留键名以免历史脚本 KeyError；新代码请用 kgnext 的 bundle/db 双存储（docs/STORAGE.md）。
+  backend: sqlite
+  export_json: false
+  export_json_dir: "data/final"
+
+pubtator:
+  enable: true
+  proxy: null
+  cache_dir: "cache/pubtator"
+
+bioportal:
+  enable: false
+  api_key: ${BIOPORTAL_API_KEY}
+  timeout: 600.0
+  proxy: null
+
+entity_extraction:
+  temperature: 0.0
+  #: 2400s：既然不设输出上限，单次调用就可能一直生成到上下文上限
+  #: （32K 输出 @30 tok/s ≈ 18 分钟单槽、双槽共享 ≈ 36 分钟）。
+  #: 超时必须留在这之上，否则超时就成了事实上的输出上限。
+  chunk_timeout: 2400.0
+  max_retries_per_chunk: 3
+  max_chunks: 100
+  max_concurrent_chunks: 16
+
+relation_extraction:
+  temperature: 0.0
+  #: 2400s 只是兜底：流式"跑飞"守卫（见下）会在模型复读时几百毫秒内断开，
+  #: 实测一次跑飞从 ~19 分钟压到 ~24 秒。这里留大值是为了不误杀正常的长输出。
+  chunk_timeout: 2400.0
+  max_entities_in_context: 80
+  max_retries_per_chunk: 2
+  # 与实体抽取的 max_chunks 对齐：超过 80 块的论文此前后半篇关系被静默丢弃。
+  max_chunks: 100
+  max_concurrent_chunks: 16
+  # 流式"跑飞"守卫：模型复读同一条记录时立刻断开，用已生成的部分做抢救。
+  # 判的是输出退化（在重复自己），不是输出长度，正常回答不受影响。
+  # 关掉就退回"一路生成到上下文上限再截断"的老行为。
+  loop_guard: true
+  loop_guard_repeat_limit: 3
+
+normalization:
+  use_llm_verification: true
+  max_candidates: 5
+  #: 同时在飞的判定请求数。实测依据（2026-11-01 冒烟日志）：
+  #:   单流解码 21 tok/s；构建阶段并发 48 时聚合吞吐 p90 466 / 峰值 660 tok/s，
+  #:   KV 峰值 87.7%（那是 4–8k 的构建 prompt）。
+  #: 判定 prompt 实测 p50 ≈ 890 tokens、max ≈ 1140，KV 只占 ~1/3，所以瓶颈在算力不在显存。
+  #: 48 = 观测到的饱和点；再往上只会排队。KV 长期低于 70% 且 Waiting=0 时可以试 64
+  #: （前提 --max-num-seqs 同步调大）。小卡/小后端（Ollama、LM Studio）请降到 4–8。
+  concurrency: 48
+  #: 单条判定的重试次数。只重试这一条，不再牵连同批其他实体。
+  decision_retries: 2
+  #: 连续这么多次判定失败就整体中止。端点掉线时，逐条重试会把"服务不可用"
+  #: 摊成几十分钟的空转（404 个实体 × 4 次退避 = 16 分钟），所以尽早停。
+  abort_after_failures: 12
+  #: 每个实体最多喂几条关系当上下文（0 = 关）。规范化后移到关系抽取之后，
+  #: 才能拿到"这个实体参与了什么"；覆盖不到一半实体，拿不到就自动退回无上下文。
+  context_relations: 4
+  use_relations: true
+  #: 候选自带的同义词/本体 id 一起给模型看（缩写消歧最有效，且不额外花钱）。
+  use_synonyms: true
+  #: 缓存键是否包含归一化后的描述/证据签名。true 时，同名同类型但描述不同的实体
+  #: 不复用同一个判定；false 会退回旧的 name|type 缓存（有跨义项污染风险）。
+  cache_by_description: true
+  #: 以下三项只在"无 LLM"的批量兜底路径（无 llm_factory / use_llm_verification=false）
+  #: 下生效：batch_size / batch_concurrency 决定兜底分批，max_concurrent 仅进初始化日志。
+  max_concurrent: 8
+  batch_size: 5
+  batch_concurrency: 8
+
+deduplication:
+  #: 仅对"论文未定义展开的缩写"生效：描述/证据 token 相似度低于该阈值时保持拆分。
+  #: 全称在单篇内按一个义项直接合并（one sense per discourse）；论文定义过的缩写
+  #: 也直接合并（ingestion 已把全文替换成该展开）。取值贴近"近重复"而非语义相似，
+  #: 因为同义改写实测只有 0.08–0.54。
+  entity_sense_merge_threshold: 0.9
+  embedding_model: "BAAI/bge-m3"
+
+neo4j:
+  uri: ${NEO4J_URI}
+  user: ${NEO4J_USER}
+  password: ${NEO4J_PASSWORD}
+
+agent:
+  chain:
+    ingestion:
+      enabled: true
+    chunker:
+      enabled: true
+      relevance_threshold: 0.3
+    annotator:
+      enabled: true
+    summarizer:
+      enabled: true
+      batch_size: 5
+      max_segments: 100
+      temperature: 0.1
+      max_concurrent_batches: 16
+      min_process_chars: 50
+    entity_extraction:
+      enabled: true
+      max_retries_per_chunk: 3
+    normalization:
+      enabled: true
+    relation_extraction:
+      enabled: true
+      max_retries_per_chunk: 3
+    schema_alignment:
+      enabled: true
+      temperature: 0.0
+      timeout: 300.0
+      batch_size: 20
+      batch_concurrency: 8
+    evaluator:
+      enabled: true
+      #: 评估是逐条 LLM 调用（每条 1 次），是全流程最串行的阶段之一；
+      #: 默认 4 是给 LM Studio 留的，vLLM/H100 下 16 才喂得饱。
+      max_concurrent: 16
+    neo4j_import:
+      enabled: false
+
+  llm:
+    timeout: 1800.0
+    #: 本地模型（Ollama）的推理强度。`none` = 关掉"思考"模式。
+    #: 实测同一个块：思考开 8271 token / 270s，思考关 591 token / 20s，
+    #: 而 Ollama 的 OpenAI 接口不返回推理内容，这些 token 完全不可见，
+    #: 只表现为慢 10 倍以上并顶穿 chunk_timeout。
+    #: 改成 "default"（或留空）可以打开思考，用于质量对照实验。
+    local_reasoning_effort: "none"
+    #: 这里**故意不设输出长度上限**：关系抽取每条都要输出实体名/类型/关系/
+    #: 三个评分/证据句，且推理内容也算 token，加 max_tokens 只会把合法输出
+    #: 截断成无法解析的 JSON（langchain 直接抛 "length limit was reached"），
+    #: 结果是整块关系丢失。真正的边界是 OLLAMA_CONTEXT_LENGTH。
+
+quality_scoring:
+  max_retries: 2
+  quality_threshold: 0.6
+
+# 推理阶段的默认值。Web 表单与 CLI 显式传参时以调用方为准（传 None 才读这里），
+# 所以这里改的是"没写参数时的默认行为"，不会覆盖界面上的勾选。
+reasoning:
+  mechanism_retrieval:
+    #: 生成假说**之前**先跑一个检索智能体：它持有与机制检索 / 评测智能体同一套
+    #: 工具（自有图谱 + 外部文献 / 联网 / 外部图谱），策略是"先在图谱里走、
+    #: 断掉的地方再去外面补"，检索结果注入生成提示词。
+    #: 打开后生成侧是**开卷**的，当前的指标是 断言支持率 与其 依据来源
+    #: （internal / external / none），不再另设内、外两套支持率。
+    #: 关掉：CLI 加 --no-mechanism-retrieval，或界面取消勾选。
+    enabled: true
+    #: 检索预算：工具调用上限（20 = Qwen-Agent 的 MAX_LLM_CALL_PER_RUN，
+    #: 联网基线用的是同一个数；两支方法预算相同才谈得上对比）
+    max_tool_calls: 20
+    #: 注意键名有误导：tool_calls 实际喂给 agent/reasoning/orchestrator.py 的
+    #: min_tool_calls（下限），而上面的 max_tool_calls 才是预算上限（CAP）。
+    tool_calls: 8
+    web_search: true
+    #: 关掉后机制检索只给内部图谱工具（外部文献 / 联网 / 外部图谱整组不挂），
+    #: 用于对照"外部知识对推理的影响"。界面上的同名勾选优先于这里。
+    external: true

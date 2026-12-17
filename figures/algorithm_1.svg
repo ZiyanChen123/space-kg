@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="448.56pt" height="331.00pt" viewBox="0 0 448.56 331.00">
+<rect width="448.56" height="331.00" fill="#FFFFFF"/>
+<rect x="2" y="2" width="444.56" height="327.00" rx="5" fill="#F4F7F5" stroke="#DCE4E1" stroke-width="0.7"/>
+<text xml:space="preserve" x="12.00" y="17.00" font-family="Consolas" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">Input:  Research direction d; temporal cutoff t₀ (2023-12-31); frozen hypergraph G≤t₀</text>
+<text x="12.00" y="29.50" font-family="Consolas" font-size="7.0" font-weight="700" font-style="normal" fill="#152420" text-anchor="start">Output: Top-ranked mechanistic hypotheses H* = {h₁, h₂, h₃} with supporting unit IDs</text>
+<text x="39.00" y="44.50" font-family="Consolas" font-size="7.0" font-weight="700" font-style="normal" fill="#0072B2" text-anchor="start">// Stage I: Multi-Round Frontier Intake &amp; Hybrid Entity Grounding</text>
+<text x="30.00" y="55.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">1</text>
+<text x="39.00" y="55.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">Q ← LLM.plan(d, n_queries ∈ [3, 6])</text>
+<text x="220.00" y="55.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Generate PubMed queries</text>
+<text x="30.00" y="66.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">2</text>
+<text x="39.00" y="66.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">A ← PubMed.fetch(Q, date ≤ t₀)</text>
+<text x="220.00" y="66.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Retrieve pre-cutoff abstracts</text>
+<text x="30.00" y="77.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">3</text>
+<text x="39.00" y="77.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">(B, E, W) ← LLM.read(A)</text>
+<text x="220.00" y="77.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Background, entities, weights</text>
+<text x="30.00" y="88.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">4</text>
+<text x="39.00" y="88.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">N ← RRF(BM25(E, G≤t₀), BGE-M3(E, G≤t₀))</text>
+<text x="220.00" y="88.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Hybrid entity linking</text>
+<text x="30.00" y="99.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">5</text>
+<text x="39.00" y="99.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">for t = 3 to 5 do</text>
+<text x="220.00" y="99.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Interactive roaming loop</text>
+<text x="30.00" y="110.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">6</text>
+<text x="54.40" y="110.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">(N, A) ← LLM.act({search_graph, search_pubmed, deliver} | N, B, W)</text>
+<text x="320.50" y="110.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Non-repeat pools</text>
+<text x="30.00" y="121.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">7</text>
+<text x="39.00" y="121.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">E* ← LLM.finalize(N)</text>
+<text x="220.00" y="121.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Lock canonical seed entities</text>
+<text x="39.00" y="136.50" font-family="Consolas" font-size="7.0" font-weight="700" font-style="normal" fill="#009E73" text-anchor="start">// Stage II: Personalized PageRank Subgraph &amp; Hypothesis Synthesis</text>
+<text x="30.00" y="147.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">8</text>
+<text x="39.00" y="147.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">p⁽ᵗ⁺¹⁾ ← α Pᵀ p⁽ᵗ⁾ + (1 − α) e(E*)</text>
+<text x="220.00" y="147.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Directed bipartite PPR (α = 0.85)</text>
+<text x="30.00" y="158.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">9</text>
+<text x="39.00" y="158.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">U ← TopK(p*, K = 60)</text>
+<text x="220.00" y="158.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Top-60 numbered knowledge units</text>
+<text x="30.00" y="169.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">10</text>
+<text x="39.00" y="169.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">H⁽⁰⁾ ← LLM.generate(B, E*, U, n = 3)</text>
+<text x="220.00" y="169.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Statement, mechanism, prediction</text>
+<text x="39.00" y="184.50" font-family="Consolas" font-size="7.0" font-weight="700" font-style="normal" fill="#D55E00" text-anchor="start">// Stage III: Evidence-Grounded Critique &amp; Best-of-R Refinement</text>
+<text x="30.00" y="195.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">11</text>
+<text x="39.00" y="195.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">for each hypothesis h ∈ H⁽⁰⁾ do</text>
+<text x="30.00" y="206.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">12</text>
+<text xml:space="preserve" x="54.40" y="206.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">h_best ← h;  s_best ← Score(Critic(h, PubMed(h, ≤ t₀)))</text>
+<text x="30.00" y="217.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">13</text>
+<text x="54.40" y="217.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">for r = 1 to 3 do</text>
+<text x="30.00" y="228.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">14</text>
+<text x="69.80" y="228.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">c ← Critic(B, PubMed(h, ≤ t₀), h)</text>
+<text x="220.00" y="228.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// 4 axes (0–5): nov, rel, sig, verif</text>
+<text x="30.00" y="239.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">15</text>
+<text x="69.80" y="239.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">if min(c.scores) ≥ 4 then break</text>
+<text x="220.00" y="239.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Early stop when all axes ≥ 4</text>
+<text x="30.00" y="250.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">16</text>
+<text x="69.80" y="250.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">route ← Reviewer(</text>
+<text x="135.25" y="250.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">c)</text>
+<text x="220.00" y="250.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// {graph_expand | pubmed | background}</text>
+<text x="30.00" y="261.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">17</text>
+<text x="69.80" y="261.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">M_new ← FetchMaterial(route, h, c.weaknesses, ≤ t₀)</text>
+<text x="30.00" y="272.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">18</text>
+<text x="69.80" y="272.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">h' ← Refiner(h, c.weaknesses, M_new)</text>
+<text x="220.40" y="272.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="start">// Jointly revise 3 fields</text>
+<text x="30.00" y="283.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">19</text>
+<text x="69.80" y="283.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">s' ← Score(Critic(B, PubMed(h', ≤ t₀), h'))</text>
+<text x="30.00" y="294.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">20</text>
+<text xml:space="preserve" x="69.80" y="294.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">if s' &gt; s_best then (h_best, s_best) ← (h', s');  h ← h'</text>
+<text x="30.00" y="305.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">21</text>
+<text x="54.40" y="305.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">append h_best to H*</text>
+<text x="30.00" y="316.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#5F6F69" text-anchor="end">22</text>
+<text x="54.40" y="316.50" font-family="Consolas" font-size="7.0" font-weight="normal" font-style="normal" fill="#152420" text-anchor="start">return H*</text>
+</svg>

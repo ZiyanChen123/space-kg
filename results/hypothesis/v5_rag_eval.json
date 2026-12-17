@@ -1,0 +1,439 @@
+[
+ {
+  "branch": "bone",
+  "index": null,
+  "text": "Microgravity-induced collapse of the osteoblast actin cytoskeleton and loss of focal adhesions de-represses BMP signaling, which in turn drives increased sclerostin expression in osteocytes, coupling unloading to suppressed Wnt/β-catenin-dependent bone formation. Unit #2 reports that microgravity collapses the osteoblast actin cytoskeleton and decreases focal adhesion formation, and that this inhibits the BMP signaling axis; it also states that BMP family proteins regulate sclerostin expression and that mechanical unloading increases sclerostin to promote resorption. Unit #1 establishes that sclerostin inhibits Wnt/β-catenin in osteoblasts, reducing their proliferation and differentiation. The inferred step is that the cytoskeletal/BMP change is the causal upstream event that raises sclerostin output; the units report the individual links but do not explicitly connect unloading-induced cytoskeletal collapse to sclerostin via BMP. In hindlimb-unloaded or simulated-microgravity osteocyte cultures, stabilizing the actin cytoskeleton or restoring focal adhesions (e.g., via RhoA activation) should prevent the rise in sclerostin and preserve Wnt/β-catenin target gene expression in co-cultured osteoblasts.",
+  "Usrc_doc": 0.2149,
+  "source_docs": [
+   "10.3389_fcell.2020.00096",
+   "10.3390_ijms22094585",
+   "10.1371_journal.pone.0063661",
+   "10.3390_life13071423",
+   "10.3390_ijms21093031",
+   "10.3390_app10134433",
+   "10.1155_2015_747693",
+   "10.1371_journal.pone.0061372",
+   "10.1186_s12576-020-00744-3",
+   "10.3390_biomedicines10020342"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "bone",
+  "index": null,
+  "text": "Sclerostin released by unloaded osteocytes suppresses Wnt/β-catenin signaling not only in osteoblasts but also in neighboring muscle cells, and this osteocyte-to-muscle Wnt crosstalk contributes to the concurrent muscle weakness seen in microgravity. Unit #4 states that sclerostin (SOST), expressed by osteocytes and osteoblasts, suppresses Wnt3a-mediated crosstalk between MLO-Y4 osteocytes and C2C12 muscle cells by regulating Wnt/β-catenin, and that muscle-derived SOST acts synergistically with bone-derived SOST to inhibit osteogenesis. Unit #2 establishes that mechanical unloading increases sclerostin expression. The inferred step is that microgravity-driven sclerostin elevation is the shared mediator linking bone unloading to muscle dysfunction; the units establish the sclerostin–muscle Wnt link and the unloading–sclerostin link separately but do not report the combined microgravity scenario. In hindlimb-unloaded mice, muscle-specific Wnt/β-catenin reporter activity should fall and grip strength should decline in proportion to serum or muscle sclerostin; neutralizing sclerostin antibody should rescue muscle Wnt signaling and strength without requiring mechanical reloading.",
+  "Usrc_doc": 0.2817,
+  "source_docs": [
+   "10.3390_biomedicines10020342",
+   "10.3389_fphys.2021.749464",
+   "10.3390_ijms22094585",
+   "10.3389_fcell.2020.00096",
+   "10.3390_app10134433",
+   "10.1007_s11914-021-00713-8",
+   "10.1371_journal.pone.0061372",
+   "10.1007_s00223-021-00836-1",
+   "10.1016_s1672-0229(08)60016-9",
+   "10.3390_life13071423"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "bone",
+  "index": null,
+  "text": "Because Wnt/β-catenin signaling both promotes osteoblast differentiation and blocks RANKL/RANK interaction, the unloading-induced sclerostin rise shifts the RANKL/OPG ratio toward resorption by relieving Wnt-mediated suppression of RANKL, so that sclerostin antibody therapy reduces bone loss partly by restoring this Wnt brake on osteoclastogenesis rather than only by stimulating formation. Unit #1 states that sclerostin inhibits Wnt/β-catenin in osteoblasts and that Wnt signaling inhibits bone resorption by blocking RANKL/RANK interaction, while also noting that modeled microgravity increases RANKL-mediated osteoclastogenesis. Unit #2 states that unloading increases sclerostin to promote resorption. The inferred step is that sclerostin's resorptive effect is mediated through loss of Wnt-dependent suppression of RANKL/RANK, i.e., a sclerostin→Wnt→RANKL/OPG axis; the units report the Wnt–RANKL brake and the sclerostin–Wnt inhibition but do not explicitly place them in series. In unloaded mice, sclerostin antibody treatment should lower the RANKL/OPG ratio and osteoclast number; if the Wnt–RANKL brake is the operative mechanism, the reduction in osteoclastogenesis should be blunted in osteoblast-lineage cells with constitutive β-catenin activation, whereas the anabolic response should persist.",
+  "Usrc_doc": 0.3232,
+  "source_docs": [
+   "10.3389_fphys.2021.749464",
+   "10.3390_ijms22094585",
+   "10.3390_biomedicines10020342",
+   "10.1007_s11914-021-00713-8",
+   "10.1155_2015_747693",
+   "10.1038_s41526-021-00146-8",
+   "10.1371_journal.pone.0250715",
+   "10.3390_app10134433",
+   "10.3390_ijms18102132",
+   "10.3390_ijms20061357"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "cardio",
+  "index": null,
+  "text": "Microgravity-induced cephalad fluid shift raises cerebral artery transmural pressure, driving focal adhesion kinase/Src-mediated hypertrophic remodeling of cerebral arteries and atrophic remodeling of lower-body arteries, and this regionally divergent remodeling is a primary cause of post-flight orthostatic intolerance. Unit #1 reports that cephalic fluid shifting changes transmural pressure and local mechanical stress on arterial walls, and that cerebral arteries hypertrophy while lower-body arteries atrophy; it also proposes focal adhesions (FAK/Src) as the mechanotransduction step converting mechanical stress into remodeling, though the FAK/Src link is stated as a hypothesis in the source rather than demonstrated. Unit #2 independently reports the same regional divergence (cerebrovascular hypertrophic remodeling with increased myogenic tone vs. mesenteric atrophic remodeling with decreased myogenic tone) and attributes orthostatic intolerance to altered cerebral autoregulation plus inability to raise peripheral resistance. The inferred step is that the two regional adaptations act synergistically: cerebral hyperreactivity impairs autoregulation while lower-body atrophy prevents vasoconstrictor reserve, jointly producing orthostatic intolerance. If FAK/Src-mediated mechanotransduction is the initiating step, then inhibiting FAK/Src in hindlimb-unweighted rats should prevent both the cerebral hypertrophic and mesenteric atrophic remodeling and preserve orthostatic tolerance on re-loading; if remodeling and intolerance persist despite FAK/Src inhibition, the hypothesis is refuted.",
+  "Usrc_doc": 0.2414,
+  "source_docs": [
+   "10.1139_cjpp-2017-0665",
+   "10.1371_journal.pone.0019775",
+   "10.1371_journal.pone.0097737",
+   "10.3390_ijms20163947",
+   "10.3390_life4040621",
+   "10.3390_brainsci13081148",
+   "10.1152_ajpheart.00611.2022",
+   "10.1038_s41467-023-41990-4",
+   "10.3390_ijms241914531",
+   "10.1007_s00421-009-1346-5"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "cardio",
+  "index": null,
+  "text": "Altered intracellular Ca2+ handling in vascular smooth muscle cells — specifically CaL channel influx and RyR-mediated Ca2+ sparks acting on KCa channels — is the common cellular mechanism producing opposite structural remodeling in cerebral versus lower-body arteries after simulated microgravity. Unit #2 states that intracellular Ca2+ in VSMCs determines functional and structural adaptation, with CaL channels and RyRs controlling excitation-contraction coupling and subsequent remodeling, and reports that cerebral arteries show increased myogenic tone/hypertrophic remodeling while mesenteric arteries show decreased myogenic tone/atrophic remodeling. Unit #1 supplies the upstream trigger: cephalad fluid shift alters transmural pressure and local mechanical stress. The inferred step is that the same Ca2+-handling machinery responds divergently to increased versus decreased intraluminal pressure, so that pressure elevation in cerebral vessels and pressure reduction in lower-body vessels drive opposite remodeling phenotypes through a shared Ca2+-dependent pathway. If Ca2+ handling is the common node, then pharmacologically blocking CaL channels or RyRs during hindlimb unloading should blunt both the cerebral hypertrophic and the mesenteric atrophic remodeling; selective blockade that reverses only one regional phenotype would refute the shared-mechanism claim.",
+  "Usrc_doc": 0.3419,
+  "source_docs": [
+   "10.1371_journal.pone.0019775",
+   "10.1152_ajpheart.00611.2022",
+   "10.3390_ijms20163947",
+   "10.3389_fphys.2020.00778",
+   "10.3389_fbioe.2021.666683",
+   "10.3390_biomedicines10010059",
+   "10.3389_fnbeh.2012.00064",
+   "10.1139_cjpp-2017-0665",
+   "10.3390_ijms241914531",
+   "10.3389_fphys.2020.00675"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "cardio",
+  "index": null,
+  "text": "Post-flight orthostatic intolerance is multifactorial, and its severity depends on the combined magnitude of reduced venous return/blood volume, diminished cardiac mass, inadequate sympathetic vasoconstriction, and arterial baroreflex impairment rather than on any single mechanism. Unit #4 explicitly lists impaired venous properties reducing cardiac return, lower blood volume, diminished cardiac mass, reduced cardiac output, inadequate sympathetic vasoconstriction, and arterial baroreflex impairment as multiple contributing mechanisms. Unit #3 adds that loss of gravitational loading causes deterioration of the reflexes that maintain blood pressure and that susceptibility varies widely among astronauts. The inferred step — not stated in either unit — is that these mechanisms are additive or interactive, so that individual variation in orthostatic intolerance reflects the summed burden across vascular, volume, cardiac, autonomic, and baroreflex domains. If the mechanisms are additive, then an in-flight test battery combining a baroreflex challenge (e.g., Valsalva or lower body negative pressure) with a cardiac mass/volume measure should predict post-flight orthostatic tolerance better than any single measure; a single-domain measure outperforming the combined battery would refute the multifactorial-additivity claim.",
+  "Usrc_doc": 0.2122,
+  "source_docs": [
+   "10.1038_s41526-019-0082-3",
+   "10.1371_journal.pone.0097737",
+   "10.1007_s10072-022-05963-7",
+   "10.3389_fphys.2017.00603",
+   "10.3390_ijms20163947",
+   "10.1139_cjpp-2017-0665",
+   "10.1007_s00421-019-04084-y",
+   "10.3389_fphys.2017.00694",
+   "10.3390_biomedicines10010059",
+   "10.1136_bmj.329.7480.1441"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "hematology",
+  "index": null,
+  "text": "Spaceflight anemia is primarily hemolytic rather than dilutional: microgravity-induced erythrocyte membrane peroxidative damage drives intravascular hemolysis, and the resulting rise in hemoglobin degradation products (CO, serum iron) sustains hepcidin-mediated iron sequestration in the spleen, which secondarily suppresses erythropoiesis and delays recovery of red cell mass. Unit #2 reports that erythrocytes exposed to microgravity have modified rheology and greater hemolysis, and speculates that microgravity plus radiation causes membrane lipid peroxidation and fragility; unit #4 reports persistently elevated CO and serum iron during 6-month missions with hemolysis, reticulocytosis and hemoglobin still elevated one year after landing. The inferred step is that the hemolysis-derived iron load (reported in #4) is the signal that raises hepcidin and sequesters iron in the spleen (seed entities hepcidin, ferroportin, spleen), thereby constraining the reticulocyte response despite ongoing hemolysis. Units #2 and #4 jointly support a hemolytic primary mechanism; the hepcidin/spleen link is inferred, not stated in these units. If hemolysis is the primary driver, astronauts with the highest in-flight CO elimination and serum iron should show the highest hepcidin and spleen iron signal and the slowest recovery of hemoglobin mass after landing; a trial blocking hepcidin (or iron supplementation overcoming sequestration) should accelerate red cell mass recovery without changing hemolysis markers.",
+  "Usrc_doc": 0.2317,
+  "source_docs": [
+   "10.1038_s41591-021-01637-7",
+   "10.1371_journal.pone.0032361",
+   "10.3390_cells12010040",
+   "10.3389_fphys.2018.01551",
+   "10.3390_ijms24054379",
+   "10.1590_jatm.v15.1319",
+   "10.1113_ep086188",
+   "10.4274_tjh.2012.0127",
+   "10.1161_circresaha.121.319843",
+   "10.1038_s42003-023-05251-w"
+  ],
+  "material_tokens": 2001
+ },
+ {
+  "branch": "hematology",
+  "index": null,
+  "text": "The early fall in red cell mass in short-duration spaceflight is a plasma-volume-driven dilutional and EPO-suppression effect, distinct from the persistent hemolytic process of long-duration flight, so anemia etiology depends on mission duration. Unit #1 states that red cell concentration initially rises as plasma volume falls, prompting reduced erythropoiesis, with 10–15% hematocrit decrease immediately after landing, reduced reticulocytes and reduced serum EPO, and a twofold EPO rise after return; unit #4 notes the prior model of space anemia as an acute adaptation to cephalad fluid shifts, hemoconcentration and low EPO within the first 10 days, and reports that beyond 10 days erythrocytic regulation was assumed normal but had not been measured. The inferred step is that the early EPO-suppressed, plasma-volume-linked phase (#1) and the later hemolysis-dominated phase (#4) are mechanistically separable, with the transition occurring around the 10-day mark. Units #1 and #4 establish the two phases separately; their temporal separation as distinct mechanisms is inferred. In short missions (<14 days), anemia should correlate with plasma volume loss and suppressed EPO but not with CO or serum iron; in long missions, hemolysis markers should dominate and hematocrit should stabilize or rise despite continued low-grade hemolysis. A mission-duration-stratified study showing no hemolysis signal in short flights would support this; hemolysis markers elevated even in short flights would refute it.",
+  "Usrc_doc": 0.2116,
+  "source_docs": [
+   "10.3390_biomedicines10010059",
+   "10.3390_cells12010040",
+   "10.1038_s41591-021-01637-7",
+   "10.1186_s12878-017-0083-y",
+   "10.1371_journal.pone.0032361",
+   "10.4274_tjh.2012.0127",
+   "10.1590_jatm.v15.1319",
+   "10.3389_fphys.2018.01551",
+   "10.1161_circresaha.121.319843",
+   "10.1152_ajpheart.00611.2022"
+  ],
+  "material_tokens": 2001
+ },
+ {
+  "branch": "hematology",
+  "index": null,
+  "text": "Neocytolysis and hemolysis are not competing explanations but a single pathway: microgravity suppresses EPO (via reduced central venous pressure and plasma volume shifts), lowering HIF-1α/BNIP3-dependent survival signaling and antioxidant defense in young erythrocytes, so newly formed cells undergo selective hemolysis and the resulting hemoglobin degradation products sustain the elevated CO and iron seen in astronauts. Unit #3 states that space anemia results from neocytolysis, in which immature red cells are selectively hemolyzed because of reductions in plasma EPO, and that red cells proliferate less and appear apoptotic under spaceflight; unit #1 establishes that EPO falls in flight and rises after return, and that reduced central venous pressure and plasma volume changes modulate EPO; unit #4 reports persistently elevated CO and serum iron as products of hemoglobin degradation. The inferred step is that EPO suppression lowers HIF-1α/BNIP3 survival signaling (seed entities miR-21, Bnip3, HIF-1α) in reticulocytes, making them the specific hemolyzed population, and that this selective destruction is what generates the degradation products measured in #4. Units #3 and #1 establish EPO-linked neocytolysis and EPO dynamics; the HIF-1α/BNIP3 mechanistic link and its identity with the hemolysis products of #4 are inferred. Reticulocytes isolated during spaceflight or bed rest should show reduced HIF-1α/BNIP3 and increased miR-21 relative to mature erythrocytes, and the fraction of young (high-transferrin-receptor) cells among hemolyzed cells should exceed their fraction in circulation; if hemolysis products derive equally from mature and young cells, the neocytolysis-hemolysis unification is refuted.",
+  "Usrc_doc": 0.2346,
+  "source_docs": [
+   "10.3390_biomedicines10010059",
+   "10.1038_s41591-021-01637-7",
+   "10.3390_ijms24054379",
+   "10.4274_tjh.2012.0127",
+   "10.1371_journal.pone.0032361",
+   "10.1590_jatm.v15.1319",
+   "10.4049_immunohorizons.2200063",
+   "10.3390_cells12010040",
+   "10.1186_s12878-017-0083-y",
+   "10.3390_ijms23126876"
+  ],
+  "material_tokens": 2001
+ },
+ {
+  "branch": "immune",
+  "index": null,
+  "text": "Spaceflight-induced immune dysregulation is a persistent in-flight phenomenon that is mechanistically driven by microgravity acting directly on immune cells to alter intracellular signaling and leukocyte distribution, rather than being merely a post-flight stress response to landing. Unit #2 reports that immune dysregulation occurs in-flight and is not merely a post-flight stress response, and it lists altered leukocyte distribution and dysregulated T-cell intracellular signaling as specific post-flight findings. Unit #3 states that microgravity affects immune cells by changing intracellular signaling transduction and by applying gravity directly to cells, and it documents shifts in leukocyte subsets and cytokine production. Linking these, the inferred step is that direct microgravity sensing by leukocytes (unit #3) is the upstream cause of the in-flight signaling and distribution changes that unit #2 observes; the units jointly support a causal chain from microgravity to intracellular signaling to altered leukocyte distribution, but neither unit explicitly demonstrates that the signaling change causes the distribution change. If immune dysregulation were merely a post-flight stress response, then in-flight sampling during a long-duration mission would show immune parameters returning to pre-flight baseline; refutation would be persistent in-flight alterations in leukocyte distribution and T-cell signaling that resolve only after return.",
+  "Usrc_doc": 0.2078,
+  "source_docs": [
+   "10.2147_ijgm.s114188",
+   "10.1503_cmaj.090628",
+   "10.1089_10799900050044741",
+   "10.3389_fimmu.2018.01437",
+   "10.3389_fphy.2020.568124",
+   "10.1186_1478-811x-11-32",
+   "10.3390_ijms22052333",
+   "10.3390_ijms18061166",
+   "10.3390_ijms20081892",
+   "10.1038_npjmgrav.2016.40"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "immune",
+  "index": null,
+  "text": "Microgravity-induced immune dysregulation increases host susceptibility to pathogen invasion and latent viral reactivation through impaired leukocyte function, and this risk is amplified during exploration-class missions because the dysregulation persists for the duration of flight. Unit #3 states that microgravity-induced immune alterations make the host more susceptible to pathogen invasion and that microgravity changes intracellular signaling and applies gravity directly to cells. Unit #2 reports that immune dysfunction coincides with and is likely the mechanistic cause of reactivation of latent herpesviruses during short-duration flight, and that immune dysregulation is an in-flight phenomenon. The inferred step is that the same microgravity-driven leukocyte functional defects (reduced NK/granulocyte/T-cell function described in unit #2) are the common mechanism linking microgravity exposure to both increased infection susceptibility and herpesvirus reactivation; the units establish the associations but do not directly prove that the functional defects cause the reactivation. If impaired leukocyte function is the causal link, then in-flight restoration of NK and T-cell function (e.g., by a countermeasure) should reduce herpesvirus reactivation and clinical infections; refutation would be persistent reactivation despite restored leukocyte function.",
+  "Usrc_doc": 0.2107,
+  "source_docs": [
+   "10.3390_molecules26082221",
+   "10.2147_ijgm.s114188",
+   "10.3390_life11080829",
+   "10.1186_1478-811x-11-32",
+   "10.3390_ijms18061166",
+   "10.3897_pharmacia.70.e107698",
+   "10.1038_npjmgrav.2016.40",
+   "10.1503_cmaj.090628",
+   "10.1038_s41526-017-0038-4",
+   "10.7150_ijms.7651"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "microbiome",
+  "index": null,
+  "text": "In hindlimb unloading, microgravity-induced ER stress in intestinal epithelial cells drives the dysbiotic shift in the Firmicutes/Bacteroidetes ratio, and inhibiting ER stress with 4-PBA reverses that shift. Unit #1 reports that HU mice show intestinal dysbiosis together with elevated ER stress, and that 4-PBA (an ER stress inhibitor) was tested on the hypothesis that it mitigates dysbiosis by inhibiting ER stress. Unit #2 independently establishes that simulated microgravity suppresses p38 MAPK-mediated innate immunity and induces gut microbiota dysbiosis, and that VSL#3 alleviates the dysbiosis. The inferred step is that ER stress is upstream of the taxonomic shift rather than a parallel consequence: unit #1 establishes the co-occurrence and the 4-PBA rationale but does not itself report the direction of the F/B change, and unit #2 does not measure ER stress. Linking them implies that the p38 MAPK suppression reported in #2 may be a downstream consequence of the same ER-stress burden, which neither unit states. If ER stress is the upstream driver, then 4-PBA treatment of HU mice should prevent or attenuate the HU-associated change in the Firmicutes/Bacteroidetes ratio relative to untreated HU mice; if the F/B shift is unchanged by 4-PBA, the hypothesis is refuted.",
+  "Usrc_doc": 0.3189,
+  "source_docs": [
+   "10.3390_life12091301",
+   "10.3390_cells12071043",
+   "10.1038_s41598-019-45153-8",
+   "10.3389_fphys.2018.00729",
+   "10.3389_fmicb.2023.1100747",
+   "10.3389_fphys.2019.01279",
+   "10.1113_ep086188",
+   "10.3390_life12111865",
+   "10.1038_emm.2017.80",
+   "10.1016_j.celrep.2023.112299"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "microbiome",
+  "index": null,
+  "text": "The direction of the Firmicutes/Bacteroidetes shift under spaceflight-analog conditions is set by which stressor dominates the exposure, with unloading/immobilization stress driving one direction and the simulated-weightlessness or hypergravity component driving the opposite, so that mixed exposures produce a blunted or null F/B ratio. Unit #1 anchors the HU model as a ground analog that reproduces blood redistribution, headward fluid shift, reduced GI blood supply, and dysbiosis, and explicitly frames spaceflight as a bundle of stressors (radiation, medications, fluid shifts, hypoxia, sleep deprivation). Unit #2 lists microgravity, radiation, isolation, and immobilization as distinct factors that each influence physiology and notes that analog missions alter microbiome composition and diversity. The inferred step is that the conflicting taxonomic directions reported across HU, simulated weightlessness, and hypergravity are not contradictions but dose- and stressor-composition effects; neither unit reports a direct comparison of stressors within one experiment, so this is an added synthesis. In a single study directly comparing HU alone, simulated weightlessness alone, and the two combined, the F/B ratio should move in opposite directions in the two single-stressor arms and be intermediate (closer to control) in the combined arm; a uniform direction across all three arms would refute the hypothesis.",
+  "Usrc_doc": 0.3304,
+  "source_docs": [
+   "10.1016_j.biotechadv.2020.107572",
+   "10.3389_fimmu.2021.725748",
+   "10.1371_journal.pone.0092664",
+   "10.1038_s41598-019-45153-8",
+   "10.3389_fcell.2022.896014",
+   "10.3389_fphys.2020.610000",
+   "10.1038_s41526-019-0094-z",
+   "10.1038_s41598-021-91077-7",
+   "10.3390_life12111838",
+   "10.1038_s41526-021-00133-z"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "microbiome",
+  "index": null,
+  "text": "Probiotic (VSL#3) correction of simulated-microgravity dysbiosis restores p38 MAPK-mediated innate immune signaling, making the probiotic effect on immunity dependent on the taxonomic recovery rather than on direct immune stimulation. Unit #2 reports that simulated microgravity suppresses p38 MAPK pathway-mediated innate immune response to bacterial infection and induces dysbiosis, and that VSL#3 alleviated the dysbiosis and led to inhibition of innate immunity. Unit #1 supplies the broader premise that the gut microbiome interacts with the immune system and that dysbiosis accompanies the HU phenotype, and that ER stress is a candidate driver of GI dysbiosis. The inferred step is causal ordering: that the immune rescue follows from microbiome restoration. Unit #2's wording ('led to the inhibition of innate immunity') is ambiguous about direction and does not establish whether the immune change is cause or consequence of the flora change, so the ordering is added here, not reported. If microbiome restoration is the required intermediate, then administering VSL#3 to germ-free or antibiotic-depleted HU animals (where the flora cannot be restored) should fail to rescue p38 MAPK-mediated innate immune responses, whereas flora-reconstituted animals should show rescue; rescue of immunity without any change in the dysbiotic community would refute the hypothesis.",
+  "Usrc_doc": 0.2957,
+  "source_docs": [
+   "10.3389_fphys.2018.00729",
+   "10.1038_srep01340",
+   "10.1038_s41598-019-45153-8",
+   "10.3390_cells12071043",
+   "10.3389_fmicb.2023.1100747",
+   "10.3390_life12091301",
+   "10.1016_j.celrep.2023.112299",
+   "10.3389_fphys.2020.553929",
+   "10.1038_s41526-021-00138-8",
+   "10.3389_fphys.2019.01279"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "muscle",
+  "index": null,
+  "text": "In unloaded skeletal muscle, reduced Akt-mediated FOXO phosphorylation permits FOXO nuclear translocation and upregulation of Trim63 (MuRF1) and Fbxo32 (atrogin-1), and this transcriptional arm is reinforced by MEF2C–myogenin-dependent activation of the same E3 ligase genes, so that combined FOXO and MEF2/myogenin input drives ubiquitin-proteasome-mediated myofibrillar degradation. Unit #1 establishes that unloading reduces Akt-dependent FOXO phosphorylation, causing FOXO nuclear translocation and upregulation of MuRF1/atrogin-1 E3 ligases, which increase protein degradation via the ubiquitin-proteasome system. Unit #2 reports that spaceflight increases Trim63 and Fbxo32 expression and that many atrophy-associated genes, including Trim63, are MEF2/myogenin transcriptional targets, with a MEF2C–myogenin pathway increasing gene expression in the panniculus carnosus. The inferred step is that MEF2C–myogenin acts as a parallel or amplifying transcriptional input to the same E3 ligase genes that FOXO induces, rather than as an independent pathway; the units do not directly show co-occupancy or synergy at the Trim63/Fbxo32 promoters. If FOXO binding sites are mutated or FOXO is knocked down in unloaded muscle, MEF2C–myogenin-driven Trim63/Fbxo32 expression and ubiquitin-proteasome-mediated degradation should be substantially reduced; conversely, if MEF2/myogenin acts independently, E3 ligase induction and atrophy should persist despite FOXO loss.",
+  "Usrc_doc": 0.3327,
+  "source_docs": [
+   "10.3390_life13071423",
+   "10.3390_ijms19092608",
+   "10.3389_fphys.2019.00187",
+   "10.3390_ijms241311135",
+   "10.1155_2015_104735",
+   "10.3390_ijms21103638",
+   "10.1002_jcb.20229",
+   "10.1007_s12576-015-0375-6",
+   "10.1002_advs.202305042",
+   "10.3390_ijms18102062"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "muscle",
+  "index": null,
+  "text": "Unloading-induced calcium dysregulation activates calpain, which degrades desmin and other myofibrillar/cytoskeletal substrates, and the resulting sarcomeric disruption generates substrates that feed the ubiquitin-proteasome system, so calpain activation is an upstream permissive step for MuRF1/atrogin-1-mediated proteolysis rather than a parallel degradation route. Unit #1 reports that deregulated intracellular calcium after spaceflight activates calpain1/calpain2, and that calpain and caspase-3 promote protein degradation; it also links the ubiquitin-proteasome system and FOXO-driven MuRF1/atrogin-1 to unloading atrophy. Unit #2 shows increased Capn3 (calpain 3) and Trim63/Fbxo32 expression in spaceflight muscle, and unit #3 lists desmin among altered muscle proteins. The inferred step is that calpain-mediated cleavage of desmin and related cytoskeletal proteins releases fragments that are subsequently ubiquitinated and degraded by the proteasome; the units do not directly demonstrate calpain-to-proteasome substrate coupling. Inhibiting calpain in unloaded muscle should reduce desmin cleavage and also lower ubiquitin-proteasome flux and atrophy, whereas direct proteasome inhibition should block degradation without preventing calpain-mediated desmin cleavage.",
+  "Usrc_doc": 0.3099,
+  "source_docs": [
+   "10.3390_life13071423",
+   "10.3389_fphys.2019.00187",
+   "10.3390_ijms241311135",
+   "10.3390_ijms22094585",
+   "10.1038_s41526-017-0038-4",
+   "10.1016_j.heliyon.2023.e23592",
+   "10.3390_ijms19092608",
+   "10.3390_ijms24044095",
+   "10.46246_kjasem.30.1.25",
+   "10.32607_actanaturae.10953"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "muscle",
+  "index": null,
+  "text": "Spaceflight-induced mitochondrial dysfunction and increased ROS amplify unloading atrophy by both suppressing protein synthesis and activating FOXO/ubiquitin-proteasome degradation, with reduced mitochondrial biogenesis (PGC-1α/TFAM) contributing to the ROS burden. Unit #1 states that increased ROS promote proteolytic pathway proteins and calpain/caspase-3, and that mitochondrial dysfunction impairs respiration, ATP production, oxidative phosphorylation, and mitochondrial gene expression; it also links Akt/FOXO to E3 ligase expression. Unit #3 lists mitochondrial pyruvate dehydrogenase and ribosomal/translation proteins among altered muscle proteins, consistent with a shift away from synthesis. The inferred step is that impaired mitochondrial biogenesis (PGC-1α/TFAM, named in the seed set but not directly measured in these units) lowers antioxidant capacity and ATP, raising ROS that further inhibit synthesis and activate FOXO-driven degradation; this specific PGC-1α/TFAM link is not reported in the units. In unloaded muscle, boosting mitochondrial biogenesis (e.g., PGC-1α overexpression) should lower ROS, reduce FOXO-driven MuRF1/atrogin-1 expression, and partially preserve protein synthesis and mass; if ROS is the key mediator, antioxidant treatment alone should produce a similar rescue without restoring mitochondrial gene expression.",
+  "Usrc_doc": 0.2901,
+  "source_docs": [
+   "10.3390_ijms241311135",
+   "10.3390_life13071423",
+   "10.1038_s41598-017-15612-1",
+   "10.3390_ijms18102062",
+   "10.1038_s41526-021-00171-7",
+   "10.1038_s41526-021-00162-8",
+   "10.1016_j.isci.2022.105213",
+   "10.3390_ijms19092608",
+   "10.1038_s41526-017-0038-4",
+   "10.3389_fphys.2013.00134"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "radiation",
+  "index": null,
+  "text": "In space radiation-exposed cells, microgravity exacerbates oxidative DNA damage by impairing base excision repair (BER) capacity, creating a self-reinforcing cycle of persistent 8-oxoG lesions and genomic instability. Unit #1 establishes that microgravity alters redox metabolism and increases oxidative stress, while unit #3 states that BER repairs oxidative DNA damage and SSBs via glycosylases, polymerase beta, and ligase IIIa. Unit #2 reports that polymorphisms in BER genes (hOGG1, APE1, XRCC1, LIGASE1) correlate with individual DNA repair capacity. The inferred step is that microgravity-induced redox imbalance, by chronically overloading BER substrates, may saturate or downregulate BER, so that oxidative lesions persist and contribute to genomic instability; this specific causal link between microgravity and BER efficiency is not directly stated in the units. In cells exposed to simulated microgravity plus HZE radiation, BER activity (e.g., 8-oxoG incision capacity) would be lower and 8-oxoG lesions more persistent than in cells exposed to radiation alone at the same dose.",
+  "Usrc_doc": 0.2597,
+  "source_docs": [
+   "10.3390_ijms19113689",
+   "10.3389_fcell.2022.861006",
+   "10.1186_1423-0127-17-63",
+   "10.3390_ijms221910507",
+   "10.1038_s41526-017-0019-7",
+   "10.3389_fcell.2021.797167",
+   "10.1371_journal.pone.0125236",
+   "10.3390_ijms241813761",
+   "10.3390_ijms23137465",
+   "10.1038_s41526-021-00171-7"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "radiation",
+  "index": null,
+  "text": "HZE-induced clustered DNA damage and oxidative stress jointly drive a chronic DNA damage response that sustains inflammation and senescence-associated secretory phenotype (SASP) signaling, linking acute space radiation exposure to late degenerative effects. Unit #2 states that HZE ions produce clustered, complex lesions that are difficult to repair and that oxidative DNA damage and non-targeted effects contribute to carcinogenesis risk. Unit #1 describes persistent DNA-damage response activation, mitochondrial and oxidative stress, and inflammation after spaceflight, and notes that loss of DDR protein function leads to disease. Unit #4 describes ATM activation and the DDR cascade after DSBs. The inferred step is that unrepaired clustered lesions and ongoing oxidative damage keep ATM/DDR signaling active, which in turn promotes inflammatory and SASP factor secretion; the units separately report DNA damage, DDR activation, and inflammation but do not explicitly connect persistent clustered lesions to SASP. In a cell or organoid model, blocking ATM or reducing mitochondrial ROS after HZE exposure would lower SASP factor secretion and inflammatory markers compared with irradiated controls, without changing initial lesion numbers.",
+  "Usrc_doc": 0.3167,
+  "source_docs": [
+   "10.3389_fphys.2020.00955",
+   "10.3390_ijms221910507",
+   "10.1016_j.isci.2022.105421",
+   "10.1371_journal.pone.0111362",
+   "10.3390_ijms241813761",
+   "10.3390_ijms18102062",
+   "10.1016_j.lssr.2022.09.003",
+   "10.3390_ijms19113689",
+   "10.3389_fphy.2020.00362",
+   "10.1038_s41526-020-00124-6"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "radiation",
+  "index": null,
+  "text": "Individual variation in DNA repair gene polymorphisms (e.g., BER genes and NHEJ genes) determines whether space radiation exposure leads predominantly to persistent oxidative base damage or to misrepaired DSBs, thereby modifying cancer risk among astronauts. Unit #2 reports that SNPs in BER genes (hOGG1, APE1, XRCC1, LIGASE1) and NHEJ genes (XRCC5, XRCC6, XRCC7) correlate with DNA repair capacity and radiosensitivity, and that individuals with low basal DNA damage show more repair foci after radiation. Unit #3 states that NHEJ is the predominant DSB repair pathway across the cell cycle and that BER handles oxidative base damage and SSBs. Unit #4 notes that the DDR depends on ATM and downstream phosphorylation. The inferred step is that the balance between BER and NHEJ capacity, set by genotype, channels radiation damage into distinct persistent lesion types; the units do not directly test this partitioning in space radiation contexts. Among astronauts or irradiated donors stratified by BER versus NHEJ repair genotypes, carriers of low-activity BER variants would show higher persistent 8-oxoG/oxidative damage markers, whereas carriers of low-activity NHEJ variants would show higher residual γ-H2AX foci, after comparable radiation exposure.",
+  "Usrc_doc": 0.316,
+  "source_docs": [
+   "10.3390_ijms221910507",
+   "10.3390_ijms241813761",
+   "10.3389_fpubh.2023.1063250",
+   "10.3389_fphy.2020.00362",
+   "10.3390_life11010054",
+   "10.3390_life4030491",
+   "10.2187_bss.24.17",
+   "10.3389_fmicb.2020.00923",
+   "10.3892_mmr.2020.11363",
+   "10.3390_cimb44020046"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "sans",
+  "index": null,
+  "text": "In SANS, the cephalad fluid shift raises internal jugular venous pressure and causes venous congestion, which impairs CSF resorption at the venous outflow and thereby produces a compartmentalized rise in orbital CSF sheath pressure rather than a uniform rise in intracranial pressure. Units #2 and #3 establish that microgravity causes cephalad fluid shift, jugular venous stagnation/reversal, and venous congestion, and that congestion may inhibit normal CSF drainage. Unit #4 argues that locally elevated orbital CSF sheath pressure, not elevated ICP alone, is the likely mechanism. The inferred step is that venous congestion at the IJV preferentially impedes CSF drainage into the cerebral venous system, so CSF accumulates downstream in the optic nerve sheath compartment; this compartmentalization is proposed, not directly measured in the units. If this is correct, astronauts with SANS should show elevated IJV pressure/venous congestion together with increased optic nerve sheath distension but without a proportionate rise in non-invasive ICP; a countermeasure that lowers IJV pressure without lowering ICP should reduce sheath distension.",
+  "Usrc_doc": 0.2709,
+  "source_docs": [
+   "10.3390_brainsci13081148",
+   "10.1113_jp273557",
+   "10.1097_wno.0000000000000207",
+   "10.3389_fphys.2021.692361",
+   "10.3389_fphys.2022.933450",
+   "10.2147_eb.s234076",
+   "10.14814_phy2.13068",
+   "10.1126_sciadv.aaz9488",
+   "10.1001_jamanetworkopen.2021.31465",
+   "10.3389_fneur.2021.648958"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "sans",
+  "index": null,
+  "text": "The cephalad fluid shift produces SANS ocular findings through venous congestion and choroidal engorgement rather than through elevated ICP, so choroidal thickening should track with signs of venous congestion independently of ICP estimates. Unit #2 states that cephalad fluid shift causes IJV stagnation/reversal and that congestion of ocular veins could spur choroidal expansion and cotton wool spots. Unit #3 reports that parabolic flight and head-down tilt bed rest increase internal jugular volume, supporting venous congestion during spaceflight. Unit #4 notes that cephalad fluid shift causes jugular vein distension and that head-down tilt reproduces some OCT changes. The inferred step is that the same venous congestion that distends the IJV also engorges the choroid, making choroidal thickness a venous-congestion marker rather than an ICP marker; the units do not directly measure choroidal thickness against ICP. In head-down tilt bed rest or dry immersion, choroidal thickness should increase in proportion to internal jugular volume or venous pressure but should not correlate with non-invasive ICP or optic nerve sheath diameter.",
+  "Usrc_doc": 0.2777,
+  "source_docs": [
+   "10.1038_s41526-020-0097-9",
+   "10.3389_fphys.2022.933450",
+   "10.3390_encyclopedia3040086",
+   "10.3390_s23020985",
+   "10.14814_phy2.13302",
+   "10.3390_life4040621",
+   "10.1038_s41526-023-00300-4",
+   "10.1001_jamaophthalmol.2020.0673",
+   "10.3389_fphys.2021.692361",
+   "10.1038_s41526-017-0023-y"
+  ],
+  "material_tokens": 2000
+ },
+ {
+  "branch": "sans",
+  "index": null,
+  "text": "Because SANS ocular changes can occur without elevated ICP, the optic disc edema in SANS is driven by a translaminar pressure gradient generated by orbital CSF sheath pressure and venous congestion at the lamina cribrosa, not by global intracranial hypertension. Unit #4 proposes that locally elevated unilateral or bilateral CSF sheath pressure within the orbit, arising from cephalad fluid shift phenomena, is an important mechanism as opposed to elevated ICP alone. Unit #2 describes CSF accumulation causing swelling and elevated pressure in the optic nerve sheath, contributing to optic disc edema and globe flattening. Unit #3 notes that astronauts with SANS often lack the typical symptoms of idiopathic intracranial hypertension and that lumbar puncture pressures were only mildly elevated or normal in some cases. The inferred step is that the pressure difference across the lamina cribrosa is set by orbital sheath pressure and venous congestion rather than by ICP, so disc edema can occur with normal ICP; this gradient is not directly measured in the units. Astronauts or analog subjects with optic disc edema should show elevated orbital optic nerve sheath pressure or sheath distension with normal non-invasive ICP, and the magnitude of disc edema should correlate with the estimated translaminar pressure gradient rather than with ICP.",
+  "Usrc_doc": 0.1871,
+  "source_docs": [
+   "10.1038_s41433-018-0070-y",
+   "10.1038_s41526-020-0097-9",
+   "10.3389_fneur.2021.648958",
+   "10.1017_s1049023x23005964",
+   "10.1113_jp280318",
+   "10.1097_wno.0000000000000207",
+   "10.1038_s41526-022-00232-5",
+   "10.4274_tjo.galenos.2021.29566",
+   "10.3390_brainsci13081148",
+   "10.1016_j.lssr.2022.09.003"
+  ],
+  "material_tokens": 2000
+ }
+]
